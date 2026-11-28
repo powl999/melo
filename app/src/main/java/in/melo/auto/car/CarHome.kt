@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -104,14 +105,14 @@ internal fun CarHome(model: MeloModel, host: CarSurfaceHost, cardWidth: Dp, card
     }
     CompositionLocalProvider(LocalAppBackdrop provides backdrop) {
     Row(Modifier.fillMaxSize()) {
-        // The column under the card (which holds the menu), as wide as the card: the player.
+        // The column under the card (or the screen's left column), as wide as the card: the menu, then the player.
         Column(
             Modifier.width(cardWidth).fillMaxHeight()
                 .padding(top = if (cardHeight > 0.dp) cardHeight + MeloLayout.Space2 else MeloLayout.Space3, start = MeloLayout.Space2, end = MeloLayout.Space2, bottom = MeloLayout.Space2),
             verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2),
         ) {
-            // Full screen: no card to carry the menu, so it goes above the player.
-            if (cardHeight == 0.dp) {
+            // Melo's menu above the player, with or without Android Auto's card over it.
+            run {
                 Row(Modifier.fillMaxWidth().meloGlass(RoundedCornerShape(MeloLayout.CornerPanel)).padding(MeloLayout.Space1),
                     horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space1)) {
                     MenuItem(Icons.Rounded.Home, R.string.auto_home, tab == CarTab.Home && open == null, Modifier.weight(1f)) { host.show(CarTab.Home) }
@@ -353,43 +354,54 @@ private fun CarPlayerPanel(model: MeloModel, modifier: Modifier) {
     val song = state.currentSong ?: return
     val colors = MaterialTheme.colorScheme
     val duration = state.totalDuration.takeIf { it > 0 } ?: song.duration
-    Column(
-        modifier.fillMaxWidth().meloGlass(RoundedCornerShape(MeloLayout.CornerPanel), carriesText = true)
-            .padding(MeloLayout.Space3),
-        verticalArrangement = Arrangement.Bottom,
-    ) {
-        // The cover takes whatever height the column leaves, square, above the title.
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(MeloLayout.CornerCard))
-                .background(colors.controlFill)) {
-                if (song.albumArtUriString != null) AsyncImage(song.albumArtUriString, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    BoxWithConstraints(modifier.fillMaxWidth().meloGlass(RoundedCornerShape(MeloLayout.CornerPanel), carriesText = true)) {
+        // A tall column (full screen): the cover above the title, as large as the height leaves. A short
+        // one (beside Maps, under Android Auto's card): the cover beside the title.
+        val tall = maxHeight >= TALL_PLAYER
+        Column(Modifier.fillMaxSize().padding(MeloLayout.Space3), verticalArrangement = Arrangement.Bottom) {
+            if (tall) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = MeloLayout.Space3), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(MeloLayout.CornerCard))
+                        .background(colors.controlFill)) {
+                        if (song.albumArtUriString != null) AsyncImage(song.albumArtUriString, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    }
+                }
+            } else {
+                Spacer(Modifier.weight(1f))
             }
-        }
-        Spacer(Modifier.height(MeloLayout.Space3))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(song.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(song.artist, fontSize = 14.sp, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!tall) {
+                    Box(Modifier.padding(end = MeloLayout.Space3).size(88.dp).clip(RoundedCornerShape(MeloLayout.CornerCard)).background(colors.controlFill)) {
+                        if (song.albumArtUriString != null) AsyncImage(song.albumArtUriString, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(song.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(song.artist, fontSize = 14.sp, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-        }
-        Box(Modifier.padding(top = MeloLayout.Space3, bottom = MeloLayout.Space1).fillMaxWidth().height(4.dp).clip(CircleShape).background(colors.controlFill)) {
-            val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
-            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.primary))
-        }
-        Row(Modifier.fillMaxWidth().padding(bottom = MeloLayout.Space2), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(time(position), fontSize = 12.sp, color = colors.secondaryLabel)
-            Text(time(duration), fontSize = 12.sp, color = colors.secondaryLabel)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            ToggleButton(Icons.Rounded.Shuffle, state.isShuffleEnabled) { ui.toggleShuffle() }
-            RoundButton(Icons.Rounded.SkipPrevious, 44.dp) { ui.previousSong() }
-            RoundButton(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 56.dp, filled = true) { ui.playPause() }
-            RoundButton(Icons.Rounded.SkipNext, 44.dp) { ui.nextSong() }
-            ToggleButton(if (state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                state.repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF) { ui.cycleRepeatMode() }
+            Box(Modifier.padding(top = MeloLayout.Space3, bottom = MeloLayout.Space1).fillMaxWidth().height(4.dp).clip(CircleShape).background(colors.controlFill)) {
+                val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.primary))
+            }
+            Row(Modifier.fillMaxWidth().padding(bottom = MeloLayout.Space2), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(time(position), fontSize = 12.sp, color = colors.secondaryLabel)
+                Text(time(duration), fontSize = 12.sp, color = colors.secondaryLabel)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                ToggleButton(Icons.Rounded.Shuffle, state.isShuffleEnabled) { ui.toggleShuffle() }
+                RoundButton(Icons.Rounded.SkipPrevious, 44.dp) { ui.previousSong() }
+                RoundButton(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 56.dp, filled = true) { ui.playPause() }
+                RoundButton(Icons.Rounded.SkipNext, 44.dp) { ui.nextSong() }
+                ToggleButton(if (state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                    state.repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF) { ui.cycleRepeatMode() }
+            }
         }
     }
 }
+
+/** Below this the player has no room for the large cover above the title. */
+private val TALL_PLAYER = 320.dp
 
 @Composable
 private fun MenuItem(icon: ImageVector, label: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {

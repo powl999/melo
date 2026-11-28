@@ -14,6 +14,11 @@ import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.Row
 import androidx.core.graphics.drawable.IconCompat
+import androidx.lifecycle.lifecycleScope
+import `in`.melo.MeloModel
+import `in`.melo.data.Music
+import `in`.melo.data.MusicKind
+import kotlinx.coroutines.launch
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.MapWithContentTemplate
 import androidx.car.app.validation.HostValidator
@@ -68,23 +73,26 @@ private class MeloCarScreen(carContext: CarContext, private val host: CarSurface
 
     private fun icon(id: Int) = CarIcon.Builder(IconCompat.createWithResource(carContext, id)).build()
 
-    private fun headerTab(icon: Int, tab: CarTab) = Action.Builder().setIcon(icon(icon)).setOnClickListener { host.show(tab) }.build()
-
     override fun onGetTemplate(): Template {
-        // Android Auto requires this card beside the map, and keeps it to one row at its smallest:
-        // it carries Melo's menu (Home and Library in its title bar, the queue as its row), so the
-        // column under it is left to the player.
-        val queue = Row.Builder().setTitle(carContext.getString(R.string.auto_queue))
-            .setImage(icon(R.drawable.auto_queue)).setOnClickListener { host.show(CarTab.Queue) }.build()
+        // Android Auto requires this card beside the map and keeps it to one row at its smallest. Melo's
+        // own menu sits under it, as in full screen; the card's one row starts the liked songs, shuffled.
+        val liked = Row.Builder().setTitle(carContext.getString(R.string.auto_shuffle_liked))
+            .setImage(icon(R.drawable.auto_liked))
+            .setOnClickListener {
+                lifecycleScope.launch {
+                    val tracks = runCatching { model.tracksOf(likedSongs()) }.getOrDefault(emptyList()).filter { it.kind == MusicKind.Track }
+                    if (tracks.isNotEmpty()) model.play(tracks.shuffled(), 0)
+                }
+            }.build()
         val content = ListTemplate.Builder()
-            .setHeader(Header.Builder().setTitle(carContext.getString(R.string.app_name))
-                .addEndHeaderAction(headerTab(R.drawable.auto_home, CarTab.Home))
-                .addEndHeaderAction(headerTab(R.drawable.auto_library, CarTab.Library))
-                .build())
-            .setSingleList(ItemList.Builder().addItem(queue).build())
+            .setHeader(Header.Builder().setTitle(carContext.getString(R.string.app_name)).build())
+            .setSingleList(ItemList.Builder().addItem(liked).build())
             .build()
         return MapWithContentTemplate.Builder().setContentTemplate(content).build()
     }
+
+    private fun likedSongs() = Music(MeloModel.LIKED_SONGS, carContext.getString(R.string.auto_liked), "", MusicKind.Playlist)
+
 
 
 

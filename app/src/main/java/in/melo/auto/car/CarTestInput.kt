@@ -1,0 +1,31 @@
+package `in`.melo.auto.car
+
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+
+/**
+ * Drives Melo's car screen from a computer for testing, the way the car would: taps, drags and
+ * pages. Declared with the DUMP permission, which only the system and adb's shell hold, so no
+ * app on the phone can send it.
+ *
+ *   adb shell am broadcast -a in.melo.auto.TEST -p in.melo --es do tap --ef x 600 --ef y 300
+ *   … --es do scroll --ef dy 400        (positive: the content moves up, as a finger dragged up)
+ *   … --es do tab --es tab Library
+ *   … --es do open --es app full        (or screen): switches between Melo's two car screens
+ */
+class CarTestInput : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val host = CarSurfaceHost.active ?: return
+        when (intent.getStringExtra("do")) {
+            "tap" -> host.onClick(intent.getFloatExtra("x", 0f), intent.getFloatExtra("y", 0f))
+            "scroll" -> host.onScroll(intent.getFloatExtra("dx", 0f), intent.getFloatExtra("dy", 0f))
+            "tab" -> runCatching { CarTab.valueOf(intent.getStringExtra("tab").orEmpty()) }.getOrNull()?.let(host::show)
+            "open" -> {
+                val service = if (intent.getStringExtra("app") == "full") MeloFullCarAppService::class.java else MeloCarAppService::class.java
+                host.startCarApp(Intent().setComponent(ComponentName(context, service)))
+            }
+        }
+    }
+}

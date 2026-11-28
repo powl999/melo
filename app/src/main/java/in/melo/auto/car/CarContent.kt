@@ -100,7 +100,10 @@ internal fun CarContent(host: CarSurfaceHost, dpi: Int) {
                     if (host.fullScreen) {
                         // No card: the whole surface is Melo's. Android Auto's one button (Home) sits in the top
                         // right corner, so only the page beside the player keeps clear of it.
-                        CarHome(model, host, FULL_PLAYER_WIDTH, 0.dp, contentTop = FULL_SCREEN_BUTTON_CLEARANCE)
+                        // Android Auto may still put a media card at the side (another app playing): that side is kept clear.
+                        Box(Modifier.fillMaxSize().let { if (inset == null) it else it.padding(start = inset[0], end = inset[2], bottom = inset[3]) }) {
+                            CarHome(model, host, FULL_PLAYER_WIDTH, 0.dp, contentTop = FULL_SCREEN_BUTTON_CLEARANCE)
+                        }
                     } else {
                         val cardWidth = inset?.get(0)?.takeIf { it > 0.dp } ?: FULL_PLAYER_WIDTH
                         // Android Auto draws the card in its own density pixels (the car's dpi / 160), whatever
@@ -117,7 +120,7 @@ internal fun CarContent(host: CarSurfaceHost, dpi: Int) {
 }
 
 /** Android Auto's card (its title bar and one row) with its margin, in the car's own density units. */
-private const val CARD_HEIGHT_CAR_DP = 204f
+private const val CARD_HEIGHT_CAR_DP = 166f
 
 /** Room kept over the page for Android Auto's button in full screen. */
 private val FULL_SCREEN_BUTTON_CLEARANCE = 64.dp

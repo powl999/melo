@@ -87,13 +87,17 @@ internal class CarSurfaceHost(private val carContext: CarContext, val fullScreen
     fun attach() {
         if (attached) return
         attached = true
+        active = this
         SharedModel.acquire(this)
         carContext.getCarService(AppManager::class.java).setSurfaceCallback(this)
     }
 
+    fun startCarApp(intent: android.content.Intent) = runCatching { carContext.startCarApp(intent) }
+
     fun back() { if (onBackPressedDispatcher.hasEnabledCallbacks()) onBackPressedDispatcher.onBackPressed() }
 
     fun close() {
+        if (active === this) active = null
         release()
         registry.currentState = Lifecycle.State.DESTROYED
         viewModelStore.clear()
@@ -205,7 +209,10 @@ internal class CarSurfaceHost(private val carContext: CarContext, val fullScreen
         }
     }
 
-    private companion object {
+    companion object {
+        /** The car screen open now, for [CarTestInput]. */
+        @Volatile var active: CarSurfaceHost? = null
+
         const val TAP_MS = 60L
         const val DRAG_END_MS = 120L
         const val FRAME_MS = 8L

@@ -12,4 +12,5 @@
     <string name="auto_pinned">Pinned</string>
     <string name="auto_artists">Artists</string>
     <string name="auto_full_name">Melo Full screen</string>
+    <string name="auto_shuffle_liked">Shuffle liked songs</string>
 </resources>

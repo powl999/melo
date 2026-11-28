@@ -70,6 +70,10 @@
                 <category android:name="androidx.car.app.category.NAVIGATION" />
             </intent-filter>
         </service>
+        <!-- Tests of the car screen from a computer: only adb's shell holds DUMP. -->
+        <receiver android:name=".auto.car.CarTestInput" android:exported="true" android:permission="android.permission.DUMP">
+            <intent-filter><action android:name="in.melo.auto.TEST" /></intent-filter>
+        </receiver>
         <provider android:name=".auto.AutoArtwork" android:authorities="${applicationId}.autoart"
             android:exported="true" />
         <service android:name=".playback.MeloDownloadService"

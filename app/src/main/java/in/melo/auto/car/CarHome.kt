@@ -104,6 +104,12 @@ internal fun CarHome(model: MeloModel, host: CarSurfaceHost, cardWidth: Dp, card
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(colors.background.copy(alpha = 0.25f), colors.background.copy(alpha = 0.7f)))))
     }
     CompositionLocalProvider(LocalAppBackdrop provides backdrop) {
+    var full by host.nowPlaying
+    if (full) {
+        // The player over the whole screen, clear of Android Auto's card (if any) in the top left.
+        Box(Modifier.fillMaxSize().padding(top = cardHeight)) { CarNowPlayingFull(model) { full = false } }
+        return@CompositionLocalProvider
+    }
     Row(Modifier.fillMaxSize()) {
         // The column under the card (or the screen's left column), as wide as the card: the menu, then the player.
         Column(
@@ -120,7 +126,7 @@ internal fun CarHome(model: MeloModel, host: CarSurfaceHost, cardWidth: Dp, card
                     MenuItem(Icons.AutoMirrored.Rounded.QueueMusic, R.string.auto_queue, tab == CarTab.Queue && open == null, Modifier.weight(1f)) { host.show(CarTab.Queue) }
                 }
             }
-            CarPlayerPanel(model, Modifier.weight(1f))
+            CarPlayerPanel(model, Modifier.weight(1f)) { full = true }
         }
         Box(Modifier.weight(1f).fillMaxHeight().padding(top = contentTop)) {
             val current = open
@@ -347,14 +353,15 @@ private fun TrackRow(track: Music, current: Boolean = false, onClick: () -> Unit
 // Player --------------------------------------------------------------------------------------
 
 @Composable
-private fun CarPlayerPanel(model: MeloModel, modifier: Modifier) {
+private fun CarPlayerPanel(model: MeloModel, modifier: Modifier, onOpen: () -> Unit) {
     val ui = model.ui
     val state by ui.stablePlayerState.collectAsStateWithLifecycle()
     val position by ui.currentPlaybackPosition.collectAsStateWithLifecycle()
     val song = state.currentSong ?: return
     val colors = MaterialTheme.colorScheme
     val duration = state.totalDuration.takeIf { it > 0 } ?: song.duration
-    BoxWithConstraints(modifier.fillMaxWidth().meloGlass(RoundedCornerShape(MeloLayout.CornerPanel), carriesText = true)) {
+    // A tap on the cover or the title opens the player over the whole screen.
+    BoxWithConstraints(modifier.fillMaxWidth().meloGlass(RoundedCornerShape(MeloLayout.CornerPanel), carriesText = true).clickable(onClick = onOpen)) {
         // A tall column (full screen): the cover above the title, as large as the height leaves. A short
         // one (beside Maps, under Android Auto's card): the cover beside the title.
         val tall = maxHeight >= TALL_PLAYER

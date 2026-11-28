@@ -120,7 +120,7 @@ internal fun CarContent(host: CarSurfaceHost, dpi: Int) {
 }
 
 /** Android Auto's card (its title bar and one row) with its margin, in the car's own density units. */
-private const val CARD_HEIGHT_CAR_DP = 166f
+private const val CARD_HEIGHT_CAR_DP = 130f
 
 /** Room kept over the page for Android Auto's button in full screen. */
 private val FULL_SCREEN_BUTTON_CLEARANCE = 64.dp

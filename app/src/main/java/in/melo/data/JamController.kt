@@ -1,0 +1,67 @@
+package `in`.melo.data
+
+import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * The Jam Melo started, shared by the phone and the car screens: started, kept up to date (who
+ * joined) and ended from either.
+ */
+internal object JamController {
+    sealed interface State {
+        data object Off : State
+        data object Starting : State
+        data class Live(val session: SpotifyJam.Session) : State
+        data class Failed(val message: String) : State
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mutable = MutableStateFlow<State>(State.Off)
+    val state = mutable.asStateFlow()
+    private var watcher: Job? = null
+
+    fun start(context: Context) {
+        if (mutable.value is State.Live || mutable.value is State.Starting) return
+        mutable.value = State.Starting
+        val jam = SpotifyJam(context.applicationContext)
+        scope.launch {
+            mutable.value = try {
+                State.Live(jam.openOrCreate())
+            } catch (failure: Exception) {
+                State.Failed(if (failure is SpotifyFailure && failure.status == 401) "Sign in to Spotify to start a Jam." else "The Jam could not start. Try again.")
+            }
+            watch(jam)
+        }
+    }
+
+    /** Who is in: read again every few seconds while the Jam is live. */
+    private fun watch(jam: SpotifyJam) {
+        watcher?.cancel()
+        watcher = scope.launch {
+            while (isActive) {
+                delay(REFRESH_MS)
+                val live = mutable.value as? State.Live ?: break
+                // current_or_new would open a new Jam if this one ended elsewhere: a different id means it ended.
+                val now = runCatching { jam.read() }.getOrNull() ?: continue
+                mutable.value = if (now.id == live.session.id) State.Live(now) else { runCatching { jam.end(now.id) }; State.Off }
+            }
+        }
+    }
+
+    fun end(context: Context) {
+        val live = mutable.value as? State.Live
+        watcher?.cancel()
+        mutable.value = State.Off
+        if (live != null) scope.launch { runCatching { SpotifyJam(context.applicationContext).end(live.session.id) } }
+    }
+
+    private const val REFRESH_MS = 5_000L
+}

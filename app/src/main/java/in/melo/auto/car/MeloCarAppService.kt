@@ -84,8 +84,8 @@ private class MeloCarScreen(carContext: CarContext, private val host: CarSurface
                     if (tracks.isNotEmpty()) model.play(tracks.shuffled(), 0)
                 }
             }.build()
+        // No title bar: the card is one row, as small as Android Auto draws it.
         val content = ListTemplate.Builder()
-            .setHeader(Header.Builder().setTitle(carContext.getString(R.string.app_name)).build())
             .setSingleList(ItemList.Builder().addItem(liked).build())
             .build()
         return MapWithContentTemplate.Builder().setContentTemplate(content).build()

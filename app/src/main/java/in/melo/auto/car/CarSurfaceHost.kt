@@ -70,7 +70,9 @@ internal class CarSurfaceHost(private val carContext: CarContext, val fullScreen
     val tab = mutableStateOf(CarTab.Home)
     /** A playlist, album or artist opened over the page, if any. */
     val opened = mutableStateOf<`in`.melo.data.Music?>(null)
-    fun show(page: CarTab) { tab.value = page; opened.value = null }
+    /** The player over the whole screen. */
+    val nowPlaying = mutableStateOf(false)
+    fun show(page: CarTab) { tab.value = page; opened.value = null; nowPlaying.value = false }
 
     /** The part of the surface the car does not cover with its own controls, in pixels. */
     val visibleArea = mutableStateOf<Rect?>(null)
@@ -106,6 +108,7 @@ internal class CarSurfaceHost(private val carContext: CarContext, val fullScreen
     }
 
     override fun onSurfaceAvailable(container: SurfaceContainer) {
+        active = this
         val surface = container.surface ?: return
         release()
         val manager = carContext.getSystemService(DisplayManager::class.java)

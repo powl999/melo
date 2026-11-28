@@ -48,7 +48,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.runtime.CompositionLocalProvider
+import `in`.melo.ui.glass.LocalAppBackdrop
+import `in`.melo.ui.glass.backdrop.backdrops.layerBackdrop
+import `in`.melo.ui.glass.glassAccentFill
+import `in`.melo.ui.glass.meloGlass
+import `in`.melo.ui.glass.meloLightGlass
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -83,44 +91,57 @@ internal fun CarHome(model: MeloModel, cardWidth: Dp, cardHeight: Dp) {
     var open by remember { mutableStateOf<Music?>(null) }
     val colors = MaterialTheme.colorScheme
 
-    Row(Modifier.fillMaxSize().background(colors.background)) {
-        // The column under the card: the menu, as wide as the card above it.
+    val song = model.ui.stablePlayerState.collectAsStateWithLifecycle().value.currentSong
+    val backdrop = `in`.melo.ui.glass.backdrop.backdrops.rememberLayerBackdrop()
+    // The ground the glass samples: the playing song's cover, large and blurred, as in Melo's player.
+    Box(Modifier.fillMaxSize().background(colors.background).layerBackdrop(backdrop)) {
+        if (song?.albumArtUriString != null) {
+            AsyncImage(song.albumArtUriString, null, Modifier.fillMaxSize().blur(72.dp), contentScale = ContentScale.Crop, alpha = 0.75f)
+        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(colors.background.copy(alpha = 0.25f), colors.background.copy(alpha = 0.7f)))))
+    }
+    CompositionLocalProvider(LocalAppBackdrop provides backdrop) {
+    Row(Modifier.fillMaxSize()) {
+        // The column under the card, as wide as the card: the menu in one row, the player below it.
         Column(
-            Modifier.width(cardWidth).fillMaxHeight().padding(top = cardHeight + MeloLayout.Space3, start = MeloLayout.Space3, end = MeloLayout.Space3),
+            Modifier.width(cardWidth).fillMaxHeight()
+                .padding(top = cardHeight + MeloLayout.Space2, start = MeloLayout.Space2, end = MeloLayout.Space2, bottom = MeloLayout.Space2),
             verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2),
         ) {
-            MenuItem(Icons.Rounded.Home, R.string.auto_home, tab == CarTab.Home && open == null) { tab = CarTab.Home; open = null }
-            MenuItem(Icons.Rounded.LibraryMusic, R.string.auto_library, tab == CarTab.Library && open == null) { tab = CarTab.Library; open = null }
-            MenuItem(Icons.AutoMirrored.Rounded.QueueMusic, R.string.auto_queue, tab == CarTab.Queue && open == null) { tab = CarTab.Queue; open = null }
-        }
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                val current = open
-                when {
-                    current != null -> CarCollection(model, current) { open = null }
-                    tab == CarTab.Home -> CarHomeGrid(model) { open = it }
-                    tab == CarTab.Library -> CarLibraryGrid(model) { open = it }
-                    else -> CarQueue(model)
-                }
+            Row(Modifier.fillMaxWidth().meloGlass(RoundedCornerShape(MeloLayout.CornerPanel)).padding(MeloLayout.Space1),
+                horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space1)) {
+                MenuItem(Icons.Rounded.Home, R.string.auto_home, tab == CarTab.Home && open == null, Modifier.weight(1f)) { tab = CarTab.Home; open = null }
+                MenuItem(Icons.Rounded.LibraryMusic, R.string.auto_library, tab == CarTab.Library && open == null, Modifier.weight(1f)) { tab = CarTab.Library; open = null }
+                MenuItem(Icons.AutoMirrored.Rounded.QueueMusic, R.string.auto_queue, tab == CarTab.Queue && open == null, Modifier.weight(1f)) { tab = CarTab.Queue; open = null }
             }
-            CarPlayerBar(model)
+            Spacer(Modifier.weight(1f))
+            CarPlayerPanel(model)
         }
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            val current = open
+            when {
+                current != null -> CarCollection(model, current) { open = null }
+                tab == CarTab.Home -> CarHomeGrid(model) { open = it }
+                tab == CarTab.Library -> CarLibraryGrid(model) { open = it }
+                else -> CarQueue(model)
+            }
+        }
+    }
     }
 }
 
 @Composable
-private fun MenuItem(icon: ImageVector, label: Int, selected: Boolean, onClick: () -> Unit) {
+private fun MenuItem(icon: ImageVector, label: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(MeloLayout.CornerCard))
-            .background(if (selected) colors.selectedFill else colors.controlFill).clickable(onClick = onClick)
-            .padding(horizontal = MeloLayout.Space4),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        modifier.height(52.dp).clip(RoundedCornerShape(MeloLayout.CornerCard))
+            .glassAccentFill(RoundedCornerShape(MeloLayout.CornerCard), if (selected) colors.primary.copy(alpha = 0.28f) else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, null, Modifier.size(26.dp), tint = if (selected) colors.primary else colors.onSurface)
-        Spacer(Modifier.width(MeloLayout.Space3))
-        Text(androidx.compose.ui.res.stringResource(label), fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-            color = colors.onSurface, maxLines = 1)
+        Icon(icon, null, Modifier.size(22.dp), tint = if (selected) colors.primary else colors.onSurface)
+        Text(androidx.compose.ui.res.stringResource(label), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            color = if (selected) colors.primary else colors.onSurface, maxLines = 1)
     }
 }
 
@@ -263,7 +284,7 @@ private fun Artwork(item: Music, iconSize: Dp) {
 private fun QuickCard(item: Music, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(MeloLayout.CornerCard)).background(colors.controlFill)
+        Modifier.fillMaxWidth().height(60.dp).meloLightGlass(RoundedCornerShape(MeloLayout.CornerCard), carriesText = true)
             .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -315,7 +336,7 @@ private fun TrackRow(track: Music, current: Boolean = false, onClick: () -> Unit
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(MeloLayout.CornerCard))
-            .background(if (current) colors.selectedFill else androidx.compose.ui.graphics.Color.Transparent)
+            .glassAccentFill(RoundedCornerShape(MeloLayout.CornerCard), if (current) colors.primary.copy(alpha = 0.22f) else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(onClick = onClick).padding(horizontal = MeloLayout.Space2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -335,7 +356,7 @@ private fun TrackRow(track: Music, current: Boolean = false, onClick: () -> Unit
 // Player --------------------------------------------------------------------------------------
 
 @Composable
-private fun CarPlayerBar(model: MeloModel) {
+private fun CarPlayerPanel(model: MeloModel) {
     val ui = model.ui
     val state by ui.stablePlayerState.collectAsStateWithLifecycle()
     val position by ui.currentPlaybackPosition.collectAsStateWithLifecycle()
@@ -343,27 +364,27 @@ private fun CarPlayerBar(model: MeloModel) {
     val colors = MaterialTheme.colorScheme
     val duration = state.totalDuration.takeIf { it > 0 } ?: song.duration
     Column(
-        Modifier.fillMaxWidth().padding(MeloLayout.Space3).clip(RoundedCornerShape(MeloLayout.CornerPanel))
-            .background(colors.surfaceContainerHigh),
+        Modifier.fillMaxWidth().meloGlass(RoundedCornerShape(MeloLayout.CornerPanel), carriesText = true)
+            .padding(MeloLayout.Space3),
     ) {
-        Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = MeloLayout.Space3), verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(52.dp).clip(RoundedCornerShape(MeloLayout.CornerArtwork)).background(colors.controlFill)) {
                 if (song.albumArtUriString != null) AsyncImage(song.albumArtUriString, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             Spacer(Modifier.width(MeloLayout.Space3))
             Column(Modifier.weight(1f)) {
-                Text(song.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(song.artist, fontSize = 14.sp, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(song.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(song.artist, fontSize = 13.sp, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            RoundButton(Icons.Rounded.SkipPrevious, 48.dp) { ui.previousSong() }
-            Spacer(Modifier.width(MeloLayout.Space2))
-            RoundButton(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 52.dp, filled = true) { ui.playPause() }
-            Spacer(Modifier.width(MeloLayout.Space2))
-            RoundButton(Icons.Rounded.SkipNext, 48.dp) { ui.nextSong() }
         }
-        Box(Modifier.fillMaxWidth().height(3.dp).background(colors.controlFill)) {
+        Box(Modifier.padding(vertical = MeloLayout.Space3).fillMaxWidth().height(3.dp).clip(CircleShape).background(colors.controlFill)) {
             val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
             Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.primary))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(Icons.Rounded.SkipPrevious, 44.dp) { ui.previousSong() }
+            RoundButton(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 52.dp, filled = true) { ui.playPause() }
+            RoundButton(Icons.Rounded.SkipNext, 44.dp) { ui.nextSong() }
         }
     }
 }

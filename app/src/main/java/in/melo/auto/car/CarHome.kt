@@ -88,7 +88,7 @@ internal enum class CarTab { Home, Library, Queue }
  * so the drag is replayed from the middle of the content, which must be one vertical list.
  */
 @Composable
-internal fun CarHome(model: MeloModel, host: CarSurfaceHost, cardWidth: Dp, cardHeight: Dp) {
+internal fun CarHome(model: MeloModel, host: CarSurfaceHost, cardWidth: Dp, cardHeight: Dp, contentTop: Dp = 0.dp) {
     val tab by host.tab
     var open by host.opened
     val colors = MaterialTheme.colorScheme
@@ -107,7 +107,7 @@ internal fun CarHome(model: MeloModel, host: CarSurfaceHost, cardWidth: Dp, card
         // The column under the card (which holds the menu), as wide as the card: the player.
         Column(
             Modifier.width(cardWidth).fillMaxHeight()
-                .padding(top = cardHeight + MeloLayout.Space2, start = MeloLayout.Space2, end = MeloLayout.Space2, bottom = MeloLayout.Space2),
+                .padding(top = if (cardHeight > 0.dp) cardHeight + MeloLayout.Space2 else MeloLayout.Space3, start = MeloLayout.Space2, end = MeloLayout.Space2, bottom = MeloLayout.Space2),
             verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2),
         ) {
             // Full screen: no card to carry the menu, so it goes above the player.
@@ -121,7 +121,7 @@ internal fun CarHome(model: MeloModel, host: CarSurfaceHost, cardWidth: Dp, card
             }
             CarPlayerPanel(model, Modifier.weight(1f))
         }
-        Box(Modifier.weight(1f).fillMaxHeight()) {
+        Box(Modifier.weight(1f).fillMaxHeight().padding(top = contentTop)) {
             val current = open
             when {
                 current != null -> CarCollection(model, current) { open = null }

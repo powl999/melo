@@ -51,7 +51,7 @@ class MeloFullCarAppService : CarAppService() {
 
 private class MeloCarSession(private val fullScreen: Boolean) : Session() {
     override fun onCreateScreen(intent: Intent): Screen {
-        val host = CarSurfaceHost(carContext)
+        val host = CarSurfaceHost(carContext, fullScreen)
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onDestroy(owner: LifecycleOwner) = host.close()
         })

@@ -48,7 +48,7 @@ import `in`.melo.auto.SharedModel
  * with the same interface as the phone, on the same shared model. The car reports taps, drags and
  * flings without the raw touch stream: they are turned back into touch events for the interface.
  */
-internal class CarSurfaceHost(private val carContext: CarContext) :
+internal class CarSurfaceHost(private val carContext: CarContext, val fullScreen: Boolean) :
     SurfaceCallback, LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner,
     OnBackPressedDispatcherOwner, ActivityResultRegistryOwner {
 

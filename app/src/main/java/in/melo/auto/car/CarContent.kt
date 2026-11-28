@@ -97,14 +97,18 @@ internal fun CarContent(host: CarSurfaceHost, dpi: Int) {
                     }
                     // Android Auto's card sits in the top left corner; the visible area starts right of it.
                     // The column under the card is ours too: the menu goes there.
-                    val hasCard = (inset?.get(0) ?: 0.dp) > 0.dp
-                    val cardWidth = if (hasCard) inset!![0] else FULL_PLAYER_WIDTH
-                    // Measured from the top of the surface; the content box below starts at the visible area's top.
-                    // Android Auto draws the card in its own density pixels (the car's dpi / 160), whatever
-                    // the screen's size: its height is that many of the car's pixels, turned into Melo's units.
-                    val cardHeight = if (hasCard) with(density) { (CARD_HEIGHT_CAR_DP * dpi / 160f).toDp() - inset!![1] }.coerceAtLeast(0.dp) else 0.dp
-                    Box(Modifier.fillMaxSize().let { if (inset == null) it else it.padding(top = inset[1], end = inset[2], bottom = inset[3]) }) {
-                        CarHome(model, host, cardWidth, cardHeight)
+                    if (host.fullScreen) {
+                        // No card: the whole surface is Melo's. Android Auto's one button (Home) sits in the top
+                        // right corner, so only the page beside the player keeps clear of it.
+                        CarHome(model, host, FULL_PLAYER_WIDTH, 0.dp, contentTop = FULL_SCREEN_BUTTON_CLEARANCE)
+                    } else {
+                        val cardWidth = inset?.get(0)?.takeIf { it > 0.dp } ?: FULL_PLAYER_WIDTH
+                        // Android Auto draws the card in its own density pixels (the car's dpi / 160), whatever
+                        // the screen's size: its height is that many of the car's pixels, turned into Melo's units.
+                        val cardHeight = with(density) { (CARD_HEIGHT_CAR_DP * dpi / 160f).toDp() - (inset?.get(1) ?: 0.dp) }.coerceAtLeast(0.dp)
+                        Box(Modifier.fillMaxSize().let { if (inset == null) it else it.padding(top = inset[1], end = inset[2], bottom = inset[3]) }) {
+                            CarHome(model, host, cardWidth, cardHeight)
+                        }
                     }
                 }
             }
@@ -114,6 +118,9 @@ internal fun CarContent(host: CarSurfaceHost, dpi: Int) {
 
 /** Android Auto's card (its title bar and one row) with its margin, in the car's own density units. */
 private const val CARD_HEIGHT_CAR_DP = 204f
+
+/** Room kept over the page for Android Auto's button in full screen. */
+private val FULL_SCREEN_BUTTON_CLEARANCE = 64.dp
 
 /** The player's column when there is no card (Melo full screen). */
 private val FULL_PLAYER_WIDTH = 300.dp

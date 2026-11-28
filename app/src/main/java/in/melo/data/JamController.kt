@@ -28,6 +28,22 @@ internal object JamController {
     val state = mutable.asStateFlow()
     private var watcher: Job? = null
 
+    /** Who added each song to the queue during the Jam, by track id: the queue shows their picture. */
+    private val mutableAddedBy = MutableStateFlow<Map<String, SpotifyJam.Member>>(emptyMap())
+    val addedBy = mutableAddedBy.asStateFlow()
+
+    /** A guest's song: [username] is what Spotify sends as queued_by. */
+    fun noteAdded(trackId: String, username: String) {
+        val member = (mutable.value as? State.Live)?.session?.members?.firstOrNull { it.username == username } ?: return
+        mutableAddedBy.value = mutableAddedBy.value + (trackId to member)
+    }
+
+    /** A song added on Melo itself while a Jam runs: the account's own member. */
+    fun noteOwnAdd(trackId: String) {
+        val me = (mutable.value as? State.Live)?.session?.members?.firstOrNull { it.isCurrentUser } ?: return
+        mutableAddedBy.value = mutableAddedBy.value + (trackId to me)
+    }
+
     fun start(context: Context) {
         if (mutable.value is State.Live || mutable.value is State.Starting) return
         mutable.value = State.Starting
@@ -65,6 +81,7 @@ internal object JamController {
         watcher?.cancel()
         mutable.value = State.Off
         `in`.melo.auto.JamConnect.stop()
+        mutableAddedBy.value = emptyMap()
         if (live != null) scope.launch { runCatching { SpotifyJam(context.applicationContext).end(live.session.id) } }
     }
 

@@ -102,7 +102,8 @@ internal object JamConnect {
         val body = if (compressed.isNotEmpty()) runCatching {
             GZIPInputStream(Base64.decode(compressed, Base64.DEFAULT).inputStream()).readBytes().toString(Charsets.UTF_8)
         }.getOrNull() else payload.toString()
-        val command = body?.let { runCatching { JSONObject(it).optJSONObject("command") }.getOrNull() } ?: return
+        val root = body?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return
+        val command = root.optJSONObject("command") ?: return
         scope.launch { run(context, command) }
     }
 
@@ -115,6 +116,8 @@ internal object JamConnect {
             "add_to_queue" -> {
                 val uri = command.optJSONObject("track")?.optString("uri").orEmpty()
                 val id = uri.removePrefix("spotify:track:").takeIf { uri.startsWith("spotify:track:") } ?: return
+                command.optJSONObject("track")?.optJSONObject("metadata")?.optString("queued_by")
+                    ?.takeIf { it.isNotEmpty() }?.let { `in`.melo.data.JamController.noteAdded(uri, it) }
                 val track = runCatching { model.resolveSpotifySharedLink("https://open.spotify.com/track/$id") }.getOrNull()
                     ?.takeIf { it.kind == MusicKind.Track } ?: return
                 withContext(Dispatchers.Main) {

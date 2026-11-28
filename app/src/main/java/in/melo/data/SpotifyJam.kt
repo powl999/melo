@@ -26,7 +26,7 @@ internal class SpotifyJam(private val context: Context) {
         val joinUrl: String get() = "https://open.spotify.com/socialsession/$joinToken"
     }
 
-    data class Member(val id: String, val name: String, val imageUrl: String?, val isCurrentUser: Boolean)
+    data class Member(val id: String, val username: String, val name: String, val imageUrl: String?, val isCurrentUser: Boolean)
 
     /** The account's Jam, created when it has none. */
     suspend fun openOrCreate(): Session = parse(request("GET", "social-connect/v2/sessions/current_or_new?activate=true"))
@@ -74,6 +74,7 @@ internal class SpotifyJam(private val context: Context) {
                 val member = members!!.getJSONObject(index)
                 Member(
                     id = member.optString("id"),
+                    username = member.optString("username"),
                     name = member.optString("display_name").ifBlank { member.optString("username") },
                     imageUrl = member.optString("image_url").takeIf { it.startsWith("https://") },
                     isCurrentUser = member.optBoolean("is_current_user"),

@@ -134,11 +134,12 @@ internal fun CarHome(model: MeloModel, host: CarSurfaceHost, cardWidth: Dp, card
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val current = open
+                androidx.compose.runtime.LaunchedEffect(current) { if (current != null) host.lastOpened.value = current }
                 when {
                     current != null -> CarCollection(model, current) { open = null }
                     tab == CarTab.Home -> CarHomeGrid(model) { open = it }
                     tab == CarTab.Library -> CarLibraryGrid(model) { open = it }
-                    else -> CarQueue(model)
+                    else -> CarQueue(model, host)
                 }
             }
         }
@@ -293,7 +294,7 @@ private fun CoverGrid(model: MeloModel, entries: List<GridEntry>, onOpen: (Music
                 is GridEntry.Quick -> QuickCard(entry.item) {
                     if (entry.item.kind == MusicKind.Track) model.play(listOf(entry.item), 0) else onOpen(entry.item)
                 }
-                is GridEntry.Played -> CoverTile(entry.track, onQueue = { model.player.addToQueue(listOf(entry.track)) }) { model.play(entry.list, entry.index) }
+                is GridEntry.Played -> CoverTile(entry.track, onQueue = { model.player.addToQueue(listOf(entry.track)); `in`.melo.data.JamController.noteOwnAdd(entry.track.id) }) { model.play(entry.list, entry.index) }
             }
         }
     }
@@ -374,13 +375,15 @@ private fun CarCollection(model: MeloModel, item: Music, onBack: () -> Unit) {
             }
         }
         if (list == null) item { Text("…", fontSize = 20.sp, color = colors.secondaryLabel) }
-        else itemsIndexed(list) { index, track -> TrackRow(track, onQueue = { model.player.addToQueue(listOf(track)) }) { model.play(list, index) } }
+        else itemsIndexed(list) { index, track -> TrackRow(track, onQueue = { model.player.addToQueue(listOf(track)); `in`.melo.data.JamController.noteOwnAdd(track.id) }) { model.play(list, index) } }
     }
 }
 
 @Composable
-private fun CarQueue(model: MeloModel) {
+private fun CarQueue(model: MeloModel, host: CarSurfaceHost) {
     val playback by model.player.state.collectAsStateWithLifecycle()
+    val addedBy by `in`.melo.data.JamController.addedBy.collectAsStateWithLifecycle()
+    val back by host.lastOpened
     val colors = MaterialTheme.colorScheme
     val current = playback.index
     // Songs the user (or a Jam's guest) added come right after the current one, then the list's own.
@@ -390,6 +393,21 @@ private fun CarQueue(model: MeloModel) {
     fun Header(text: Int) = Text(androidx.compose.ui.res.stringResource(text), fontSize = 20.sp, fontWeight = FontWeight.Bold,
         color = colors.onSurface, modifier = Modifier.padding(top = MeloLayout.Space4, bottom = MeloLayout.Space2))
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = MeloLayout.Space4, end = MeloLayout.Space4, bottom = 88.dp)) {
+        // The way back to the playlist (or album) last opened, as a glass pill with its cover.
+        back?.let { item ->
+            item {
+                Row(
+                    Modifier.padding(top = MeloLayout.Space2).height(48.dp).meloGlass(CircleShape).clickable { host.reopen(item) }
+                        .padding(start = MeloLayout.Space1, end = MeloLayout.Space4),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(40.dp).clip(CircleShape)) { Artwork(item, 20.dp) }
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, Modifier.padding(start = MeloLayout.Space2).size(20.dp), tint = colors.onSurface)
+                    Text(item.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = MeloLayout.Space2))
+                }
+            }
+        }
         playback.queue.getOrNull(current)?.let { track ->
             item { Header(R.string.auto_now_playing) }
             item { TrackRow(track, current = true) { } }
@@ -397,7 +415,7 @@ private fun CarQueue(model: MeloModel) {
         if (added.isNotEmpty()) {
             item { Header(R.string.auto_added) }
             items(added.size) { n -> val index = added[n]
-                TrackRow(playback.queue[index], onRemove = { model.player.removeAt(index) }) { model.player.seekToItem(index) } }
+                TrackRow(playback.queue[index], addedBy = addedBy[playback.queue[index].id], onRemove = { model.player.removeAt(index) }) { model.player.seekToItem(index) } }
         }
         if (next.isNotEmpty()) {
             item { Header(R.string.auto_next_up) }
@@ -408,7 +426,7 @@ private fun CarQueue(model: MeloModel) {
 }
 
 @Composable
-private fun TrackRow(track: Music, current: Boolean = false, onQueue: (() -> Unit)? = null, onRemove: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun TrackRow(track: Music, current: Boolean = false, addedBy: `in`.melo.data.SpotifyJam.Member? = null, onQueue: (() -> Unit)? = null, onRemove: (() -> Unit)? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(MeloLayout.CornerCard))
@@ -425,6 +443,15 @@ private fun TrackRow(track: Music, current: Boolean = false, onQueue: (() -> Uni
             Text(track.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (current) colors.primary else colors.onSurface,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(track.subtitle, fontSize = 14.sp, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        // Who added it (in a Jam): their picture and name.
+        if (addedBy != null) Row(Modifier.padding(end = MeloLayout.Space3), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp).clip(CircleShape).background(colors.controlFill), contentAlignment = Alignment.Center) {
+                if (addedBy.imageUrl != null) AsyncImage(addedBy.imageUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else Text(addedBy.name.take(1), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
+            }
+            Text(addedBy.name, fontSize = 14.sp, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = MeloLayout.Space2).width(110.dp))
         }
         if (onQueue != null) QueueButton(onQueue)
         if (onRemove != null) Box(

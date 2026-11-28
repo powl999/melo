@@ -72,7 +72,10 @@ internal class CarSurfaceHost(private val carContext: CarContext, val fullScreen
     val opened = mutableStateOf<`in`.melo.data.Music?>(null)
     /** The player over the whole screen. */
     val nowPlaying = mutableStateOf(false)
+    /** The last playlist, album or artist opened: the queue offers the way back to it. */
+    val lastOpened = mutableStateOf<`in`.melo.data.Music?>(null)
     fun show(page: CarTab) { tab.value = page; opened.value = null; nowPlaying.value = false }
+    fun reopen(item: `in`.melo.data.Music) { tab.value = CarTab.Home; opened.value = item; nowPlaying.value = false }
 
     /** The part of the surface the car does not cover with its own controls, in pixels. */
     val visibleArea = mutableStateOf<Rect?>(null)

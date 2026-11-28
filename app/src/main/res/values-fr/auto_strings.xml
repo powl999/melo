@@ -24,4 +24,6 @@
     <string name="auto_now_playing">En cours de lecture</string>
     <string name="auto_added">Ajoutés</string>
     <string name="auto_next_up">À suivre</string>
+    <string name="jam_share">Partager le lien</string>
+    <string name="jam_share_text">Rejoins ma Jam sur Melo : %1$s</string>
 </resources>

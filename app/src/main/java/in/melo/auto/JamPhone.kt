@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -69,6 +70,24 @@ private fun JamSheet() {
         if (jam !is JamController.State.Off) {
             JamPanel(jam, Modifier.fillMaxWidth())
             Spacer(Modifier.height(16.dp))
+        }
+        // The invite as a link, through Android's share sheet (WhatsApp, messages, …).
+        (jam as? JamController.State.Live)?.let { live ->
+            Row(
+                Modifier.height(48.dp).clip(CircleShape).background(colors.secondaryContainer).clickable {
+                    val text = context.getString(R.string.jam_share_text, live.session.joinUrl)
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_TEXT, text)
+                    context.startActivity(android.content.Intent.createChooser(send, context.getString(R.string.jam_share))
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Share, null, Modifier.size(22.dp), tint = colors.onSecondaryContainer)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.jam_share), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = colors.onSecondaryContainer)
+            }
+            Spacer(Modifier.height(12.dp))
         }
         Row(
             Modifier.height(48.dp).clip(CircleShape).background(if (live) colors.primary else colors.secondaryContainer)

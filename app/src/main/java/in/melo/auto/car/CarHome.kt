@@ -420,7 +420,12 @@ private fun CarQueue(model: MeloModel, host: CarSurfaceHost) {
         if (next.isNotEmpty()) {
             item { Header(R.string.auto_next_up) }
             items(next.size) { n -> val index = next[n]
-                TrackRow(playback.queue[index], onRemove = { model.player.removeAt(index) }) { model.player.seekToItem(index) } }
+                TrackRow(playback.queue[index], onRemove = { model.player.removeAt(index) }) {
+                    // Jumping ahead in the list keeps the added songs, as in Spotify: they move to right after
+                    // the song jumped to, in their order, instead of being skipped over.
+                    repeat(added.size) { model.player.move(current + 1, index) }
+                    model.player.seekToItem(index - added.size)
+                } }
         }
     }
 }

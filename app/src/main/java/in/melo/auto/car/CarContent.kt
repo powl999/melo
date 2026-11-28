@@ -5,8 +5,6 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -98,15 +96,7 @@ internal fun CarContent(host: CarSurfaceHost, dpi: Int) {
                         }
                     }
                     val area = Modifier.fillMaxSize().let { if (inset == null) it else it.padding(inset[0], inset[1], inset[2], inset[3]) }
-                    // A wide car screen: the now-playing panel on the driver's side, Melo beside it.
-                    if (maxWidth > maxHeight * 1.6f) {
-                        Row(area) {
-                            CarNowPlaying(model, Modifier.weight(0.38f))
-                            Box(Modifier.weight(0.62f).fillMaxHeight()) { MeloMain(model, null) { } }
-                        }
-                    } else {
-                        Box(area) { MeloMain(model, null) { } }
-                    }
+                    Box(area) { MeloMain(model, null) { } }
                 }
             }
         }

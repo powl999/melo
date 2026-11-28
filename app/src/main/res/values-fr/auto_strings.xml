@@ -7,8 +7,4 @@
     <string name="auto_screen_name">Melo Écran</string>
     <string name="auto_back">Retour</string>
     <string name="auto_nothing_playing">Rien en lecture</string>
-    <string name="auto_play">Lecture</string>
-    <string name="auto_pause">Pause</string>
-    <string name="auto_next">Suivant</string>
-    <string name="auto_previous">Précédent</string>
 </resources>

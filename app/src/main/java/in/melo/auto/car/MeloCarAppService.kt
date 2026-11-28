@@ -55,7 +55,7 @@ private class MeloCarScreen(carContext: CarContext, private val host: CarSurface
 
     init {
         host.attach()
-        // The card's controls follow the player: redrawn when the track or play state changes.
+        // The card shows the current song: redrawn when it changes.
         lifecycleScope.launch {
             model.player.state.map { Triple(it.track?.id, it.playing, it.track?.title) }.distinctUntilChanged().collect { invalidate() }
         }
@@ -70,13 +70,6 @@ private class MeloCarScreen(carContext: CarContext, private val host: CarSurface
             .addItem(Row.Builder().setTitle(track?.title ?: carContext.getString(R.string.auto_nothing_playing))
                 .apply { track?.subtitle?.takeIf { it.isNotBlank() }?.let { addText(it) } }
                 .setImage(icon(R.drawable.auto_note)).build())
-            .addItem(Row.Builder().setTitle(carContext.getString(if (playback.playing) R.string.auto_pause else R.string.auto_play))
-                .setImage(icon(if (playback.playing) R.drawable.auto_pause else R.drawable.auto_play))
-                .setOnClickListener { model.ui.playPause() }.build())
-            .addItem(Row.Builder().setTitle(carContext.getString(R.string.auto_next))
-                .setImage(icon(R.drawable.auto_next)).setOnClickListener { model.ui.nextSong() }.build())
-            .addItem(Row.Builder().setTitle(carContext.getString(R.string.auto_previous))
-                .setImage(icon(R.drawable.auto_previous)).setOnClickListener { model.ui.previousSong() }.build())
             .build()
         val content = ListTemplate.Builder()
             .setHeader(Header.Builder().setTitle(carContext.getString(R.string.app_name)).build())

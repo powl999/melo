@@ -25,6 +25,8 @@ concurrency:
 
 env:
   UPSTREAM: aarush-io/melo
+  # gh would otherwise pick the upstream remote added below and act on aarush-io/melo.
+  GH_REPO: ${{ github.repository }}
 
 jobs:
   release:

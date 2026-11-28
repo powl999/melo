@@ -11,4 +11,5 @@
     <string name="auto_queue">Queue</string>
     <string name="auto_pinned">Pinned</string>
     <string name="auto_artists">Artists</string>
+    <string name="auto_full_name">Melo Full screen</string>
 </resources>

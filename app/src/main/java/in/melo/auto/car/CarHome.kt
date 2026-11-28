@@ -110,6 +110,15 @@ internal fun CarHome(model: MeloModel, host: CarSurfaceHost, cardWidth: Dp, card
                 .padding(top = cardHeight + MeloLayout.Space2, start = MeloLayout.Space2, end = MeloLayout.Space2, bottom = MeloLayout.Space2),
             verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2),
         ) {
+            // Full screen: no card to carry the menu, so it goes above the player.
+            if (cardHeight == 0.dp) {
+                Row(Modifier.fillMaxWidth().meloGlass(RoundedCornerShape(MeloLayout.CornerPanel)).padding(MeloLayout.Space1),
+                    horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space1)) {
+                    MenuItem(Icons.Rounded.Home, R.string.auto_home, tab == CarTab.Home && open == null, Modifier.weight(1f)) { host.show(CarTab.Home) }
+                    MenuItem(Icons.Rounded.LibraryMusic, R.string.auto_library, tab == CarTab.Library && open == null, Modifier.weight(1f)) { host.show(CarTab.Library) }
+                    MenuItem(Icons.AutoMirrored.Rounded.QueueMusic, R.string.auto_queue, tab == CarTab.Queue && open == null, Modifier.weight(1f)) { host.show(CarTab.Queue) }
+                }
+            }
             CarPlayerPanel(model, Modifier.weight(1f))
         }
         Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -379,6 +388,21 @@ private fun CarPlayerPanel(model: MeloModel, modifier: Modifier) {
             ToggleButton(if (state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                 state.repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF) { ui.cycleRepeatMode() }
         }
+    }
+}
+
+@Composable
+private fun MenuItem(icon: ImageVector, label: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier.height(52.dp).clip(RoundedCornerShape(MeloLayout.CornerCard))
+            .glassAccentFill(RoundedCornerShape(MeloLayout.CornerCard), if (selected) colors.primary.copy(alpha = 0.28f) else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, Modifier.size(22.dp), tint = if (selected) colors.primary else colors.onSurface)
+        Text(androidx.compose.ui.res.stringResource(label), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            color = if (selected) colors.primary else colors.onSurface, maxLines = 1)
     }
 }
 

@@ -9,6 +9,8 @@ import androidx.car.app.model.Header
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.CarIcon
 import androidx.car.app.model.Action
+import androidx.car.app.model.ActionStrip
+import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.Row
 import androidx.core.graphics.drawable.IconCompat
@@ -32,16 +34,28 @@ class MeloCarAppService : CarAppService() {
     override fun createHostValidator(): HostValidator = HostValidator.Builder(applicationContext)
         .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample).build()
 
-    override fun onCreateSession(): Session = MeloCarSession()
+    override fun onCreateSession(): Session = MeloCarSession(fullScreen = false)
 }
 
-private class MeloCarSession : Session() {
+/**
+ * Melo on the whole car screen, with no card. Declared as a navigation app, the only kind
+ * Android Auto lets draw without one: it takes the map's place while it is open (it starts no
+ * navigation of its own).
+ */
+class MeloFullCarAppService : CarAppService() {
+    override fun createHostValidator(): HostValidator = HostValidator.Builder(applicationContext)
+        .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample).build()
+
+    override fun onCreateSession(): Session = MeloCarSession(fullScreen = true)
+}
+
+private class MeloCarSession(private val fullScreen: Boolean) : Session() {
     override fun onCreateScreen(intent: Intent): Screen {
         val host = CarSurfaceHost(carContext)
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onDestroy(owner: LifecycleOwner) = host.close()
         })
-        return MeloCarScreen(carContext, host)
+        return if (fullScreen) MeloFullCarScreen(carContext, host) else MeloCarScreen(carContext, host)
     }
 }
 
@@ -74,4 +88,15 @@ private class MeloCarScreen(carContext: CarContext, private val host: CarSurface
 
 
 
+}
+
+private class MeloFullCarScreen(carContext: CarContext, private val host: CarSurfaceHost) : Screen(carContext) {
+    init { host.attach() }
+
+    override fun onGetTemplate(): Template {
+        // A navigation template needs an action strip: one small button, back to Home.
+        val home = Action.Builder().setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.auto_home)).build())
+            .setOnClickListener { host.show(CarTab.Home) }.build()
+        return NavigationTemplate.Builder().setActionStrip(ActionStrip.Builder().addAction(home).build()).build()
+    }
 }

@@ -3,6 +3,7 @@
     <!-- Fork: Melo's own screen on Android Auto (in.melo.auto.car). -->
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
     <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />
+    <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -60,6 +61,13 @@
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />
                 <category android:name="androidx.car.app.category.WEATHER" />
+            </intent-filter>
+        </service>
+        <service android:name=".auto.car.MeloFullCarAppService" android:exported="true"
+            android:label="@string/auto_full_name" android:icon="@mipmap/ic_launcher">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.NAVIGATION" />
             </intent-filter>
         </service>
         <provider android:name=".auto.AutoArtwork" android:authorities="${applicationId}.autoart"

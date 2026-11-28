@@ -381,9 +381,28 @@ private fun CarCollection(model: MeloModel, item: Music, onBack: () -> Unit) {
 @Composable
 private fun CarQueue(model: MeloModel) {
     val playback by model.player.state.collectAsStateWithLifecycle()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(MeloLayout.Space4)) {
-        itemsIndexed(playback.queue) { index, track ->
-            TrackRow(track, current = index == playback.index, onRemove = { model.player.removeAt(index) }.takeIf { index != playback.index }) { model.player.seekToItem(index) }
+    val colors = MaterialTheme.colorScheme
+    val current = playback.index
+    // Songs the user (or a Jam's guest) added come right after the current one, then the list's own.
+    val added = (current + 1..minOf(current + playback.queuedCount, playback.queue.lastIndex)).toList()
+    val next = (current + 1 + added.size..playback.queue.lastIndex).toList()
+    @Composable
+    fun Header(text: Int) = Text(androidx.compose.ui.res.stringResource(text), fontSize = 20.sp, fontWeight = FontWeight.Bold,
+        color = colors.onSurface, modifier = Modifier.padding(top = MeloLayout.Space4, bottom = MeloLayout.Space2))
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = MeloLayout.Space4, end = MeloLayout.Space4, bottom = 88.dp)) {
+        playback.queue.getOrNull(current)?.let { track ->
+            item { Header(R.string.auto_now_playing) }
+            item { TrackRow(track, current = true) { } }
+        }
+        if (added.isNotEmpty()) {
+            item { Header(R.string.auto_added) }
+            items(added.size) { n -> val index = added[n]
+                TrackRow(playback.queue[index], onRemove = { model.player.removeAt(index) }) { model.player.seekToItem(index) } }
+        }
+        if (next.isNotEmpty()) {
+            item { Header(R.string.auto_next_up) }
+            items(next.size) { n -> val index = next[n]
+                TrackRow(playback.queue[index], onRemove = { model.player.removeAt(index) }) { model.player.seekToItem(index) } }
         }
     }
 }

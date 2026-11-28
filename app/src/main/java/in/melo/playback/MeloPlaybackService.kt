@@ -176,6 +176,7 @@ class MeloPlaybackService : MediaLibraryService() {
             override fun onPlaybackStateChanged(playbackState: Int) = updateNormalization(player)
         })
         watchSleepTimer(player)
+        `in`.melo.auto.QueuedCleanup.attach(player) // Fork: played queued songs leave the queue.
         val settings = SettingsStore.get(this)
         effectsScope.launch {
             settings.settings.map { it.audioNormalization to it.preloadUpcomingTracks }.distinctUntilChanged()

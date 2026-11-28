@@ -22,10 +22,23 @@ class CarTestInput : BroadcastReceiver() {
         when (intent.getStringExtra("do")) {
             "jamstart" -> { `in`.melo.data.JamController.start(context); return }
             "jamend" -> { `in`.melo.data.JamController.end(context); return }
+            // Queue checks with the player paused: add the first played song again, then move on.
+            "queueadd" -> {
+                val model = `in`.melo.auto.SharedModel.get(context)
+                model.player.pause()
+                model.player.state.value.queue.getOrNull(5)?.let {
+                    android.util.Log.i("MeloJam", "queueadd ${it.id}")
+                    model.player.addToQueue(listOf(it.copy()))
+                }
+                return
+            }
+            "next" -> { `in`.melo.auto.SharedModel.get(context).player.next(); return }
             "jamstate" -> {
                 val state = `in`.melo.data.JamController.state.value
                 val queue = `in`.melo.auto.SharedModel.get(context).player.state.value.queue
                 android.util.Log.i("MeloJam", "state=${state.javaClass.simpleName} queue=${queue.size} last=${queue.lastOrNull()?.id}")
+                val playback = `in`.melo.auto.SharedModel.get(context).player.state.value
+                android.util.Log.i("MeloJam", "index=${playback.index} queued=${playback.queuedCount} playing=${playback.playing}")
                 intent.getStringExtra("uri")?.let { uri ->
                     val found = queue.indexOfFirst { it.id == uri }
                     android.util.Log.i("MeloJam", "queued $uri at=$found of ${queue.size} title=${queue.getOrNull(found)?.title?.isNotBlank()} current=${`in`.melo.auto.SharedModel.get(context).player.state.value.index}")

@@ -69,7 +69,7 @@ internal fun CarNowPlaying(model: MeloModel, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.Center,
     ) {
         Box(
-            Modifier.weight(1f, fill = false).aspectRatio(1f).clip(RoundedCornerShape(20.dp)).background(colors.surfaceContainerHighest),
+            Modifier.fillMaxHeight(0.34f).aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHighest),
             contentAlignment = Alignment.Center,
         ) {
             if (song?.albumArtUriString != null) {

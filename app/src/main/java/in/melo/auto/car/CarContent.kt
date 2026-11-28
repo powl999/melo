@@ -99,7 +99,7 @@ internal fun CarContent(host: CarSurfaceHost, dpi: Int) {
                     }
                     val area = Modifier.fillMaxSize().let { if (inset == null) it else it.padding(inset[0], inset[1], inset[2], inset[3]) }
                     // A wide car screen: the now-playing panel on the driver's side, Melo beside it.
-                    if (maxWidth > maxHeight * 1.2f) {
+                    if (maxWidth > maxHeight * 1.6f) {
                         Row(area) {
                             CarNowPlaying(model, Modifier.weight(0.38f))
                             Box(Modifier.weight(0.62f).fillMaxHeight()) { MeloMain(model, null) { } }

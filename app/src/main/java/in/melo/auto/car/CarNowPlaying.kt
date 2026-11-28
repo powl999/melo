@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -38,9 +39,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -71,7 +75,7 @@ import `in`.melo.ui.theme.secondaryLabel
  * them (start it, its QR code to scan, who joined, end it).
  */
 @Composable
-internal fun CarNowPlayingFull(model: MeloModel, headerStart: Dp = 0.dp, headerHeight: Dp = 72.dp, headerEnd: Dp = 0.dp, onClose: () -> Unit) {
+internal fun CarNowPlayingFull(model: MeloModel, headerStart: Dp = 0.dp, headerHeight: Dp = 72.dp, headerEnd: Dp = 0.dp, onQueue: () -> Unit = {}, onClose: () -> Unit) {
     val ui = model.ui
     val state by ui.stablePlayerState.collectAsStateWithLifecycle()
     val position by ui.currentPlaybackPosition.collectAsStateWithLifecycle()
@@ -85,13 +89,49 @@ internal fun CarNowPlayingFull(model: MeloModel, headerStart: Dp = 0.dp, headerH
     // A header, the title large on the left, the cover on the right, a thin progress line and the
     // controls along the bottom, in Melo's colours and controls. The Jam's panel takes the
     // cover's place while it is open.
-    val jamOpen = jam !is JamController.State.Off
     Column(Modifier.fillMaxSize().padding(start = MeloLayout.Space5, end = MeloLayout.Space5, bottom = MeloLayout.Space5)) {
-        Row(Modifier.fillMaxWidth().height(headerHeight).padding(start = headerStart, end = headerEnd), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(headerHeight).padding(start = headerStart, end = headerEnd).zIndex(1f), verticalAlignment = Alignment.CenterVertically) {
             Plain(Icons.Rounded.KeyboardArrowDown, 48.dp, onClick = onClose)
             Text("Melo", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface,
                 modifier = Modifier.padding(start = MeloLayout.Space2).weight(1f))
-            JamButton(jam) { if (jam is JamController.State.Live) JamController.end(context) else JamController.start(context) }
+            Plain(Icons.AutoMirrored.Rounded.QueueMusic, 48.dp, onClick = onQueue)
+            Spacer(Modifier.width(MeloLayout.Space2))
+            Box {
+                var members by remember { mutableStateOf(false) }
+                val liveNow = jam is JamController.State.Live
+                androidx.compose.runtime.LaunchedEffect(liveNow) { if (liveNow) members = true }
+                JamButton(jam) { if (jam is JamController.State.Live) members = !members else JamController.start(context) }
+                // Who is in the Jam, dropped down under its button, with the way to end it.
+                val live = jam as? JamController.State.Live
+                if (members && live != null) Column(
+                    Modifier.padding(top = 56.dp).width(260.dp).meloGlass(RoundedCornerShape(MeloLayout.CornerPanel), carriesText = true)
+                        .padding(MeloLayout.Space3),
+                ) {
+                    Text(stringResource(R.string.jam_scan), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                    Spacer(Modifier.height(MeloLayout.Space2))
+                    QrCode(live.session.joinUrl, Modifier.fillMaxWidth().aspectRatio(1f))
+                    Spacer(Modifier.height(MeloLayout.Space3))
+                    live.session.members.forEach { member ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = MeloLayout.Space1), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(36.dp).clip(CircleShape).background(colors.controlFill), contentAlignment = Alignment.Center) {
+                                if (member.imageUrl != null) AsyncImage(member.imageUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                else Text(member.name.take(1), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
+                            }
+                            Text(member.name, fontSize = 16.sp, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = MeloLayout.Space3).weight(1f))
+                        }
+                    }
+                    Row(
+                        Modifier.padding(top = MeloLayout.Space2).fillMaxWidth().height(44.dp).clip(CircleShape).background(colors.primary)
+                            .clickable { members = false; JamController.end(context) },
+                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Close, null, Modifier.size(20.dp), tint = colors.onPrimary)
+                        Spacer(Modifier.width(MeloLayout.Space2))
+                        Text(stringResource(R.string.jam_end), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.onPrimary)
+                    }
+                }
+            }
         }
         Row(Modifier.weight(1f).fillMaxWidth().padding(vertical = MeloLayout.Space3), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = MeloLayout.Space6)) {
@@ -100,8 +140,7 @@ internal fun CarNowPlayingFull(model: MeloModel, headerStart: Dp = 0.dp, headerH
                 Spacer(Modifier.height(MeloLayout.Space1))
                 Text(song?.artist.orEmpty(), fontSize = 20.sp, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (jamOpen) JamPanel(jam, Modifier.width(230.dp).fillMaxHeight())
-            else Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(MeloLayout.CornerCard))
+            Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(MeloLayout.CornerCard))
                 .background(colors.controlFill)) {
                 if (song?.albumArtUriString != null) AsyncImage(song.albumArtUriString, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
@@ -144,9 +183,9 @@ private fun JamButton(jam: JamController.State, onClick: () -> Unit) {
             .padding(horizontal = MeloLayout.Space4),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (live) Icons.Rounded.Close else Icons.Rounded.Groups, null, Modifier.size(24.dp), tint = if (live) colors.onPrimary else colors.onSurface)
+        Icon(Icons.Rounded.Groups, null, Modifier.size(24.dp), tint = if (live) colors.onPrimary else colors.onSurface)
         Spacer(Modifier.width(MeloLayout.Space2))
-        Text(stringResource(if (live) R.string.jam_end else R.string.jam_start), fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+        Text(if (jam is JamController.State.Live) "Jam · ${jam.session.members.size}" else stringResource(R.string.jam_start), fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
             color = if (live) colors.onPrimary else colors.onSurface)
     }
 }

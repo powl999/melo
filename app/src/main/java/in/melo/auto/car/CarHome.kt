@@ -28,6 +28,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
@@ -108,7 +111,7 @@ internal fun CarHome(model: MeloModel, host: CarSurfaceHost, cardWidth: Dp, card
     var full by host.nowPlaying
     if (full) {
         // The player over the whole screen; its header sits beside Android Auto's card, like the tabs.
-        CarNowPlayingFull(model, headerStart = if (cardHeight > 0.dp) cardWidth else 0.dp, headerHeight = maxOf(cardHeight, TAB_BAR_HEIGHT), headerEnd = contentTop) { full = false }
+        CarNowPlayingFull(model, headerStart = if (cardHeight > 0.dp) cardWidth else 0.dp, headerHeight = maxOf(cardHeight, TAB_BAR_HEIGHT), headerEnd = contentTop, onQueue = { host.show(CarTab.Queue) }) { full = false }
         return@CompositionLocalProvider
     }
     val jam by `in`.melo.data.JamController.state.collectAsStateWithLifecycle()
@@ -138,6 +141,13 @@ internal fun CarHome(model: MeloModel, host: CarSurfaceHost, cardWidth: Dp, card
                     else -> CarQueue(model)
                 }
             }
+        }
+        // How far the song is, always: a thin line along the bottom edge.
+        val position by model.ui.currentPlaybackPosition.collectAsStateWithLifecycle()
+        val playing = model.ui.stablePlayerState.collectAsStateWithLifecycle().value
+        val length = playing.totalDuration.takeIf { it > 0 } ?: playing.currentSong?.duration ?: 0L
+        if (playing.currentSong != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(colors.controlFill)) {
+            Box(Modifier.fillMaxWidth(if (length > 0) (position.toFloat() / length).coerceIn(0f, 1f) else 0f).fillMaxHeight().background(colors.primary))
         }
         // Floating in the corner, as in Android Auto's media apps: the Jam and the playing song, which
         // opens the player over the whole screen (with the Jam's QR code once one is started).
@@ -283,14 +293,14 @@ private fun CoverGrid(model: MeloModel, entries: List<GridEntry>, onOpen: (Music
                 is GridEntry.Quick -> QuickCard(entry.item) {
                     if (entry.item.kind == MusicKind.Track) model.play(listOf(entry.item), 0) else onOpen(entry.item)
                 }
-                is GridEntry.Played -> CoverTile(entry.track) { model.play(entry.list, entry.index) }
+                is GridEntry.Played -> CoverTile(entry.track, onQueue = { model.player.addToQueue(listOf(entry.track)) }) { model.play(entry.list, entry.index) }
             }
         }
     }
 }
 
 @Composable
-private fun CoverTile(item: Music, onClick: () -> Unit) {
+private fun CoverTile(item: Music, onQueue: (() -> Unit)? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.clip(RoundedCornerShape(MeloLayout.CornerCard)).clickable(onClick = onClick)) {
         Box(
@@ -299,6 +309,7 @@ private fun CoverTile(item: Music, onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Artwork(item, 40.dp)
+            if (onQueue != null) QueueButton(onQueue, Modifier.align(Alignment.BottomEnd).padding(MeloLayout.Space2))
         }
         Text(item.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = MeloLayout.Space2))
@@ -363,7 +374,7 @@ private fun CarCollection(model: MeloModel, item: Music, onBack: () -> Unit) {
             }
         }
         if (list == null) item { Text("…", fontSize = 20.sp, color = colors.secondaryLabel) }
-        else itemsIndexed(list) { index, track -> TrackRow(track) { model.play(list, index) } }
+        else itemsIndexed(list) { index, track -> TrackRow(track, onQueue = { model.player.addToQueue(listOf(track)) }) { model.play(list, index) } }
     }
 }
 
@@ -372,13 +383,13 @@ private fun CarQueue(model: MeloModel) {
     val playback by model.player.state.collectAsStateWithLifecycle()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(MeloLayout.Space4)) {
         itemsIndexed(playback.queue) { index, track ->
-            TrackRow(track, current = index == playback.index) { model.player.seekToItem(index) }
+            TrackRow(track, current = index == playback.index, onRemove = { model.player.removeAt(index) }.takeIf { index != playback.index }) { model.player.seekToItem(index) }
         }
     }
 }
 
 @Composable
-private fun TrackRow(track: Music, current: Boolean = false, onClick: () -> Unit) {
+private fun TrackRow(track: Music, current: Boolean = false, onQueue: (() -> Unit)? = null, onRemove: (() -> Unit)? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(MeloLayout.CornerCard))
@@ -396,6 +407,26 @@ private fun TrackRow(track: Music, current: Boolean = false, onClick: () -> Unit
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(track.subtitle, fontSize = 14.sp, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (onQueue != null) QueueButton(onQueue)
+        if (onRemove != null) Box(
+            Modifier.size(48.dp).clip(CircleShape).background(colors.controlFill).clickable(onClick = onRemove),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.Close, androidx.compose.ui.res.stringResource(R.string.auto_remove), Modifier.size(22.dp), tint = colors.onSurface) }
+    }
+}
+
+/** Adds a song to the queue; shows a tick for a moment once it is in. */
+@Composable
+private fun QueueButton(onQueue: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    var added by remember { mutableStateOf(false) }
+    LaunchedEffect(added) { if (added) { kotlinx.coroutines.delay(1_500); added = false } }
+    Box(
+        modifier.size(48.dp).clip(CircleShape).background(colors.controlFill).clickable { onQueue(); added = true },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(if (added) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.PlaylistAdd, androidx.compose.ui.res.stringResource(R.string.auto_add_queue),
+            Modifier.size(24.dp), tint = if (added) colors.primary else colors.onSurface)
     }
 }
 

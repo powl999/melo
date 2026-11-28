@@ -19,4 +19,6 @@
     <string name="jam_scan">Scan to join</string>
     <string name="jam_members">%1$d in the Jam</string>
     <string name="jam_show">Jam</string>
+    <string name="auto_add_queue">Add to queue</string>
+    <string name="auto_remove">Remove from queue</string>
 </resources>

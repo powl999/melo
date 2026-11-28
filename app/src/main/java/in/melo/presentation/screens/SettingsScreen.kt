@@ -1,5 +1,6 @@
 package `in`.melo.presentation.screens
 
+import androidx.compose.material.icons.rounded.Devices
 import `in`.melo.ui.glass.MeloSwitch
 import `in`.melo.presentation.icons.MeloIcons
 import `in`.melo.presentation.icons.meloPainter
@@ -444,6 +445,7 @@ private fun PlaybackSettings(model: MeloModel, navController: NavHostController)
             SwitchSettingItem(stringResource(R.string.settings_normalization_title), stringResource(R.string.settings_normalization_subtitle), s.audioNormalization, { v -> update { it.copy(audioNormalization = v) } }, leadingIcon = { Icon(meloPainter(R.drawable.rounded_volume_down_24), null, tint = MaterialTheme.colorScheme.secondary) })
         }
         SettingsSection(title = stringResource(R.string.settings_section_queue)) {
+            SwitchSettingItem(stringResource(R.string.settings_spotify_connect_title), stringResource(R.string.settings_spotify_connect_subtitle), s.spotifyConnectDevice, { v -> update { it.copy(spotifyConnectDevice = v) } }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Devices, null, tint = MaterialTheme.colorScheme.secondary) })
             SwitchSettingItem(stringResource(R.string.settings_persistent_shuffle_title), stringResource(R.string.settings_persistent_shuffle_subtitle), s.persistentShuffle, { v -> update { it.copy(persistentShuffle = v) } }, leadingIcon = { Icon(meloPainter(R.drawable.rounded_shuffle_24), null, tint = MaterialTheme.colorScheme.secondary) })
             SwitchSettingItem(stringResource(R.string.settings_show_queue_history_title), stringResource(R.string.settings_show_queue_history_subtitle), s.showQueueHistory, { v -> update { it.copy(showQueueHistory = v) } }, leadingIcon = { Icon(meloPainter(R.drawable.rounded_queue_music_24), null, tint = MaterialTheme.colorScheme.secondary) })
         }

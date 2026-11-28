@@ -363,6 +363,8 @@
     <string name="settings_player_progress_wave">Wave</string>
     <string name="settings_pause_on_volume_zero">Pause when volume reaches zero</string>
     <string name="settings_pause_on_volume_zero_desc">Pause when the volume is turned all the way down.</string>
+    <string name="settings_spotify_connect_title">Show Melo in Spotify Connect</string>
+    <string name="settings_spotify_connect_subtitle">Your other Spotify apps (desktop, web) list Melo as a device and can control it.</string>
     <string name="settings_persistent_shuffle_subtitle">Keep shuffle on between sessions.</string>
     <string name="settings_persistent_shuffle_title">Keep shuffle on</string>
     <string name="settings_player_theme_title">Player colors</string>

@@ -361,6 +361,8 @@
     <string name="settings_player_progress_wave">Vague</string>
     <string name="settings_pause_on_volume_zero">Mettre en pause quand le volume atteint zéro</string>
     <string name="settings_pause_on_volume_zero_desc">Mettre en pause quand le volume est complètement baissé.</string>
+    <string name="settings_spotify_connect_title">Afficher Melo dans Spotify Connect</string>
+    <string name="settings_spotify_connect_subtitle">Vos autres apps Spotify (ordinateur, web) voient Melo comme appareil et peuvent le contrôler.</string>
     <string name="settings_persistent_shuffle_subtitle">Conserver le mode aléatoire entre les sessions.</string>
     <string name="settings_persistent_shuffle_title">Mode aléatoire persistant</string>
     <string name="settings_player_theme_title">Thème du lecteur</string>

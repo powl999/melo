@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        `in`.melo.auto.SpotifyConnect.init(this)
         pendingSharedLink.value = sharedSpotifyLink(intent)
         enableEdgeToEdge()
         holdSplashForMark(savedInstanceState)

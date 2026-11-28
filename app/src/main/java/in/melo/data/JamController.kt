@@ -49,13 +49,14 @@ internal object JamController {
         mutable.value = State.Starting
         val jam = SpotifyJam(context.applicationContext)
         // Melo becomes the account's active Connect device first: the Jam plays where its host plays.
-        `in`.melo.auto.JamConnect.start(context)
+        `in`.melo.auto.SpotifyConnect.acquire(context, CONNECT_HOLDER)
+        `in`.melo.auto.SpotifyConnect.claim(context)
         scope.launch {
             delay(CONNECT_GRACE_MS)
             mutable.value = try {
                 State.Live(jam.openOrCreate())
             } catch (failure: Exception) {
-                `in`.melo.auto.JamConnect.stop()
+                `in`.melo.auto.SpotifyConnect.release(CONNECT_HOLDER)
                 State.Failed(if (failure is SpotifyFailure && failure.status == 401) "Sign in to Spotify to start a Jam." else "The Jam could not start. Try again.")
             }
             watch(jam)
@@ -74,7 +75,7 @@ internal object JamController {
                 if (now.id == live.session.id) { mutable.value = State.Live(now); continue }
                 android.util.Log.i(SpotifyJam.TAG, "Jam ended elsewhere")
                 runCatching { jam.end(now.id) }
-                `in`.melo.auto.JamConnect.stop()
+                `in`.melo.auto.SpotifyConnect.release(CONNECT_HOLDER)
                 mutableAddedBy.value = emptyMap()
                 mutable.value = State.Off
             }
@@ -85,12 +86,13 @@ internal object JamController {
         val live = mutable.value as? State.Live
         watcher?.cancel()
         mutable.value = State.Off
-        `in`.melo.auto.JamConnect.stop()
+        `in`.melo.auto.SpotifyConnect.release(CONNECT_HOLDER)
         mutableAddedBy.value = emptyMap()
         if (live != null) scope.launch { runCatching { SpotifyJam(context.applicationContext).end(live.session.id) } }
     }
 
     private const val REFRESH_MS = 5_000L
+    private const val CONNECT_HOLDER = "jam"
     /** Time for Melo's device registration before the Jam opens on it. */
     private const val CONNECT_GRACE_MS = 2_500L
 }

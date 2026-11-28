@@ -54,6 +54,8 @@ data class AppSettings(
     val pauseOnVolumeZero: Boolean = false,
     val resumeOnHeadphones: Boolean = false,
     val persistentShuffle: Boolean = false,
+    /** Fork: Melo as a Spotify Connect device, seen and controlled from the account's other apps. */
+    val spotifyConnectDevice: Boolean = true,
     val showQueueHistory: Boolean = true,
     val audioCacheLimitMb: Int = 4096,
     val preloadTracks: Int = 2,
@@ -163,7 +165,7 @@ data class AppSettings(
         .put("immersiveLyricsTimeoutMs", immersiveLyricsTimeoutMs).put("lyricsProviders", lyricsProviders)
         .put("defaultTab", defaultTab).put("keepPlayingInBackground", keepPlayingInBackground)
         .put("pauseOnVolumeZero", pauseOnVolumeZero).put("resumeOnHeadphones", resumeOnHeadphones)
-        .put("persistentShuffle", persistentShuffle).put("showQueueHistory", showQueueHistory)
+        .put("persistentShuffle", persistentShuffle).put("spotifyConnectDevice", spotifyConnectDevice).put("showQueueHistory", showQueueHistory)
         .put("audioCacheLimitMb", audioCacheLimitMb).put("preloadTracks", preloadTracks)
         .put("preloadOnMobile", preloadOnMobile)
         .put("cachePlayedTracks", cachePlayedTracks).put("preloadUpcomingTracks", preloadUpcomingTracks)
@@ -264,6 +266,7 @@ data class AppSettings(
                 pauseOnVolumeZero = json.optBoolean("pauseOnVolumeZero", d.pauseOnVolumeZero),
                 resumeOnHeadphones = json.optBoolean("resumeOnHeadphones", d.resumeOnHeadphones),
                 persistentShuffle = json.optBoolean("persistentShuffle", d.persistentShuffle),
+                spotifyConnectDevice = json.optBoolean("spotifyConnectDevice", d.spotifyConnectDevice),
                 showQueueHistory = json.optBoolean("showQueueHistory", d.showQueueHistory),
                 audioCacheLimitMb = json.optInt("audioCacheLimitMb", d.audioCacheLimitMb).coerceIn(512, 32768),
                 preloadTracks = savedPreloadTracks.coerceIn(1, 20),

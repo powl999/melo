@@ -44,23 +44,62 @@ import java.util.zip.GZIPInputStream
 internal object JamConnect {
     private const val TAG = "MeloJam"
     private const val PING_MS = 30_000L
+    private const val RETRY_MS = 3_000L
+    private const val RENEW_MS = 45 * 60_000L
+    private const val NEXT_LIMIT = 80
+    private const val PREV_LIMIT = 10
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client = OkHttpClient.Builder().pingInterval(0, TimeUnit.SECONDS).build()
     private var socket: WebSocket? = null
     private var connectionId: String? = null
     private var jobs = mutableListOf<Job>()
     private var holding = false
+    /** True between start and stop: a dropped dealer socket is opened again while it holds. */
+    @Volatile private var running = false
+    /** The last command Melo answered, reported back with the next state so its sender sees it done. */
+    @Volatile private var lastCommand: Pair<Long, String>? = null
+    private var putCounter = 0L
 
     fun start(context: Context) {
-        if (socket != null) return
+        if (running) return
+        running = true
         val app = context.applicationContext
         if (!holding) { SharedModel.acquire(this); holding = true }
-        scope.launch {
-            runCatching { open(app) }.onFailure { Log.w(TAG, "connect failed: ${it.javaClass.simpleName}") }
+        jobs += scope.launch { connect(app) }
+        // The account's view of Melo follows its player for the whole Jam (song, queue, play/pause).
+        followPlayer(app)
+        jobs += scope.launch {
+            while (isActive) { delay(PING_MS); socket?.send("""{"type":"ping"}""") }
+        }
+        // The dealer's access token lapses after about an hour: open the socket again before that.
+        jobs += scope.launch {
+            while (isActive) { delay(RENEW_MS); if (running) reconnect(app, "renew") }
         }
     }
 
+    private suspend fun connect(context: Context) {
+        runCatching { open(context) }.onFailure {
+            Log.w(TAG, "connect failed: ${it.javaClass.simpleName}")
+            scheduleReconnect(context)
+        }
+    }
+
+    private fun reconnect(context: Context, why: String) {
+        Log.i(TAG, "dealer reopen ($why)")
+        val old = socket
+        socket = null; connectionId = null
+        old?.close(1000, null)
+        scope.launch { connect(context) }
+    }
+
+    private fun scheduleReconnect(context: Context) {
+        if (!running) return
+        scope.launch { delay(RETRY_MS); if (running && socket == null) connect(context) }
+    }
+
     fun stop() {
+        running = false
+        lastCommand = null
         jobs.forEach { it.cancel() }
         jobs.clear()
         socket?.close(1000, null)
@@ -77,21 +116,23 @@ internal object JamConnect {
                 override fun onMessage(webSocket: WebSocket, text: String) = handle(context, webSocket, text)
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     Log.w(TAG, "dealer failed: ${t.javaClass.simpleName}")
-                    if (socket === webSocket) { socket = null; connectionId = null }
+                    if (socket === webSocket) { socket = null; connectionId = null; scheduleReconnect(context) }
+                }
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    Log.i(TAG, "dealer closed $code")
+                    if (socket === webSocket) { socket = null; connectionId = null; scheduleReconnect(context) }
                 }
             })
-        jobs += scope.launch {
-            while (isActive) { delay(PING_MS); socket?.send("""{"type":"ping"}""") }
-        }
     }
 
     private fun handle(context: Context, webSocket: WebSocket, text: String) {
         val message = runCatching { JSONObject(text) }.getOrNull() ?: return
         // The first message carries the connection id the device registration needs.
         val id = message.optJSONObject("headers")?.optString("Spotify-Connection-Id").orEmpty()
-        if (id.isNotEmpty() && connectionId == null) {
+        if (id.isNotEmpty() && connectionId == null && socket === webSocket) {
             connectionId = id
-            scope.launch { register(context); followPlayer(context) }
+            Log.i(TAG, "dealer connected")
+            scope.launch { register(context, "NEW_DEVICE") }
             return
         }
         if (message.optString("type") != "request") return
@@ -104,7 +145,13 @@ internal object JamConnect {
         }.getOrNull() else payload.toString()
         val root = body?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return
         val command = root.optJSONObject("command") ?: return
-        scope.launch { run(context, command) }
+        val sender = root.optString("sent_by_device_id")
+        root.optLong("message_id", -1L).takeIf { it >= 0 }?.let { lastCommand = it to sender }
+        scope.launch {
+            runCatching { run(context, command) }.onFailure { Log.w(TAG, "command failed: ${it.javaClass.simpleName}") }
+            // Answer with the state after the command, even when nothing changed, so the sender's app settles.
+            register(context, "PLAYER_STATE_CHANGED")
+        }
     }
 
     /** What the Jam asks of its player, done by Melo's. */
@@ -118,7 +165,8 @@ internal object JamConnect {
                 val id = uri.removePrefix("spotify:track:").takeIf { uri.startsWith("spotify:track:") } ?: return
                 command.optJSONObject("track")?.optJSONObject("metadata")?.optString("queued_by")
                     ?.takeIf { it.isNotEmpty() }?.let { `in`.melo.data.JamController.noteAdded(uri, it) }
-                val track = runCatching { model.resolveSpotifySharedLink("https://open.spotify.com/track/$id") }.getOrNull()
+                val track = runCatching { model.resolveSpotifySharedLink("https://open.spotify.com/track/$id") }
+                    .onFailure { Log.w(TAG, "add_to_queue: track lookup failed: ${it.javaClass.simpleName}") }.getOrNull()
                     ?.takeIf { it.kind == MusicKind.Track } ?: return
                 withContext(Dispatchers.Main) {
                     // Nothing playing yet: the first song a guest adds starts the Jam's music.
@@ -137,12 +185,13 @@ internal object JamConnect {
     private fun followPlayer(context: Context) {
         val model = SharedModel.get(context)
         jobs += scope.launch {
-            model.player.state.map { it.track?.id to it.playing }.distinctUntilChanged().collect { register(context) }
+            model.player.state.map { Triple(it.track?.id, it.playing, upcoming(it).map { entry -> entry.value.id }) }.distinctUntilChanged()
+                .collect { register(context, "PLAYER_STATE_CHANGED") }
         }
     }
 
     /** Puts Melo's device and player state to Spotify, as the account's active device. */
-    private suspend fun register(context: Context) {
+    private suspend fun register(context: Context, reason: String) {
         val connection = connectionId ?: return
         val session = SpotifyAccount.require(context)
         val headers = session.headers("spclient.wg.spotify.com")
@@ -155,12 +204,37 @@ internal object JamConnect {
             .put("timestamp", System.currentTimeMillis().toString())
             .put("duration", (track?.durationMs ?: 0).toString())
             .put("playback_speed", 1.0)
-        if (track != null && track.id.startsWith("spotify:track:")) player.put("track", JSONObject().put("uri", track.id))
+            .put("is_buffering", playback.buffering)
+            .put("is_system_initiated", false)
+            .put("position", "0")
+            .put("options", JSONObject().put("shuffling_context", playback.shuffle)
+                .put("repeating_context", playback.repeat == androidx.media3.common.Player.REPEAT_MODE_ALL)
+                .put("repeating_track", playback.repeat == androidx.media3.common.Player.REPEAT_MODE_ONE))
+        if (track != null && track.isSpotify()) player.put("track", provided(track, "context", playback.index))
+        // What comes next, as the Jam's members see it: the songs queued (by anyone), then the playlist or album.
+        val next = JSONArray()
+        upcoming(playback).forEach { (index, music) ->
+            next.put(provided(music, if (isQueued(playback, index)) "queue" else "context", index))
+        }
+        val prev = JSONArray()
+        playback.queue.subList(0, playback.index.coerceIn(0, playback.queue.size)).takeLast(PREV_LIMIT)
+            .forEachIndexed { offset, music -> if (music.isSpotify()) prev.put(provided(music, "context", offset)) }
+        player.put("next_tracks", next).put("prev_tracks", prev)
+            .put("queue_revision", next.toString().hashCode().toUInt().toString())
+            .put("session_id", "melo-jam").put("playback_id", track?.id?.hashCode()?.toUInt()?.toString(16) ?: "")
+            .put("play_origin", JSONObject().put("feature_identifier", "melo").put("device_identifier", device))
         val body = JSONObject()
             .put("member_type", "CONNECT_STATE")
             .put("is_active", true)
-            .put("put_state_reason", "PLAYER_STATE_CHANGED")
-            .put("device", JSONObject()
+            .put("put_state_reason", reason)
+            .put("message_id", ++putCounter)
+            .put("client_side_timestamp", System.currentTimeMillis().toString())
+        if (playback.playing) body.put("started_playing_at", System.currentTimeMillis().minus(playback.positionMs).toString())
+        lastCommand?.let { (id, sender) ->
+            body.put("last_command_message_id", id)
+            if (sender.isNotEmpty()) body.put("last_command_sent_by_device_id", sender)
+        }
+        body.put("device", JSONObject()
                 .put("device_info", JSONObject()
                     .put("can_play", true).put("volume", 65535).put("name", "Melo")
                     .put("device_type", "SMARTPHONE").put("device_software_version", "Melo").put("spirc_version", "3.2.6")
@@ -174,6 +248,28 @@ internal object JamConnect {
             .header("X-Spotify-Connection-Id", connection)
             .put(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
-        runCatching { client.newCall(request).execute().use { Log.i(TAG, "device state -> ${it.code}") } }
+        runCatching { client.newCall(request).execute().use { Log.i(TAG, "device state ($reason, ${next.length()} next) -> ${it.code}") } }
+            .onFailure { Log.w(TAG, "device state failed: ${it.javaClass.simpleName}") }
+    }
+
+    private fun Music.isSpotify() = id.startsWith("spotify:track:")
+
+    /** The songs after the current one that Spotify can show (its own tracks), queued ones first. */
+    private fun upcoming(playback: `in`.melo.playback.Playback): List<IndexedValue<Music>> =
+        playback.queue.withIndex().drop(playback.index + 1).take(NEXT_LIMIT).filter { it.value.isSpotify() }
+
+    /** The songs right after the current one that someone queued (as the player keeps them, see SpotifyPlayer). */
+    private fun isQueued(playback: `in`.melo.playback.Playback, index: Int): Boolean =
+        index > playback.index && index <= playback.index + playback.queuedCount
+
+    /** One track as Connect describes it; queued songs carry who added them, so every member's app shows it. */
+    private fun provided(music: Music, provider: String, index: Int): JSONObject {
+        val metadata = JSONObject()
+        if (provider == "queue") {
+            metadata.put("is_queued", "true")
+            `in`.melo.data.JamController.addedBy.value[music.id]?.let { metadata.put("queued_by", it.username) }
+        }
+        return JSONObject().put("uri", music.id).put("uid", "${provider[0]}$index${music.id.takeLast(6)}")
+            .put("provider", provider).put("metadata", metadata)
     }
 }

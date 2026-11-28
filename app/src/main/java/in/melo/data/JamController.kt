@@ -71,7 +71,12 @@ internal object JamController {
                 val live = mutable.value as? State.Live ?: break
                 // current_or_new would open a new Jam if this one ended elsewhere: a different id means it ended.
                 val now = runCatching { jam.read() }.getOrNull() ?: continue
-                mutable.value = if (now.id == live.session.id) State.Live(now) else { runCatching { jam.end(now.id) }; State.Off }
+                if (now.id == live.session.id) { mutable.value = State.Live(now); continue }
+                android.util.Log.i(SpotifyJam.TAG, "Jam ended elsewhere")
+                runCatching { jam.end(now.id) }
+                `in`.melo.auto.JamConnect.stop()
+                mutableAddedBy.value = emptyMap()
+                mutable.value = State.Off
             }
         }
     }

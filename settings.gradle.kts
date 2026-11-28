@@ -22,4 +22,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "Melo"
 include(":app")
-include(":car")

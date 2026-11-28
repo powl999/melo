@@ -57,6 +57,7 @@ class CarTestInput : BroadcastReceiver() {
                     runCatching { org.json.JSONObject(text) }.getOrNull()?.let { answer ->
                         android.util.Log.i(`in`.melo.data.SpotifyJam.TAG, "session_id=${answer.optString("session_id")} status=${answer.optString("status")} error=${answer.optString("error_type")}")
                     }
+                    android.util.Log.i(`in`.melo.data.SpotifyJam.TAG, "tracks in answer: ${Regex("spotify:track:[A-Za-z0-9]{22}").findAll(text).map { it.value }.distinct().count()} keys=${runCatching { org.json.JSONObject(text).keys().asSequence().toList() }.getOrNull()}")
                 } catch (failure: Exception) {
                     android.util.Log.w(`in`.melo.data.SpotifyJam.TAG, "failed: $failure")
                 } finally { pending.finish() }

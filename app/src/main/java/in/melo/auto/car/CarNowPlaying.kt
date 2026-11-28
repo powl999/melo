@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -146,6 +148,9 @@ internal fun CarNowPlayingFull(model: MeloModel, headerStart: Dp = 0.dp, headerH
             Plain(Icons.Rounded.SkipPrevious, 56.dp) { ui.previousSong() }
             Plain(Icons.Rounded.SkipNext, 56.dp) { ui.nextSong() }
             Spacer(Modifier.weight(1f))
+            // Liked songs: a plus to add the song, a tick once it is in (a tap takes it out again).
+            val liked by ui.isCurrentSongFavorite.collectAsStateWithLifecycle()
+            Toggle(if (liked) Icons.Rounded.CheckCircle else Icons.Rounded.AddCircleOutline, liked) { ui.toggleFavorite() }
             Toggle(Icons.Rounded.Shuffle, state.isShuffleEnabled) { ui.toggleShuffle() }
             Toggle(if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                 state.repeatMode != Player.REPEAT_MODE_OFF) { ui.cycleRepeatMode() }
@@ -220,8 +225,16 @@ internal fun JamPanel(jam: JamController.State, modifier: Modifier) {
                 QrCode(jam.session.joinUrl, Modifier.fillMaxWidth().aspectRatio(1f))
                 Spacer(Modifier.height(MeloLayout.Space3))
                 Text(stringResource(R.string.jam_members, jam.session.members.size), fontSize = 14.sp, color = colors.secondaryLabel)
-                jam.session.members.take(5).forEach { member ->
-                    Text(member.name, fontSize = 15.sp, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(MeloLayout.Space2))
+                jam.session.members.forEach { member ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(32.dp).clip(CircleShape).background(colors.controlFill), contentAlignment = Alignment.Center) {
+                            if (member.imageUrl != null) AsyncImage(member.imageUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            else Text(member.name.take(1), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
+                        }
+                        Text(member.name, fontSize = 15.sp, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = MeloLayout.Space2).weight(1f))
+                    }
                 }
             }
             JamController.State.Off -> Unit

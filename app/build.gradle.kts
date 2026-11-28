@@ -93,6 +93,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
     implementation("androidx.media3:media3-session:1.11.1")
+    // Fork: Melo's own screens on Android Auto.
+    implementation("androidx.car.app:app:1.7.0")
     // Fork: the Jam's QR code.
     implementation("com.google.zxing:core:3.5.3")
     implementation("androidx.media3:media3-datasource:1.11.1")

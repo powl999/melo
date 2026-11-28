@@ -260,6 +260,8 @@ internal class SpotifyCatalog(
         val uri = canonicalMusicUri(item.id) ?: throw SpotifyFailure("Invalid Spotify playlist.")
         val id = uri.substringAfterLast(':')
         if (!uri.startsWith("spotify:playlist:")) throw SpotifyFailure("Invalid Spotify playlist.")
+        // Fork: Spotify's DJ deals its songs out per session (SpotifyDj).
+        if (id == SpotifyDj.PLAYLIST_ID) return SpotifyDj.detail(item, authenticatedSpotifyRequest(transport, session, SpotifyDj.sessionUrl, "DJ session", contentType = "application/json"), ::hydrate)
         val from = page?.toIntOrNull()?.takeIf { it >= 0 } ?: 0
         val url = spotifyUrl("playlist/v2/playlist/$id").newBuilder()
             .addQueryParameter("from", from.toString())

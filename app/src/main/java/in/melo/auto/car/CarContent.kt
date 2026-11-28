@@ -113,7 +113,7 @@ internal fun CarContent(host: CarSurfaceHost, dpi: Int) {
 }
 
 /** Android Auto's card (its title bar and one row) with its margin, in the car's own density units. */
-private const val CARD_HEIGHT_CAR_DP = 182f
+private const val CARD_HEIGHT_CAR_DP = 204f
 
 /** The player's column when there is no card (Melo full screen). */
 private val FULL_PLAYER_WIDTH = 300.dp

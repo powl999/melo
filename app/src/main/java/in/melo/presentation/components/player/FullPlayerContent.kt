@@ -701,6 +701,8 @@ fun FullPlayerContent(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            // Fork: the Spotify Jam (in.melo.auto.JamPhone).
+                            `in`.melo.auto.JamPhoneButton(Modifier.size(height = 42.dp, width = 50.dp).playerDockGlass(CircleShape, chromeDark), chromeContent)
                             Box(
                                 modifier = Modifier
                                     .size(height = 42.dp, width = 50.dp)

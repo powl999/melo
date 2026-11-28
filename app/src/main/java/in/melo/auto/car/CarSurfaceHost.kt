@@ -66,6 +66,12 @@ internal class CarSurfaceHost(private val carContext: CarContext) :
         }
     }
 
+    /** The page shown, picked from the menu in Android Auto's card. */
+    val tab = mutableStateOf(CarTab.Home)
+    /** A playlist, album or artist opened over the page, if any. */
+    val opened = mutableStateOf<`in`.melo.data.Music?>(null)
+    fun show(page: CarTab) { tab.value = page; opened.value = null }
+
     /** The part of the surface the car does not cover with its own controls, in pixels. */
     val visibleArea = mutableStateOf<Rect?>(null)
     private var display: VirtualDisplay? = null

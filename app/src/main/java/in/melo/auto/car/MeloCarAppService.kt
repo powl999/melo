@@ -7,7 +7,10 @@ import androidx.car.app.Screen
 import androidx.car.app.Session
 import androidx.car.app.model.Header
 import androidx.car.app.model.ItemList
-import androidx.car.app.model.ListTemplate
+import androidx.car.app.model.CarIcon
+import androidx.car.app.model.GridItem
+import androidx.car.app.model.GridTemplate
+import androidx.core.graphics.drawable.IconCompat
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.MapWithContentTemplate
 import androidx.car.app.validation.HostValidator
@@ -48,14 +51,26 @@ private class MeloCarScreen(carContext: CarContext, private val host: CarSurface
         host.attach()
     }
 
+    private fun tab(icon: Int, label: Int, tab: CarTab) = GridItem.Builder()
+        .setTitle(carContext.getString(label))
+        .setImage(CarIcon.Builder(IconCompat.createWithResource(carContext, icon)).build(), GridItem.IMAGE_TYPE_ICON)
+        .setOnClickListener { host.show(tab) }
+        .build()
+
     override fun onGetTemplate(): Template {
-        // Android Auto requires this card beside the map; kept as small as it goes, a title alone.
-        // The song and its controls are in Melo's own player beside it.
-        val content = ListTemplate.Builder()
+        // Android Auto requires this card beside the map: it carries Melo's menu, so the column
+        // under it is left to the player.
+        val tabs = ItemList.Builder()
+            .addItem(tab(R.drawable.auto_home, R.string.auto_home, CarTab.Home))
+            .addItem(tab(R.drawable.auto_library, R.string.auto_library, CarTab.Library))
+            .addItem(tab(R.drawable.auto_queue, R.string.auto_queue, CarTab.Queue))
+            .build()
+        val content = GridTemplate.Builder()
             .setHeader(Header.Builder().setTitle(carContext.getString(R.string.app_name)).build())
-            .setSingleList(ItemList.Builder().setNoItemsMessage(carContext.getString(R.string.auto_screen_name)).build())
+            .setSingleList(tabs)
             .build()
         return MapWithContentTemplate.Builder().setContentTemplate(content).build()
     }
+
 
 }

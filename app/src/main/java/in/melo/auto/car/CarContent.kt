@@ -101,7 +101,7 @@ internal fun CarContent(host: CarSurfaceHost, dpi: Int) {
                     // Measured from the top of the surface; the content box below starts at the visible area's top.
                     val cardHeight = if ((inset?.get(0) ?: 0.dp) > 0.dp) (maxHeight * CARD_HEIGHT_SHARE - inset!![1]).coerceAtLeast(0.dp) else 0.dp
                     Box(Modifier.fillMaxSize().let { if (inset == null) it else it.padding(top = inset[1], end = inset[2], bottom = inset[3]) }) {
-                        CarHome(model, cardWidth, cardHeight)
+                        CarHome(model, host, cardWidth, cardHeight)
                     }
                 }
             }
@@ -109,8 +109,8 @@ internal fun CarContent(host: CarSurfaceHost, dpi: Int) {
     }
 }
 
-/** Share of the surface's height taken by Android Auto's card (a title and one line). */
-private const val CARD_HEIGHT_SHARE = 0.17f
+/** Share of the surface's height taken by Android Auto's card (a title and the menu's row of icons). */
+private const val CARD_HEIGHT_SHARE = 0.42f
 
 /** A little larger than the car's own scale: targets easy to hit while driving. */
 private const val CAR_SCALE = 1.1f

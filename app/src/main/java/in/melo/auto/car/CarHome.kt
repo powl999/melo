@@ -76,7 +76,7 @@ import `in`.melo.ui.theme.secondaryLabel
 import `in`.melo.ui.theme.selectedFill
 import kotlinx.coroutines.launch
 
-private enum class CarTab { Home, Library, Queue }
+internal enum class CarTab { Home, Library, Queue }
 
 /**
  * Melo's landscape interface for the car display: the menu in the column under Android Auto's
@@ -86,9 +86,9 @@ private enum class CarTab { Home, Library, Queue }
  * so the drag is replayed from the middle of the content, which must be one vertical list.
  */
 @Composable
-internal fun CarHome(model: MeloModel, cardWidth: Dp, cardHeight: Dp) {
-    var tab by remember { mutableStateOf(CarTab.Home) }
-    var open by remember { mutableStateOf<Music?>(null) }
+internal fun CarHome(model: MeloModel, host: CarSurfaceHost, cardWidth: Dp, cardHeight: Dp) {
+    val tab by host.tab
+    var open by host.opened
     val colors = MaterialTheme.colorScheme
 
     val song = model.ui.stablePlayerState.collectAsStateWithLifecycle().value.currentSong
@@ -102,18 +102,12 @@ internal fun CarHome(model: MeloModel, cardWidth: Dp, cardHeight: Dp) {
     }
     CompositionLocalProvider(LocalAppBackdrop provides backdrop) {
     Row(Modifier.fillMaxSize()) {
-        // The column under the card, as wide as the card: the menu in one row, the player below it.
+        // The column under the card (which holds the menu), as wide as the card: the player.
         Column(
             Modifier.width(cardWidth).fillMaxHeight()
                 .padding(top = cardHeight + MeloLayout.Space2, start = MeloLayout.Space2, end = MeloLayout.Space2, bottom = MeloLayout.Space2),
             verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2),
         ) {
-            Row(Modifier.fillMaxWidth().meloGlass(RoundedCornerShape(MeloLayout.CornerPanel)).padding(MeloLayout.Space1),
-                horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space1)) {
-                MenuItem(Icons.Rounded.Home, R.string.auto_home, tab == CarTab.Home && open == null, Modifier.weight(1f)) { tab = CarTab.Home; open = null }
-                MenuItem(Icons.Rounded.LibraryMusic, R.string.auto_library, tab == CarTab.Library && open == null, Modifier.weight(1f)) { tab = CarTab.Library; open = null }
-                MenuItem(Icons.AutoMirrored.Rounded.QueueMusic, R.string.auto_queue, tab == CarTab.Queue && open == null, Modifier.weight(1f)) { tab = CarTab.Queue; open = null }
-            }
             CarPlayerPanel(model, Modifier.weight(1f))
         }
         Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -129,20 +123,6 @@ internal fun CarHome(model: MeloModel, cardWidth: Dp, cardHeight: Dp) {
     }
 }
 
-@Composable
-private fun MenuItem(icon: ImageVector, label: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier.height(52.dp).clip(RoundedCornerShape(MeloLayout.CornerCard))
-            .glassAccentFill(RoundedCornerShape(MeloLayout.CornerCard), if (selected) colors.primary.copy(alpha = 0.28f) else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(icon, null, Modifier.size(22.dp), tint = if (selected) colors.primary else colors.onSurface)
-        Text(androidx.compose.ui.res.stringResource(label), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-            color = if (selected) colors.primary else colors.onSurface, maxLines = 1)
-    }
-}
 
 // Grids ---------------------------------------------------------------------------------------
 

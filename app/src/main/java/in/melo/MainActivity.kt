@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         holdSplashForMark(savedInstanceState)
         setContent {
-            val model: MeloModel = viewModel()
+            val model: MeloModel = viewModel(remember { `in`.melo.auto.SharedModel.owner(this@MainActivity) })
             val sharedLink by pendingSharedLink.collectAsStateWithLifecycle()
             val settings by model.ui.settings.collectAsStateWithLifecycle()
             val downloads by model.ui.downloadCollections.collectAsStateWithLifecycle()

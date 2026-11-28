@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_recent">Écoutés récemment</string>
+    <string name="auto_liked">Titres likés</string>
+    <string name="auto_playlists">Playlists</string>
+    <string name="auto_device">Sur ce téléphone</string>
+    <string name="auto_screen_name">Melo Écran</string>
+    <string name="auto_back">Retour</string>
+</resources>

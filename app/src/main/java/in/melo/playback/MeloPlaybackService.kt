@@ -19,7 +19,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import `in`.melo.BuildConfig
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -30,8 +30,10 @@ import `in`.melo.data.UsageAnalytics
 import `in`.melo.data.preferences.SettingsStore
 
 @UnstableApi
-class MeloPlaybackService : MediaSessionService() {
-    private var mediaSession: MediaSession? = null
+class MeloPlaybackService : MediaLibraryService() {
+    private var mediaSession: MediaLibrarySession? = null
+    // Fork: Android Auto's media browser (in.melo.auto).
+    private val autoLibrary by lazy { `in`.melo.auto.AutoLibrary(this) }
     private var behavior: PlaybackBehavior? = null
     private var preloader: QueuePreloader? = null
     private var recovery: PlaybackRecovery? = null
@@ -185,12 +187,8 @@ class MeloPlaybackService : MediaSessionService() {
         }
         val intent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        mediaSession = MediaSession.Builder(this, player).setSessionActivity(intent)
-            .setCallback(object : MediaSession.Callback {
-                override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
-                    if (controller.packageName == packageName || controller.isTrusted) super.onConnect(session, controller)
-                    else MediaSession.ConnectionResult.reject()
-            }).build()
+        mediaSession = MediaLibrarySession.Builder(this, `in`.melo.auto.AutoLibrary.Gate(player), autoLibrary)
+            .setSessionActivity(intent).build()
     }
     /**
      * Pauses when the sleep timer runs out, the last seconds faded down, or as the last song it
@@ -252,7 +250,7 @@ class MeloPlaybackService : MediaSessionService() {
         sink.factor = factor
         AudioPipeline.update { it.copy(normalizationGainDb = gain?.coerceAtMost(0f)) }
     }
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
     override fun onTaskRemoved(rootIntent: Intent?) {
         val keepPlaying = SettingsStore.get(this).settings.value.keepPlayingInBackground
         if (!keepPlaying) mediaSession?.player?.pause()
@@ -269,6 +267,7 @@ class MeloPlaybackService : MediaSessionService() {
         EqualizerRuntime.setAudioSessionId(0)
         AudioPipeline.reset()
         mediaSession?.run { player.release(); release() }; mediaSession = null
+        autoLibrary.close()
         super.onDestroy()
     }
 

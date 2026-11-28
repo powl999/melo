@@ -12,7 +12,7 @@ if (file("google-services.json").isFile && !project.hasProperty("meloTestApplica
     apply(plugin = "com.google.gms.google-services")
 }
 
-val updateRepository = providers.gradleProperty("meloUpdateRepository").getOrElse("aarush-io/melo")
+val updateRepository = providers.gradleProperty("meloUpdateRepository").getOrElse("powl999/melo")
 require(updateRepository.isEmpty() || updateRepository.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))) {
     "meloUpdateRepository must be owner/repository"
 }
@@ -38,6 +38,9 @@ android {
         targetSdk = 36
         versionCode = 9
         versionName = "1.3.1"
+        // Fork: release builds set their own version (see .github/workflows/fork-release.yml).
+        providers.gradleProperty("meloVersionCode").orNull?.let { versionCode = it.toInt() }
+        providers.gradleProperty("meloVersionName").orNull?.let { versionName = it }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // A fork must never offer the upstream APK as an update.
         buildConfigField("String", "UPDATE_REPOSITORY", "\"$updateRepository\"")
@@ -90,6 +93,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
     implementation("androidx.media3:media3-session:1.11.1")
+    // Fork: Melo's own screen on Android Auto.
+    implementation("androidx.car.app:app:1.7.0")
     implementation("androidx.media3:media3-datasource:1.11.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.11.1")
     // The lyrics share video: the card over the song, encoded on the device.

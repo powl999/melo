@@ -1,0 +1,138 @@
+# Fork releases: every new upstream release, rebuilt with this fork's changes (Android Auto) and
+# signed with the fork's key, so the in-app updater (which reads this repository) keeps working.
+#
+# Versions: the upstream release keeps its number (v1.3.2). A fork-only rebuild on top of it,
+# started by hand, adds a fourth part (v1.3.2.1). versionCode = upstream versionCode * 100 + that part.
+name: Fork release
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Build a fork release now, even without a new upstream release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: aarush-io/melo
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Decide what to build
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force || 'false' }}
+        run: |
+          set -euo pipefail
+          upstream_tag=$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)
+          ours=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || echo "")
+          base() { echo "$1" | sed -E 's/^v//; s/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/'; }
+          patch() { echo "$1" | sed -E 's/^v?[0-9]+\.[0-9]+\.[0-9]+\.?//'; }
+          newer=$(printf '%s\n%s\n' "$(base "$upstream_tag")" "$(base "${ours:-v0.0.0}")" | sort -V | tail -1)
+          if [ -z "$ours" ] || { [ "$newer" = "$(base "$upstream_tag")" ] && [ "$(base "$upstream_tag")" != "$(base "$ours")" ]; }; then
+            version=$(base "$upstream_tag"); fork_patch=0
+          elif [ "$FORCE" = "true" ]; then
+            p=$(patch "$ours"); fork_patch=$(( ${p:-0} + 1 )); version="$(base "$ours").$fork_patch"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"; echo "Up to date: upstream $upstream_tag, fork $ours"; exit 0
+          fi
+          echo "build=true" >> "$GITHUB_OUTPUT"
+          echo "upstream_tag=$upstream_tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "fork_patch=$fork_patch" >> "$GITHUB_OUTPUT"
+          echo "Building v$version on upstream $upstream_tag"
+
+      - name: Merge this fork's changes onto the upstream release
+        if: steps.plan.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.upstream_tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "https://github.com/$UPSTREAM.git"
+          git fetch --no-tags upstream "refs/tags/$TAG:refs/upstream-tags/$TAG"
+          git checkout -B fork-build "refs/upstream-tags/$TAG"
+          if ! git merge --no-edit "origin/${{ github.event.repository.default_branch }}"; then
+            git merge --abort || true
+            body="The fork changes no longer merge cleanly onto upstream $TAG. Merge upstream into main and resolve the conflicts, then run this workflow again."
+            gh issue create --title "Fork release blocked: merge conflict with $TAG" --body "$body" || true
+            exit 1
+          fi
+          code=$(grep -E '^\s*versionCode = [0-9]+' app/build.gradle.kts | head -1 | grep -oE '[0-9]+')
+          echo "VERSION_CODE=$(( code * 100 + ${{ steps.plan.outputs.fork_patch }} ))" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        if: steps.plan.outputs.build == 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android SDK platform 37
+        if: steps.plan.outputs.build == 'true'
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;36.0.0" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.plan.outputs.build == 'true'
+
+      - name: Build the signed APK
+        if: steps.plan.outputs.build == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.MELO_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.MELO_KEYSTORE_PASSWORD }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p .signing
+          echo "$KEYSTORE_B64" | base64 -d > .signing/melo-release.jks
+          printf 'storeFile=.signing/melo-release.jks\nstorePassword=%s\nkeyAlias=melo\nkeyPassword=%s\n' "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > .signing/melo-release.properties
+          ./gradlew --no-daemon :app:assembleRelease \
+            -PmeloVersionName="$VERSION" -PmeloVersionCode="$VERSION_CODE" -PmeloUpdateRepository="$GITHUB_REPOSITORY"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/Melo-v$VERSION.apk"
+          rm -rf .signing
+
+      - name: Publish the release
+        if: steps.plan.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          TAG: ${{ steps.plan.outputs.upstream_tag }}
+        run: |
+          set -euo pipefail
+          notes=$(gh api "repos/$UPSTREAM/releases/tags/$TAG" --jq .body || echo "")
+          printf '%s\n\n---\nFork build of upstream %s with Android Auto support.\n' "$notes" "$TAG" > notes.md
+          gh release create "v$VERSION" "dist/Melo-v$VERSION.apk" --title "Melo v$VERSION" \
+            --notes-file notes.md --target "${{ github.event.repository.default_branch }}"
+
+      # Scheduled workflows stop after 60 days without a commit: an empty one now and then keeps this alive.
+      - name: Keep the schedule alive
+        if: github.event_name == 'schedule'
+        run: |
+          last=$(git log -1 --format=%ct "origin/${{ github.event.repository.default_branch }}")
+          if [ $(( $(date +%s) - last )) -gt $(( 45 * 86400 )) ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git checkout "${{ github.event.repository.default_branch }}"
+            git commit --allow-empty -m "Keep the fork release schedule active"
+            git push origin HEAD
+          fi

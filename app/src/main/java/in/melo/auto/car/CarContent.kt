@@ -109,8 +109,8 @@ internal fun CarContent(host: CarSurfaceHost, dpi: Int) {
     }
 }
 
-/** Share of the surface's height taken by Android Auto's card (a title and the menu's row of icons). */
-private const val CARD_HEIGHT_SHARE = 0.42f
+/** Share of the surface's height taken by Android Auto's card (its title bar and one row). */
+private const val CARD_HEIGHT_SHARE = 0.30f
 
 /** A little larger than the car's own scale: targets easy to hit while driving. */
 private const val CAR_SCALE = 1.1f

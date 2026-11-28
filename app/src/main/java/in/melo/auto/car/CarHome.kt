@@ -33,6 +33,8 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -361,16 +363,42 @@ private fun CarPlayerPanel(model: MeloModel, modifier: Modifier) {
                 Text(song.artist, fontSize = 14.sp, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Box(Modifier.padding(vertical = MeloLayout.Space3).fillMaxWidth().height(3.dp).clip(CircleShape).background(colors.controlFill)) {
+        Box(Modifier.padding(top = MeloLayout.Space3, bottom = MeloLayout.Space1).fillMaxWidth().height(4.dp).clip(CircleShape).background(colors.controlFill)) {
             val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
             Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.primary))
         }
+        Row(Modifier.fillMaxWidth().padding(bottom = MeloLayout.Space2), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(time(position), fontSize = 12.sp, color = colors.secondaryLabel)
+            Text(time(duration), fontSize = 12.sp, color = colors.secondaryLabel)
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            ToggleButton(Icons.Rounded.Shuffle, state.isShuffleEnabled) { ui.toggleShuffle() }
             RoundButton(Icons.Rounded.SkipPrevious, 44.dp) { ui.previousSong() }
-            RoundButton(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 52.dp, filled = true) { ui.playPause() }
+            RoundButton(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 56.dp, filled = true) { ui.playPause() }
             RoundButton(Icons.Rounded.SkipNext, 44.dp) { ui.nextSong() }
+            ToggleButton(if (state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                state.repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF) { ui.cycleRepeatMode() }
         }
     }
+}
+
+/** Shuffle and repeat: no fill, the accent colour and a dot while on. */
+@Composable
+private fun ToggleButton(icon: ImageVector, on: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, Modifier.size(24.dp), tint = if (on) colors.primary else colors.secondaryLabel)
+        Box(Modifier.padding(top = 2.dp).size(4.dp).clip(CircleShape)
+            .background(if (on) colors.primary else androidx.compose.ui.graphics.Color.Transparent))
+    }
+}
+
+private fun time(ms: Long): String {
+    val seconds = (ms / 1000).coerceAtLeast(0)
+    return "%d:%02d".format(seconds / 60, seconds % 60)
 }
 
 @Composable

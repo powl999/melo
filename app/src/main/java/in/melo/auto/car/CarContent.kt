@@ -17,11 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import `in`.melo.auto.SharedModel
 import `in`.melo.data.model.Song
 import `in`.melo.data.preferences.AppSettings
-import `in`.melo.presentation.MeloMain
 import `in`.melo.presentation.components.LocalCompactLists
 import `in`.melo.presentation.components.LocalSourceBadges
 import `in`.melo.presentation.components.LocalTrackSwipe
@@ -36,8 +36,8 @@ import `in`.melo.ui.theme.LocalShowScrollbar
 import `in`.melo.ui.theme.MeloTheme
 
 /**
- * The phone's interface on the car screen: the same [MeloMain], theme and settings as
- * MainActivity, on the shared model. Kept in step with MainActivity's content by hand.
+ * Melo on the car screen: the car layout ([CarHome]) with the phone's theme and settings, on the
+ * shared model.
  */
 @Composable
 internal fun CarContent(host: CarSurfaceHost, dpi: Int) {
@@ -95,13 +95,22 @@ internal fun CarContent(host: CarSurfaceHost, dpi: Int) {
                                 .map { it.coerceAtLeast(0f).toDp() }
                         }
                     }
-                    val area = Modifier.fillMaxSize().let { if (inset == null) it else it.padding(inset[0], inset[1], inset[2], inset[3]) }
-                    Box(area) { MeloMain(model, null) { } }
+                    // Android Auto's card sits in the top left corner; the visible area starts right of it.
+                    // The column under the card is ours too: the menu goes there.
+                    val cardWidth = inset?.get(0)?.takeIf { it > 0.dp } ?: 220.dp
+                    // Measured from the top of the surface; the content box below starts at the visible area's top.
+                    val cardHeight = if ((inset?.get(0) ?: 0.dp) > 0.dp) (maxHeight * CARD_HEIGHT_SHARE - inset!![1]).coerceAtLeast(0.dp) else 0.dp
+                    Box(Modifier.fillMaxSize().let { if (inset == null) it else it.padding(top = inset[1], end = inset[2], bottom = inset[3]) }) {
+                        CarHome(model, cardWidth, cardHeight)
+                    }
                 }
             }
         }
     }
 }
+
+/** Share of the surface's height taken by Android Auto's one-row card. */
+private const val CARD_HEIGHT_SHARE = 0.28f
 
 /** A little larger than the car's own scale: targets easy to hit while driving. */
 private const val CAR_SCALE = 1.1f

@@ -5,6 +5,10 @@
     <string name="auto_playlists">Playlists</string>
     <string name="auto_device">Sur ce téléphone</string>
     <string name="auto_screen_name">Melo Écran</string>
-    <string name="auto_back">Retour</string>
     <string name="auto_nothing_playing">Rien en lecture</string>
+    <string name="auto_home">Accueil</string>
+    <string name="auto_library">Bibliothèque</string>
+    <string name="auto_queue">File d’attente</string>
+    <string name="auto_pinned">Épinglés</string>
+    <string name="auto_artists">Artistes</string>
 </resources>

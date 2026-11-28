@@ -5,8 +5,6 @@ import androidx.car.app.CarAppService
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.Session
-import androidx.car.app.model.Action
-import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarIcon
 import androidx.car.app.model.Header
 import androidx.car.app.model.ItemList
@@ -75,10 +73,7 @@ private class MeloCarScreen(carContext: CarContext, private val host: CarSurface
             .setHeader(Header.Builder().setTitle(carContext.getString(R.string.app_name)).build())
             .setSingleList(list)
             .build()
-        val back = Action.Builder().setIcon(icon(R.drawable.auto_back)).setOnClickListener { host.back() }.build()
-        return MapWithContentTemplate.Builder()
-            .setContentTemplate(content)
-            .setActionStrip(ActionStrip.Builder().addAction(back).build())
-            .build()
+        // No action strip: it would take a band across the top of the screen. Melo has its own back buttons.
+        return MapWithContentTemplate.Builder().setContentTemplate(content).build()
     }
 }

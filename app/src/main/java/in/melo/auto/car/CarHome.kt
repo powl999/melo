@@ -114,8 +114,7 @@ internal fun CarHome(model: MeloModel, cardWidth: Dp, cardHeight: Dp) {
                 MenuItem(Icons.Rounded.LibraryMusic, R.string.auto_library, tab == CarTab.Library && open == null, Modifier.weight(1f)) { tab = CarTab.Library; open = null }
                 MenuItem(Icons.AutoMirrored.Rounded.QueueMusic, R.string.auto_queue, tab == CarTab.Queue && open == null, Modifier.weight(1f)) { tab = CarTab.Queue; open = null }
             }
-            Spacer(Modifier.weight(1f))
-            CarPlayerPanel(model)
+            CarPlayerPanel(model, Modifier.weight(1f))
         }
         Box(Modifier.weight(1f).fillMaxHeight()) {
             val current = open
@@ -356,7 +355,7 @@ private fun TrackRow(track: Music, current: Boolean = false, onClick: () -> Unit
 // Player --------------------------------------------------------------------------------------
 
 @Composable
-private fun CarPlayerPanel(model: MeloModel) {
+private fun CarPlayerPanel(model: MeloModel, modifier: Modifier) {
     val ui = model.ui
     val state by ui.stablePlayerState.collectAsStateWithLifecycle()
     val position by ui.currentPlaybackPosition.collectAsStateWithLifecycle()
@@ -364,17 +363,22 @@ private fun CarPlayerPanel(model: MeloModel) {
     val colors = MaterialTheme.colorScheme
     val duration = state.totalDuration.takeIf { it > 0 } ?: song.duration
     Column(
-        Modifier.fillMaxWidth().meloGlass(RoundedCornerShape(MeloLayout.CornerPanel), carriesText = true)
+        modifier.fillMaxWidth().meloGlass(RoundedCornerShape(MeloLayout.CornerPanel), carriesText = true)
             .padding(MeloLayout.Space3),
+        verticalArrangement = Arrangement.Bottom,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(52.dp).clip(RoundedCornerShape(MeloLayout.CornerArtwork)).background(colors.controlFill)) {
+        // The cover takes whatever height the column leaves, square, above the title.
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(MeloLayout.CornerCard))
+                .background(colors.controlFill)) {
                 if (song.albumArtUriString != null) AsyncImage(song.albumArtUriString, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
-            Spacer(Modifier.width(MeloLayout.Space3))
+        }
+        Spacer(Modifier.height(MeloLayout.Space3))
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(song.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(song.artist, fontSize = 13.sp, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(song.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(song.artist, fontSize = 14.sp, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Box(Modifier.padding(vertical = MeloLayout.Space3).fillMaxWidth().height(3.dp).clip(CircleShape).background(colors.controlFill)) {

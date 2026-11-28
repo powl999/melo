@@ -5,23 +5,16 @@ import androidx.car.app.CarAppService
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.Session
-import androidx.car.app.model.CarIcon
 import androidx.car.app.model.Header
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
-import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.MapWithContentTemplate
 import androidx.car.app.validation.HostValidator
-import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.lifecycleScope
 import `in`.melo.R
 import `in`.melo.auto.SharedModel
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 
 /**
  * Melo's own screen on Android Auto: the phone's interface, drawn on the car's display.
@@ -53,27 +46,16 @@ private class MeloCarScreen(carContext: CarContext, private val host: CarSurface
 
     init {
         host.attach()
-        // The card shows the current song: redrawn when it changes.
-        lifecycleScope.launch {
-            model.player.state.map { Triple(it.track?.id, it.playing, it.track?.title) }.distinctUntilChanged().collect { invalidate() }
-        }
     }
-
-    private fun icon(id: Int) = CarIcon.Builder(IconCompat.createWithResource(carContext, id)).build()
 
     override fun onGetTemplate(): Template {
-        val playback = model.player.state.value
-        val track = playback.track
-        val list = ItemList.Builder()
-            .addItem(Row.Builder().setTitle(track?.title ?: carContext.getString(R.string.auto_nothing_playing))
-                .apply { track?.subtitle?.takeIf { it.isNotBlank() }?.let { addText(it) } }
-                .setImage(icon(R.drawable.auto_note)).build())
-            .build()
+        // Android Auto requires this card beside the map; kept as small as it goes, a title alone.
+        // The song and its controls are in Melo's own player beside it.
         val content = ListTemplate.Builder()
             .setHeader(Header.Builder().setTitle(carContext.getString(R.string.app_name)).build())
-            .setSingleList(list)
+            .setSingleList(ItemList.Builder().setNoItemsMessage(carContext.getString(R.string.auto_screen_name)).build())
             .build()
-        // No action strip: it would take a band across the top of the screen. Melo has its own back buttons.
         return MapWithContentTemplate.Builder().setContentTemplate(content).build()
     }
+
 }

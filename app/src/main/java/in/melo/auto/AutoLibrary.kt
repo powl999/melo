@@ -70,6 +70,12 @@ internal class AutoLibrary(private val context: Context) : MediaLibrarySession.C
             putInt(CONTENT_STYLE_BROWSABLE, STYLE_GRID)
             putInt(CONTENT_STYLE_PLAYABLE, STYLE_LIST)
         }
+        // Android Auto asks for the "recent" root to offer resuming the last app played: Melo answers with its last song.
+        if (params?.isRecent == true) {
+            if (`in`.melo.playback.LastQueue.load(context) == null) return Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_NOT_SUPPORTED))
+            return Futures.immediateFuture(LibraryResult.ofItem(folder(NODE_RESUME, context.getString(R.string.app_name)),
+                LibraryParams.Builder().setRecent(true).setExtras(extras).build()))
+        }
         return Futures.immediateFuture(LibraryResult.ofItem(
             folder(ROOT, context.getString(R.string.app_name)), LibraryParams.Builder().setExtras(extras).build()))
     }
@@ -102,6 +108,12 @@ internal class AutoLibrary(private val context: Context) : MediaLibrarySession.C
                 add(folder(NODE_DEVICE, context.getString(R.string.auto_device), R.drawable.auto_device, playableList = true))
             }
             NODE_RECENT -> mixed(NODE_RECENT, model.recent.value)
+            NODE_RESUME -> {
+                val snapshot = `in`.melo.playback.LastQueue.load(context) ?: return emptyList()
+                val list = snapshot.entries.map { it.track }
+                trackLists[NODE_RESUME] = list
+                listOfNotNull(list.getOrNull(snapshot.index)?.let { trackItem(NODE_RESUME, snapshot.index, it) })
+            }
             NODE_PLAYLISTS -> {
                 val library = loadedLibrary(model)
                 collectionsOf(model.localPlaylists.value.map { it.asMusic() } + library?.playlists.orEmpty())
@@ -173,6 +185,19 @@ internal class AutoLibrary(private val context: Context) : MediaLibrarySession.C
         }.orEmpty().take(MAX_SEARCH)
         trackLists[SEARCH + query] = found
         return found
+    }
+
+    /**
+     * Android Auto (and the system's media controls) resume the last app played when the car connects.
+     * Melo's own player puts back its last queue when it starts; the session is then handed the
+     * placeholder that leaves that queue in place.
+     */
+    override fun onPlaybackResumption(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean):
+        ListenableFuture<MediaSession.MediaItemsWithStartPosition> = future {
+        val model = model()
+        val loaded = withTimeoutOrNull(5_000) { model.player.state.first { it.queue.isNotEmpty() } }
+        if (loaded == null) throw UnsupportedOperationException("Nothing to resume")
+        MediaSession.MediaItemsWithStartPosition(listOf(PLAYED_BY_MELO), 0, C.TIME_UNSET)
     }
 
     override fun onSetMediaItems(
@@ -302,6 +327,7 @@ internal class AutoLibrary(private val context: Context) : MediaLibrarySession.C
         private const val NODE_PLAYLISTS = "melo:playlists"
         private const val NODE_ALBUMS = "melo:albums"
         private const val NODE_DEVICE = "melo:device"
+        private const val NODE_RESUME = "melo:resume"
         private const val COLLECTION = "melo:c:"
         private const val SEARCH = "melo:s:"
         private const val TRACK_PREFIX = "melo:t"

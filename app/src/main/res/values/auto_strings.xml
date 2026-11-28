@@ -11,6 +11,8 @@
     <string name="auto_queue">Queue</string>
     <string name="auto_pinned">Pinned</string>
     <string name="auto_artists">Artists</string>
+    <string name="auto_full_name">Melo Full screen</string>
+    <string name="auto_shuffle_liked">Shuffle liked songs</string>
     <string name="jam_start">Start Jam</string>
     <string name="jam_end">End Jam</string>
     <string name="jam_starting">Starting the Jam…</string>

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
@@ -106,40 +107,78 @@ internal fun CarHome(model: MeloModel, host: CarSurfaceHost, cardWidth: Dp, card
     CompositionLocalProvider(LocalAppBackdrop provides backdrop) {
     var full by host.nowPlaying
     if (full) {
-        // The player over the whole screen, clear of Android Auto's card (if any) in the top left.
-        Box(Modifier.fillMaxSize().padding(top = cardHeight)) { CarNowPlayingFull(model) { full = false } }
+        // The player over the whole screen; its header sits beside Android Auto's card, like the tabs.
+        CarNowPlayingFull(model, headerStart = if (cardHeight > 0.dp) cardWidth else 0.dp, headerHeight = maxOf(cardHeight, TAB_BAR_HEIGHT), headerEnd = contentTop) { full = false }
         return@CompositionLocalProvider
     }
-    Row(Modifier.fillMaxSize()) {
-        // The column under the card (or the screen's left column), as wide as the card: the menu, then the player.
-        Column(
-            Modifier.width(cardWidth).fillMaxHeight()
-                .padding(top = if (cardHeight > 0.dp) cardHeight + MeloLayout.Space2 else MeloLayout.Space3, start = MeloLayout.Space2, end = MeloLayout.Space2, bottom = MeloLayout.Space2),
-            verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2),
-        ) {
-            // Melo's menu above the player, with or without Android Auto's card over it.
-            run {
-                Row(Modifier.fillMaxWidth().meloGlass(RoundedCornerShape(MeloLayout.CornerPanel)).padding(MeloLayout.Space1),
-                    horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space1)) {
-                    MenuItem(Icons.Rounded.Home, R.string.auto_home, tab == CarTab.Home && open == null, Modifier.weight(1f)) { host.show(CarTab.Home) }
-                    MenuItem(Icons.Rounded.LibraryMusic, R.string.auto_library, tab == CarTab.Library && open == null, Modifier.weight(1f)) { host.show(CarTab.Library) }
-                    MenuItem(Icons.AutoMirrored.Rounded.QueueMusic, R.string.auto_queue, tab == CarTab.Queue && open == null, Modifier.weight(1f)) { host.show(CarTab.Queue) }
+    val jam by `in`.melo.data.JamController.state.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            // The tabs along the top, as Android Auto's own media apps have them: right of the card
+            // beside Maps, clear of Android Auto's button (top right) in full screen.
+            Row(
+                Modifier.fillMaxWidth().height(maxOf(cardHeight, TAB_BAR_HEIGHT))
+                    .padding(start = if (cardHeight > 0.dp) cardWidth + MeloLayout.Space3 else MeloLayout.Space4, end = contentTop + MeloLayout.Space4),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Melo's glass tab bar, its chosen tab on a glass pill.
+                Row(Modifier.meloGlass(CircleShape).padding(MeloLayout.Space1), horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space1)) {
+                TabItem(Icons.Rounded.Home, R.string.auto_home, tab == CarTab.Home && open == null) { host.show(CarTab.Home) }
+                TabItem(Icons.Rounded.LibraryMusic, R.string.auto_library, tab == CarTab.Library && open == null) { host.show(CarTab.Library) }
+                TabItem(Icons.AutoMirrored.Rounded.QueueMusic, R.string.auto_queue, tab == CarTab.Queue && open == null) { host.show(CarTab.Queue) }
                 }
             }
-            CarPlayerPanel(model, Modifier.weight(1f)) { full = true }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                val current = open
+                when {
+                    current != null -> CarCollection(model, current) { open = null }
+                    tab == CarTab.Home -> CarHomeGrid(model) { open = it }
+                    tab == CarTab.Library -> CarLibraryGrid(model) { open = it }
+                    else -> CarQueue(model)
+                }
+            }
         }
-        Box(Modifier.weight(1f).fillMaxHeight().padding(top = contentTop)) {
-            val current = open
-            when {
-                current != null -> CarCollection(model, current) { open = null }
-                tab == CarTab.Home -> CarHomeGrid(model) { open = it }
-                tab == CarTab.Library -> CarLibraryGrid(model) { open = it }
-                else -> CarQueue(model)
+        // Floating in the corner, as in Android Auto's media apps: the Jam and the playing song, which
+        // opens the player over the whole screen (with the Jam's QR code once one is started).
+        Row(Modifier.align(Alignment.BottomEnd).padding(MeloLayout.Space4), horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space3),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(56.dp).meloGlass(RoundedCornerShape(MeloLayout.CornerCard))
+                    .clickable { if (jam is `in`.melo.data.JamController.State.Off) `in`.melo.data.JamController.start(context); full = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Groups, androidx.compose.ui.res.stringResource(R.string.jam_start), Modifier.size(28.dp),
+                    tint = if (jam is `in`.melo.data.JamController.State.Live) colors.primary else colors.onSurface)
+            }
+            if (song != null) Box(
+                Modifier.size(56.dp).clip(RoundedCornerShape(MeloLayout.CornerCard)).background(colors.controlFill).clickable { full = true },
+            ) {
+                if (song.albumArtUriString != null) AsyncImage(song.albumArtUriString, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
         }
     }
     }
 }
+
+@Composable
+private fun TabItem(icon: ImageVector, label: Int, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.height(48.dp).clip(CircleShape)
+            .glassAccentFill(CircleShape, if (selected) colors.primary.copy(alpha = 0.28f) else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(onClick = onClick).padding(horizontal = MeloLayout.Space5),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(24.dp), tint = if (selected) colors.primary else colors.onSurface)
+        Spacer(Modifier.width(MeloLayout.Space2))
+        Text(androidx.compose.ui.res.stringResource(label), fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+            color = if (selected) colors.primary else colors.onSurface, maxLines = 1)
+    }
+}
+
+private val TAB_BAR_HEIGHT = 72.dp
+private const val QUICK_PER_ROW = 3
 
 
 // Grids ---------------------------------------------------------------------------------------
@@ -149,6 +188,8 @@ private sealed interface GridEntry {
     data class Cover(val item: Music) : GridEntry
     /** A compact card (cover and title side by side), two to a row: the quick picks on Home. */
     data class Quick(val item: Music) : GridEntry
+    /** The quick picks, side by side across the whole width. */
+    data class QuickRow(val items: List<Music>) : GridEntry
     /** A song from the history: plays the history from there. */
     data class Played(val track: Music, val list: List<Music>, val index: Int) : GridEntry
 }
@@ -168,7 +209,7 @@ private fun CarHomeGrid(model: MeloModel, onOpen: (Music) -> Unit) {
     val playlists = (local.map { it.asMusic() } + library.content?.playlists.orEmpty()).distinctBy { it.id }
     val quick = (listOf(likedSongs(context)) + pins + playlists).distinctBy { it.id }.take(6)
     val entries = buildList {
-        quick.forEach { add(GridEntry.Quick(it)) }
+        quick.chunked(QUICK_PER_ROW).forEach { add(GridEntry.QuickRow(it)) }
         if (played.isNotEmpty()) {
             add(GridEntry.Header(context.getString(R.string.auto_recent)))
             played.forEachIndexed { index, track -> add(GridEntry.Played(track, played, index)) }
@@ -211,7 +252,7 @@ private fun likedSongs(context: android.content.Context) =
 private fun CoverGrid(model: MeloModel, entries: List<GridEntry>, onOpen: (Music) -> Unit) {
     val scope = rememberCoroutineScope()
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(104.dp),
+        columns = GridCells.Adaptive(150.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(MeloLayout.Space4),
         horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space4),
@@ -219,7 +260,7 @@ private fun CoverGrid(model: MeloModel, entries: List<GridEntry>, onOpen: (Music
     ) {
         items(entries, span = {
             when (it) {
-                is GridEntry.Header -> GridItemSpan(maxLineSpan)
+                is GridEntry.Header, is GridEntry.QuickRow -> GridItemSpan(maxLineSpan)
                 is GridEntry.Quick -> GridItemSpan((maxLineSpan / 2).coerceAtLeast(1))
                 else -> GridItemSpan(1)
             }
@@ -230,6 +271,14 @@ private fun CoverGrid(model: MeloModel, entries: List<GridEntry>, onOpen: (Music
                 is GridEntry.Cover -> CoverTile(entry.item) {
                     // A single song plays at once; anything else opens.
                     if (entry.item.kind == MusicKind.Track) scope.launch { model.play(listOf(entry.item), 0) } else onOpen(entry.item)
+                }
+                is GridEntry.QuickRow -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space4)) {
+                    entry.items.forEach { item ->
+                        Box(Modifier.weight(1f)) {
+                            QuickCard(item) { if (item.kind == MusicKind.Track) model.play(listOf(item), 0) else onOpen(item) }
+                        }
+                    }
+                    repeat(QUICK_PER_ROW - entry.items.size) { Spacer(Modifier.weight(1f)) }
                 }
                 is GridEntry.Quick -> QuickCard(entry.item) {
                     if (entry.item.kind == MusicKind.Track) model.play(listOf(entry.item), 0) else onOpen(entry.item)
@@ -352,78 +401,7 @@ private fun TrackRow(track: Music, current: Boolean = false, onClick: () -> Unit
 
 // Player --------------------------------------------------------------------------------------
 
-@Composable
-private fun CarPlayerPanel(model: MeloModel, modifier: Modifier, onOpen: () -> Unit) {
-    val ui = model.ui
-    val state by ui.stablePlayerState.collectAsStateWithLifecycle()
-    val position by ui.currentPlaybackPosition.collectAsStateWithLifecycle()
-    val song = state.currentSong ?: return
-    val colors = MaterialTheme.colorScheme
-    val duration = state.totalDuration.takeIf { it > 0 } ?: song.duration
-    // A tap on the cover or the title opens the player over the whole screen.
-    BoxWithConstraints(modifier.fillMaxWidth().meloGlass(RoundedCornerShape(MeloLayout.CornerPanel), carriesText = true).clickable(onClick = onOpen)) {
-        // A tall column (full screen): the cover above the title, as large as the height leaves. A short
-        // one (beside Maps, under Android Auto's card): the cover beside the title.
-        val tall = maxHeight >= TALL_PLAYER
-        Column(Modifier.fillMaxSize().padding(MeloLayout.Space3), verticalArrangement = Arrangement.Bottom) {
-            if (tall) {
-                Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = MeloLayout.Space3), contentAlignment = Alignment.Center) {
-                    Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(MeloLayout.CornerCard))
-                        .background(colors.controlFill)) {
-                        if (song.albumArtUriString != null) AsyncImage(song.albumArtUriString, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    }
-                }
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!tall) {
-                    Box(Modifier.padding(end = MeloLayout.Space3).size(88.dp).clip(RoundedCornerShape(MeloLayout.CornerCard)).background(colors.controlFill)) {
-                        if (song.albumArtUriString != null) AsyncImage(song.albumArtUriString, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    }
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(song.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(song.artist, fontSize = 14.sp, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            Box(Modifier.padding(top = MeloLayout.Space3, bottom = MeloLayout.Space1).fillMaxWidth().height(4.dp).clip(CircleShape).background(colors.controlFill)) {
-                val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
-                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.primary))
-            }
-            Row(Modifier.fillMaxWidth().padding(bottom = MeloLayout.Space2), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(time(position), fontSize = 12.sp, color = colors.secondaryLabel)
-                Text(time(duration), fontSize = 12.sp, color = colors.secondaryLabel)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                ToggleButton(Icons.Rounded.Shuffle, state.isShuffleEnabled) { ui.toggleShuffle() }
-                RoundButton(Icons.Rounded.SkipPrevious, 44.dp) { ui.previousSong() }
-                RoundButton(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 56.dp, filled = true) { ui.playPause() }
-                RoundButton(Icons.Rounded.SkipNext, 44.dp) { ui.nextSong() }
-                ToggleButton(if (state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                    state.repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF) { ui.cycleRepeatMode() }
-            }
-        }
-    }
-}
 
-/** Below this the player has no room for the large cover above the title. */
-private val TALL_PLAYER = 320.dp
-
-@Composable
-private fun MenuItem(icon: ImageVector, label: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier.height(52.dp).clip(RoundedCornerShape(MeloLayout.CornerCard))
-            .glassAccentFill(RoundedCornerShape(MeloLayout.CornerCard), if (selected) colors.primary.copy(alpha = 0.28f) else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(icon, null, Modifier.size(22.dp), tint = if (selected) colors.primary else colors.onSurface)
-        Text(androidx.compose.ui.res.stringResource(label), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-            color = if (selected) colors.primary else colors.onSurface, maxLines = 1)
-    }
-}
 
 /** Shuffle and repeat: no fill, the accent colour and a dot while on. */
 @Composable

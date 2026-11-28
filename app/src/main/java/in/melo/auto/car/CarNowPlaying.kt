@@ -3,6 +3,7 @@ package `in`.melo.auto.car
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,7 +71,7 @@ import `in`.melo.ui.theme.secondaryLabel
  * them (start it, its QR code to scan, who joined, end it).
  */
 @Composable
-internal fun CarNowPlayingFull(model: MeloModel, onClose: () -> Unit) {
+internal fun CarNowPlayingFull(model: MeloModel, headerStart: Dp = 0.dp, headerHeight: Dp = 72.dp, headerEnd: Dp = 0.dp, onClose: () -> Unit) {
     val ui = model.ui
     val state by ui.stablePlayerState.collectAsStateWithLifecycle()
     val position by ui.currentPlaybackPosition.collectAsStateWithLifecycle()
@@ -81,41 +82,54 @@ internal fun CarNowPlayingFull(model: MeloModel, onClose: () -> Unit) {
     val duration = state.totalDuration.takeIf { it > 0 } ?: song?.duration ?: 0L
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    // The Jam's panel takes the cover's room where the screen is too narrow for both.
-    val showCover = jam is JamController.State.Off || maxWidth > maxHeight * 2.6f
-    Row(Modifier.fillMaxSize().padding(MeloLayout.Space4), horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space6)) {
-        // The cover, as tall as the screen allows.
-        if (showCover) Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(MeloLayout.CornerPanel))
-            .background(colors.controlFill)) {
-            if (song?.albumArtUriString != null) AsyncImage(song.albumArtUriString, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    // A header, the title large on the left, the cover on the right, a thin progress line and the
+    // controls along the bottom, in Melo's colours and controls. The Jam's panel takes the
+    // cover's place while it is open.
+    val jamOpen = jam !is JamController.State.Off
+    Column(Modifier.fillMaxSize().padding(start = MeloLayout.Space5, end = MeloLayout.Space5, bottom = MeloLayout.Space5)) {
+        Row(Modifier.fillMaxWidth().height(headerHeight).padding(start = headerStart, end = headerEnd), verticalAlignment = Alignment.CenterVertically) {
+            Plain(Icons.Rounded.KeyboardArrowDown, 48.dp, onClick = onClose)
+            Text("Melo", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface,
+                modifier = Modifier.padding(start = MeloLayout.Space2).weight(1f))
+            JamButton(jam) { if (jam is JamController.State.Live) JamController.end(context) else JamController.start(context) }
         }
-        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Big(Icons.Rounded.KeyboardArrowDown, 48.dp, onClick = onClose)
-                JamButton(jam) { if (jam is JamController.State.Live) JamController.end(context) else JamController.start(context) }
-            }
-            Column {
-                Text(song?.title ?: "Melo", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.weight(1f).fillMaxWidth().padding(vertical = MeloLayout.Space3), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = MeloLayout.Space6)) {
+                Text(song?.title ?: "Melo", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = colors.onSurface,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 38.sp)
+                Spacer(Modifier.height(MeloLayout.Space1))
                 Text(song?.artist.orEmpty(), fontSize = 20.sp, color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Box(Modifier.padding(top = MeloLayout.Space4).fillMaxWidth().height(6.dp).clip(CircleShape).background(colors.controlFill)) {
-                    val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
-                    Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.primary))
-                }
-                Row(Modifier.fillMaxWidth().padding(top = MeloLayout.Space1), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(clock(position), fontSize = 14.sp, color = colors.secondaryLabel)
-                    Text(clock(duration), fontSize = 14.sp, color = colors.secondaryLabel)
-                }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Toggle(Icons.Rounded.Shuffle, state.isShuffleEnabled) { ui.toggleShuffle() }
-                Big(Icons.Rounded.SkipPrevious, 64.dp) { ui.previousSong() }
-                Big(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 84.dp, filled = true) { ui.playPause() }
-                Big(Icons.Rounded.SkipNext, 64.dp) { ui.nextSong() }
-                Toggle(if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                    state.repeatMode != Player.REPEAT_MODE_OFF) { ui.cycleRepeatMode() }
+            if (jamOpen) JamPanel(jam, Modifier.width(230.dp).fillMaxHeight())
+            else Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(MeloLayout.CornerCard))
+                .background(colors.controlFill)) {
+                if (song?.albumArtUriString != null) AsyncImage(song.albumArtUriString, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
         }
-        if (jam !is JamController.State.Off) JamPanel(jam, Modifier.width(240.dp).fillMaxHeight())
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(colors.controlFill)) {
+                val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.primary))
+            }
+            Text("${clock(position)} / ${clock(duration)}", fontSize = 15.sp, color = colors.onSurface,
+                modifier = Modifier.padding(start = MeloLayout.Space4))
+        }
+        Spacer(Modifier.height(MeloLayout.Space4))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // Play as a wide pill, as Android Auto's players have it.
+            // Melo's round play button.
+            Box(Modifier.size(64.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.White).clickable { ui.playPause() },
+                contentAlignment = Alignment.Center) {
+                Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(34.dp), tint = androidx.compose.ui.graphics.Color.Black)
+            }
+            Spacer(Modifier.width(MeloLayout.Space4))
+            Plain(Icons.Rounded.SkipPrevious, 56.dp) { ui.previousSong() }
+            Plain(Icons.Rounded.SkipNext, 56.dp) { ui.nextSong() }
+            Spacer(Modifier.weight(1f))
+            Toggle(Icons.Rounded.Shuffle, state.isShuffleEnabled) { ui.toggleShuffle() }
+            Toggle(if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                state.repeatMode != Player.REPEAT_MODE_OFF) { ui.cycleRepeatMode() }
+        }
     }
     }
 }
@@ -125,7 +139,8 @@ private fun JamButton(jam: JamController.State, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val live = jam is JamController.State.Live
     Row(
-        Modifier.height(48.dp).clip(CircleShape).background(if (live) colors.primary else colors.controlFill).clickable(onClick = onClick)
+        Modifier.height(48.dp).clip(CircleShape).background(if (live) colors.primary else Color.Transparent)
+            .then(if (live) Modifier else Modifier.border(1.5.dp, colors.onSurface.copy(alpha = 0.6f), CircleShape)).clickable(onClick = onClick)
             .padding(horizontal = MeloLayout.Space4),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -173,6 +188,14 @@ internal fun QrCode(text: String, modifier: Modifier) {
         Bitmap.createBitmap(pixels, matrix.width, matrix.height, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
     Image(bitmap, null, modifier.clip(RoundedCornerShape(MeloLayout.CornerCard)).background(Color.White))
+}
+
+/** An icon with no fill around it, the secondary controls' look. */
+@Composable
+private fun Plain(icon: ImageVector, size: Dp, onClick: () -> Unit) {
+    Box(Modifier.size(size).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(size * 0.55f), tint = MaterialTheme.colorScheme.onSurface)
+    }
 }
 
 @Composable

@@ -1,7 +1,6 @@
 package `in`.melo.auto.car
 
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import kotlinx.coroutines.launch
@@ -32,6 +31,7 @@ class CarTestInput : BroadcastReceiver() {
                 }
                 return
             }
+            "playpause" -> { `in`.melo.auto.SharedModel.get(context).ui.playPause(); return }
             "next" -> { `in`.melo.auto.SharedModel.get(context).player.next(); return }
             "jamstate" -> {
                 val state = `in`.melo.data.JamController.state.value
@@ -69,10 +69,6 @@ class CarTestInput : BroadcastReceiver() {
             "scroll" -> host.onScroll(intent.getFloatExtra("dx", 0f), intent.getFloatExtra("dy", 0f))
             "player" -> host.nowPlaying.value = intent.getBooleanExtra("open", true)
             "tab" -> runCatching { CarTab.valueOf(intent.getStringExtra("tab").orEmpty()) }.getOrNull()?.let(host::show)
-            "open" -> {
-                val service = if (intent.getStringExtra("app") == "full") MeloFullCarAppService::class.java else MeloCarAppService::class.java
-                host.startCarApp(Intent().setComponent(ComponentName(context, service)))
-            }
         }
     }
 }

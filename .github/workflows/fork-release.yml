@@ -109,10 +109,13 @@ jobs:
           mkdir -p .signing
           echo "$KEYSTORE_B64" | base64 -d > .signing/melo-release.jks
           printf 'storeFile=.signing/melo-release.jks\nstorePassword=%s\nkeyAlias=melo\nkeyPassword=%s\n' "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > .signing/melo-release.properties
-          ./gradlew --no-daemon :app:assembleRelease \
-            -PmeloVersionName="$VERSION" -PmeloVersionCode="$VERSION_CODE" -PmeloUpdateRepository="$GITHUB_REPOSITORY"
+          ./gradlew --no-daemon :app:assembleRelease :car:assembleRelease \
+            -PmeloVersionName="$VERSION" -PmeloVersionCode="$VERSION_CODE" -PmeloUpdateRepository="$GITHUB_REPOSITORY" \
+            -PmeloCarVersionName="$VERSION" -PmeloCarVersionCode="$VERSION_CODE"
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/Melo-v$VERSION.apk"
+          # Melo Car: the small companion that hands Android Auto's screens to Melo (Melo draws them).
+          cp car/build/outputs/apk/release/car-release.apk "dist/Melo-Car-v$VERSION.apk"
           rm -rf .signing
 
       - name: Publish the release
@@ -124,8 +127,8 @@ jobs:
         run: |
           set -euo pipefail
           notes=$(gh api "repos/$UPSTREAM/releases/tags/$TAG" --jq .body || echo "")
-          printf '%s\n\n---\nFork build of upstream %s with Android Auto support.\n' "$notes" "$TAG" > notes.md
-          gh release create "v$VERSION" "dist/Melo-v$VERSION.apk" --title "Melo v$VERSION" \
+          printf '%s\n\n---\nFork build of upstream %s with Android Auto support. Melo-Car-*.apk adds Melo Screen on Android Auto (install once next to Melo).\n' "$notes" "$TAG" > notes.md
+          gh release create "v$VERSION" "dist/Melo-v$VERSION.apk" "dist/Melo-Car-v$VERSION.apk" --title "Melo v$VERSION" \
             --notes-file notes.md --target "${{ github.event.repository.default_branch }}"
 
       # Scheduled workflows stop after 60 days without a commit: an empty one now and then keeps this alive.

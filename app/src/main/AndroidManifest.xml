@@ -1,9 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Fork: Melo Car (same signing key) hands Melo its car screens. -->
+    <permission android:name="in.melo.permission.CAR_RENDER" android:protectionLevel="signature" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Fork: Melo's own screen on Android Auto (in.melo.auto.car). -->
-    <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
-    <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />
-    <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -52,28 +50,15 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
-        <!-- Fork: Android Auto. The media browser above and Melo's own screen below. -->
+        <!-- Fork: Android Auto. Melo is a music app there; its own screens come through the Melo Car app. -->
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
-        <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="7" />
         <meta-data android:name="com.google.android.gms.car.notification.SmallIcon" android:resource="@mipmap/ic_launcher" />
-        <service android:name=".auto.car.MeloCarAppService" android:exported="true"
-            android:label="@string/auto_screen_name" android:icon="@mipmap/ic_launcher">
-            <intent-filter>
-                <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.WEATHER" />
-            </intent-filter>
-        </service>
-        <service android:name=".auto.car.MeloFullCarAppService" android:exported="true"
-            android:label="@string/auto_full_name" android:icon="@mipmap/ic_launcher">
-            <intent-filter>
-                <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.NAVIGATION" />
-            </intent-filter>
-        </service>
         <!-- Tests of the car screen from a computer: only adb's shell holds DUMP. -->
         <receiver android:name=".auto.car.CarTestInput" android:exported="true" android:permission="android.permission.DUMP">
             <intent-filter><action android:name="in.melo.auto.TEST" /></intent-filter>
         </receiver>
+        <!-- Fork: draws the car screens Melo Car hands over; only apps signed with Melo's key may bind it. -->
+        <service android:name=".auto.car.CarRenderService" android:exported="true" android:permission="in.melo.permission.CAR_RENDER" />
         <provider android:name=".auto.AutoArtwork" android:authorities="${applicationId}.autoart"
             android:exported="true" />
         <service android:name=".playback.MeloDownloadService"

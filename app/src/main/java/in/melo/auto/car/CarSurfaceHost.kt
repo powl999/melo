@@ -19,10 +19,6 @@ import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
-import androidx.car.app.AppManager
-import androidx.car.app.CarContext
-import androidx.car.app.SurfaceCallback
-import androidx.car.app.SurfaceContainer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -42,14 +38,16 @@ import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
 import `in`.melo.auto.SharedModel
 
 /**
- * Draws Melo's interface on the surface Android Auto hands a navigation app.
+ * Draws Melo's interface on a car screen's surface. Android Auto hands the surface to the small
+ * "Melo Car" app (Android Auto shows an app either as a music app or with screens of its own, so
+ * Melo itself stays the music app); Melo Car passes it here with the car's taps ([CarRenderService]).
  *
  * The surface becomes a private virtual display; a [Presentation] on it holds a [ComposeView]
  * with the same interface as the phone, on the same shared model. The car reports taps, drags and
  * flings without the raw touch stream: they are turned back into touch events for the interface.
  */
-internal class CarSurfaceHost(private val carContext: CarContext, val fullScreen: Boolean) :
-    SurfaceCallback, LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner,
+internal class CarSurfaceHost(private val context: Context, val fullScreen: Boolean) :
+    LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner,
     OnBackPressedDispatcherOwner, ActivityResultRegistryOwner {
 
     private val registry = LifecycleRegistry(this)
@@ -94,10 +92,7 @@ internal class CarSurfaceHost(private val carContext: CarContext, val fullScreen
         attached = true
         active = this
         SharedModel.acquire(this)
-        carContext.getCarService(AppManager::class.java).setSurfaceCallback(this)
     }
-
-    fun startCarApp(intent: android.content.Intent) = runCatching { carContext.startCarApp(intent) }
 
     fun back() { if (onBackPressedDispatcher.hasEnabledCallbacks()) onBackPressedDispatcher.onBackPressed() }
 
@@ -110,20 +105,19 @@ internal class CarSurfaceHost(private val carContext: CarContext, val fullScreen
         attached = false
     }
 
-    override fun onSurfaceAvailable(container: SurfaceContainer) {
+    fun onSurfaceAvailable(surface: android.view.Surface, width: Int, height: Int, dpi: Int) {
         active = this
-        val surface = container.surface ?: return
         release()
-        val manager = carContext.getSystemService(DisplayManager::class.java)
-        val virtual = manager.createVirtualDisplay("Melo car", container.width, container.height, container.dpi, surface, 0)
+        val manager = context.getSystemService(DisplayManager::class.java)
+        val virtual = manager.createVirtualDisplay("Melo car", width, height, dpi, surface, 0)
         display = virtual
-        presentation = CarPresentation(carContext, virtual.display, container.dpi).also { it.show() }
+        presentation = CarPresentation(context, virtual.display, dpi).also { it.show() }
         registry.currentState = Lifecycle.State.RESUMED
     }
 
-    override fun onVisibleAreaChanged(visibleArea: Rect) { this.visibleArea.value = Rect(visibleArea) }
+    fun onVisibleAreaChanged(visibleArea: Rect) { this.visibleArea.value = Rect(visibleArea) }
 
-    override fun onSurfaceDestroyed(container: SurfaceContainer) {
+    fun onSurfaceDestroyed() {
         release()
     }
 
@@ -150,14 +144,14 @@ internal class CarSurfaceHost(private val carContext: CarContext, val fullScreen
         event.recycle()
     }
 
-    override fun onClick(x: Float, y: Float) {
+    fun onClick(x: Float, y: Float) {
         endDrag()
         downTime = SystemClock.uptimeMillis()
         send(MotionEvent.ACTION_DOWN, x, y, downTime)
         main.postDelayed({ send(MotionEvent.ACTION_UP, x, y) }, TAP_MS)
     }
 
-    override fun onScroll(distanceX: Float, distanceY: Float) {
+    fun onScroll(distanceX: Float, distanceY: Float) {
         if (!dragging) {
             val area = visibleArea.value
             dragX = area?.exactCenterX() ?: ((display?.display?.mode?.physicalWidth ?: 0) / 2f)
@@ -173,7 +167,7 @@ internal class CarSurfaceHost(private val carContext: CarContext, val fullScreen
         main.postDelayed(endDragLater, DRAG_END_MS)
     }
 
-    override fun onFling(velocityX: Float, velocityY: Float) {
+    fun onFling(velocityX: Float, velocityY: Float) {
         if (!dragging) return
         main.removeCallbacks(endDragLater)
         // A few steps at the car's velocity, so the list's own fling picks it up.
@@ -187,8 +181,6 @@ internal class CarSurfaceHost(private val carContext: CarContext, val fullScreen
         send(MotionEvent.ACTION_UP, dragX, dragY, time + 1)
         dragging = false
     }
-
-    override fun onScale(focusX: Float, focusY: Float, scaleFactor: Float) = Unit
 
     private fun endDrag() {
         main.removeCallbacks(endDragLater)

@@ -19,13 +19,31 @@ import kotlinx.coroutines.launch
 class CarTestInput : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         // Protocol checks of the Jam against the real service, logged under MeloJam.
+        when (intent.getStringExtra("do")) {
+            "jamstart" -> { `in`.melo.data.JamController.start(context); return }
+            "jamend" -> { `in`.melo.data.JamController.end(context); return }
+            "jamstate" -> {
+                val state = `in`.melo.data.JamController.state.value
+                val queue = `in`.melo.auto.SharedModel.get(context).player.state.value.queue
+                android.util.Log.i("MeloJam", "state=${state.javaClass.simpleName} queue=${queue.size} last=${queue.lastOrNull()?.id}")
+                intent.getStringExtra("uri")?.let { uri ->
+                    val found = queue.indexOfFirst { it.id == uri }
+                    android.util.Log.i("MeloJam", "queued $uri at=$found of ${queue.size} title=${queue.getOrNull(found)?.title?.isNotBlank()} current=${`in`.melo.auto.SharedModel.get(context).player.state.value.index}")
+                }
+                (state as? `in`.melo.data.JamController.State.Live)?.let { android.util.Log.i("MeloJam", "session_id=${it.session.id}") }
+                return
+            }
+        }
         if (intent.getStringExtra("do") == "jam") {
             val pending = goAsync()
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
                 try {
                     val jam = `in`.melo.data.SpotifyJam(context.applicationContext)
-                    jam.request(intent.getStringExtra("method") ?: "GET", intent.getStringExtra("path").orEmpty(),
+                    val text = jam.request(intent.getStringExtra("method") ?: "GET", intent.getStringExtra("path").orEmpty(),
                         intent.getStringExtra("json"), expected = (400..499).toSet())
+                    runCatching { org.json.JSONObject(text) }.getOrNull()?.let { answer ->
+                        android.util.Log.i(`in`.melo.data.SpotifyJam.TAG, "session_id=${answer.optString("session_id")} status=${answer.optString("status")} error=${answer.optString("error_type")}")
+                    }
                 } catch (failure: Exception) {
                     android.util.Log.w(`in`.melo.data.SpotifyJam.TAG, "failed: $failure")
                 } finally { pending.finish() }

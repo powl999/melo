@@ -5,7 +5,6 @@ import androidx.car.app.CarAppService
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.Session
-import androidx.car.app.model.Header
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.CarIcon
 import androidx.car.app.model.Action
@@ -15,20 +14,19 @@ import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.Row
 import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.lifecycleScope
-import `in`.melo.MeloModel
-import `in`.melo.data.Music
-import `in`.melo.data.MusicKind
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import `in`.melo.data.JamController
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.MapWithContentTemplate
 import androidx.car.app.validation.HostValidator
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import `in`.melo.R
-import `in`.melo.auto.SharedModel
 
 /**
- * Melo's own screen on Android Auto: the phone's interface, drawn on the car's display.
+ * Melo's own screen on Android Auto beside Google Maps.
  *
  * Android Auto lets an app draw freely only on a map surface. Declared as a weather app (not a
  * navigation app) with a map-and-content template, Melo leaves Google Maps running: Maps keeps
@@ -65,37 +63,27 @@ private class MeloCarSession(private val fullScreen: Boolean) : Session() {
 }
 
 private class MeloCarScreen(carContext: CarContext, private val host: CarSurfaceHost) : Screen(carContext) {
-    private val model = SharedModel.get(carContext)
+    private fun icon(id: Int) = CarIcon.Builder(IconCompat.createWithResource(carContext, id)).build()
 
     init {
         host.attach()
+        // The card's row says whether a Jam is on: redrawn when that changes.
+        lifecycleScope.launch { JamController.state.map { it is JamController.State.Live }.distinctUntilChanged().collect { invalidate() } }
     }
-
-    private fun icon(id: Int) = CarIcon.Builder(IconCompat.createWithResource(carContext, id)).build()
 
     override fun onGetTemplate(): Template {
-        // Android Auto requires this card beside the map and keeps it to one row at its smallest. Melo's
-        // own menu sits under it, as in full screen; the card's one row starts the liked songs, shuffled.
-        val liked = Row.Builder().setTitle(carContext.getString(R.string.auto_shuffle_liked))
-            .setImage(icon(R.drawable.auto_liked))
+        // Android Auto requires this card beside the map and keeps it to one row at its smallest, with
+        // no title bar. Its one row is the Jam: it starts one and opens the player with its QR code.
+        val live = JamController.state.value is JamController.State.Live
+        val jam = Row.Builder().setTitle(carContext.getString(R.string.jam_show))
+            .setImage(icon(R.drawable.auto_jam))
             .setOnClickListener {
-                lifecycleScope.launch {
-                    val tracks = runCatching { model.tracksOf(likedSongs()) }.getOrDefault(emptyList()).filter { it.kind == MusicKind.Track }
-                    if (tracks.isNotEmpty()) model.play(tracks.shuffled(), 0)
-                }
+                if (!live) JamController.start(carContext)
+                host.nowPlaying.value = true
             }.build()
-        // No title bar: the card is one row, as small as Android Auto draws it.
-        val content = ListTemplate.Builder()
-            .setSingleList(ItemList.Builder().addItem(liked).build())
-            .build()
+        val content = ListTemplate.Builder().setSingleList(ItemList.Builder().addItem(jam).build()).build()
         return MapWithContentTemplate.Builder().setContentTemplate(content).build()
     }
-
-    private fun likedSongs() = Music(MeloModel.LIKED_SONGS, carContext.getString(R.string.auto_liked), "", MusicKind.Playlist)
-
-
-
-
 }
 
 private class MeloFullCarScreen(carContext: CarContext, private val host: CarSurfaceHost) : Screen(carContext) {

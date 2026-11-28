@@ -32,10 +32,14 @@ internal object JamController {
         if (mutable.value is State.Live || mutable.value is State.Starting) return
         mutable.value = State.Starting
         val jam = SpotifyJam(context.applicationContext)
+        // Melo becomes the account's active Connect device first: the Jam plays where its host plays.
+        `in`.melo.auto.JamConnect.start(context)
         scope.launch {
+            delay(CONNECT_GRACE_MS)
             mutable.value = try {
                 State.Live(jam.openOrCreate())
             } catch (failure: Exception) {
+                `in`.melo.auto.JamConnect.stop()
                 State.Failed(if (failure is SpotifyFailure && failure.status == 401) "Sign in to Spotify to start a Jam." else "The Jam could not start. Try again.")
             }
             watch(jam)
@@ -60,8 +64,11 @@ internal object JamController {
         val live = mutable.value as? State.Live
         watcher?.cancel()
         mutable.value = State.Off
+        `in`.melo.auto.JamConnect.stop()
         if (live != null) scope.launch { runCatching { SpotifyJam(context.applicationContext).end(live.session.id) } }
     }
 
     private const val REFRESH_MS = 5_000L
+    /** Time for Melo's device registration before the Jam opens on it. */
+    private const val CONNECT_GRACE_MS = 2_500L
 }

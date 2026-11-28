@@ -18,4 +18,5 @@
     <string name="jam_starting">Lancement de la Jam…</string>
     <string name="jam_scan">Scannez pour rejoindre</string>
     <string name="jam_members">%1$d dans la Jam</string>
+    <string name="jam_show">Jam</string>
 </resources>

@@ -11,8 +11,6 @@
     <string name="auto_queue">File d’attente</string>
     <string name="auto_pinned">Épinglés</string>
     <string name="auto_artists">Artistes</string>
-    <string name="auto_full_name">Melo Plein écran</string>
-    <string name="auto_shuffle_liked">Titres likés en aléatoire</string>
     <string name="jam_start">Lancer une Jam</string>
     <string name="jam_end">Terminer la Jam</string>
     <string name="jam_starting">Lancement de la Jam…</string>

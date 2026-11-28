@@ -1,7 +1,6 @@
 package `in`.melo.auto.car
 
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import kotlinx.coroutines.launch
@@ -14,11 +13,19 @@ import kotlinx.coroutines.launch
  *   adb shell am broadcast -a in.melo.auto.TEST -p in.melo --es do tap --ef x 600 --ef y 300
  *   … --es do scroll --ef dy 400        (positive: the content moves up, as a finger dragged up)
  *   … --es do tab --es tab Library
- *   … --es do open --es app full        (or screen): switches between Melo's two car screens
  */
 class CarTestInput : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         // Protocol checks of the Jam against the real service, logged under MeloJam.
+        if (intent.getStringExtra("do") == "connect") {
+            val pending = goAsync()
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                try { `in`.melo.data.SpotifyConnectProbe.run(context.applicationContext, intent.getStringExtra("json")) }
+                catch (failure: Exception) { android.util.Log.w("MeloConnect", "failed: $failure") }
+                finally { pending.finish() }
+            }
+            return
+        }
         if (intent.getStringExtra("do") == "jam") {
             val pending = goAsync()
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
@@ -38,10 +45,6 @@ class CarTestInput : BroadcastReceiver() {
             "scroll" -> host.onScroll(intent.getFloatExtra("dx", 0f), intent.getFloatExtra("dy", 0f))
             "player" -> host.nowPlaying.value = intent.getBooleanExtra("open", true)
             "tab" -> runCatching { CarTab.valueOf(intent.getStringExtra("tab").orEmpty()) }.getOrNull()?.let(host::show)
-            "open" -> {
-                val service = if (intent.getStringExtra("app") == "full") MeloFullCarAppService::class.java else MeloCarAppService::class.java
-                host.startCarApp(Intent().setComponent(ComponentName(context, service)))
-            }
         }
     }
 }

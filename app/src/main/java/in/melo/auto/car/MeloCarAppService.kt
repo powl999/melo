@@ -32,7 +32,10 @@ import `in`.melo.data.JamController
  * developer settings.
  */
 private fun validator(service: CarAppService) = HostValidator.Builder(service.applicationContext)
-    .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample).build()
+    .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample)
+    // GlassDrive (the user's own Android Auto replacement) hosts Melo's car screens too
+    .addAllowedHost("app.glassdrive", "7009194eec3fc88c8a15203cb23ab55d5db46042be99b50927f024b125964e6d")
+    .build()
 
 /** Beside Google Maps: Melo large, Maps' card small; Android Auto adds a one-row card in the corner. */
 class MeloCarAppService : CarAppService() {

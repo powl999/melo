@@ -1,5 +1,14 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.screens
 
+import `in`.melo.presentation.components.MeloTopBar
 import `in`.melo.presentation.icons.MeloIcons
 import `in`.melo.presentation.icons.meloPainter
 import androidx.activity.compose.BackHandler
@@ -18,21 +27,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import `in`.melo.presentation.components.MeloBottomSheet as ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,6 +77,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import `in`.melo.ui.theme.MeloLayout
 import `in`.melo.ui.theme.MeloAlpha
+import `in`.melo.presentation.components.MeloTextField
+import `in`.melo.presentation.components.MeloProgressBar
+import `in`.melo.presentation.components.MeloSpinner
+import `in`.melo.presentation.components.MeloCheckmark
 
 @Composable
 internal fun playlistKindName(kind: PlaylistKind): String = stringResource(when (kind) {
@@ -144,8 +149,7 @@ fun ConvertScreen(model: MeloModel, navController: NavHostController, playlistId
     BackHandler { leave() }
     `in`.melo.presentation.components.MeloPageScaffold(
         topBar = {
-            TopAppBar(
-                colors = `in`.melo.presentation.components.meloPageBarColors(),
+            MeloTopBar(
                 title = {
                     Column {
                         Text(stringResource(R.string.convert_title), fontWeight = FontWeight.Bold)
@@ -169,7 +173,7 @@ fun ConvertScreen(model: MeloModel, navController: NavHostController, playlistId
         },
     ) { inner ->
         if (session == null) {
-            Box(Modifier.padding(inner).fillMaxSize(), contentAlignment = Alignment.Center) { ContainedLoadingIndicator() }
+            Box(Modifier.padding(inner).fillMaxSize(), contentAlignment = Alignment.Center) { MeloSpinner() }
         } else ConversionContent(model, navController, session, inner)
     }
 }
@@ -194,21 +198,21 @@ private fun ConversionContent(model: MeloModel, navController: NavHostController
     val rows = if (onlyReview) state.rows.filter { it.needsReview } else state.rows
     // The mini player floats over the bottom of the screen while something is loaded.
     val hasSong by model.ui.derivedHasSong.collectAsStateWithLifecycle()
-    Column(Modifier.padding(inner).fillMaxSize()) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(MeloLayout.Space3), verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2)) {
+    Column(Modifier.padding(bottom = inner.calculateBottomPadding()).fillMaxSize()) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = MeloLayout.Space3, end = MeloLayout.Space3, bottom = MeloLayout.Space3, top = inner.calculateTopPadding() + MeloLayout.Space3), verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2)) {
             item(key = "header") {
                 Column(Modifier.fillMaxWidth().padding(bottom = MeloLayout.Space2), verticalArrangement = Arrangement.spacedBy(MeloLayout.Space3)) {
-                    OutlinedTextField(state.name, session::rename, Modifier.fillMaxWidth(), singleLine = true, enabled = !state.creating,
+                    MeloTextField(state.name, session::rename, Modifier.fillMaxWidth(), singleLine = true, enabled = !state.creating,
                         label = { Text(stringResource(R.string.playlist_name)) })
                     when {
                         state.reading -> {
                             Text(stringResource(R.string.convert_reading), style = MaterialTheme.typography.bodyMedium)
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            MeloProgressBar(Modifier.fillMaxWidth())
                         }
                         state.loadError != null -> Text(stringResource(R.string.convert_read_failed), color = MaterialTheme.colorScheme.error)
                         !state.finished -> {
                             Text(stringResource(R.string.convert_searching, state.searched, state.rows.size), style = MaterialTheme.typography.bodyMedium)
-                            LinearProgressIndicator(
+                            MeloProgressBar(
                                 progress = { if (state.rows.isEmpty()) 0f else state.searched.toFloat() / state.rows.size },
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -235,7 +239,7 @@ private fun ConversionContent(model: MeloModel, navController: NavHostController
                         MeloButton(stringResource(R.string.action_ok), session::dismissError, size = MeloButtonSize.Medium, style = MeloButtonStyle.Text)
                     }
                 }
-                if (state.creating) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (state.creating) MeloProgressBar(Modifier.fillMaxWidth())
                 MeloButton(
                     text = stringResource(R.string.convert_create, `in`.melo.utils.formatSongCount(state.tracks.size)),
                     onClick = {
@@ -292,7 +296,7 @@ private fun ConversionRowItem(row: ConversionRow, enabled: Boolean, onOpen: () -
                 val choice = row.choice
                 when {
                     row.state == MatchState.Searching -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        MeloSpinner(Modifier.size(18.dp))
                         Text(stringResource(R.string.convert_row_searching), Modifier.padding(start = MeloLayout.Space3), style = MaterialTheme.typography.bodyMedium)
                     }
                     choice != null -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -356,12 +360,12 @@ private fun MatchPickerSheet(model: MeloModel, session: PlaylistConversion, row:
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (searchSource != null) OutlinedTextField(
+            if (searchSource != null) MeloTextField(
                 value = query, onValueChange = { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(MeloIcons.Search, null) }, shape = MeloLayout.PillShape,
                 label = { Text(stringResource(R.string.convert_search_on, playlistKindName(session.target))) },
             )
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (loading) MeloProgressBar(Modifier.fillMaxWidth())
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(MeloLayout.Space1)) {
                 if (shown.isEmpty() && !loading && searchSource != null) item {
                     Text(stringResource(R.string.convert_no_candidates), Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -371,7 +375,7 @@ private fun MatchPickerSheet(model: MeloModel, session: PlaylistConversion, row:
                         Modifier.fillMaxWidth().clip18().clickable { session.choose(row.position, candidate); onDismiss() }.padding(vertical = MeloLayout.Space2),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = candidate.id == row.choice?.id, onClick = { session.choose(row.position, candidate); onDismiss() })
+                        MeloCheckmark(selected = candidate.id == row.choice?.id, onClick = { session.choose(row.position, candidate); onDismiss() })
                         SmartImage(model = candidate.imageUrl, contentDescription = null, shape = MeloLayout.CardShape,
                             targetSize = SmartImageCompactListTargetSize, modifier = Modifier.size(44.dp))
                         Column(Modifier.weight(1f).padding(horizontal = MeloLayout.Space3)) {

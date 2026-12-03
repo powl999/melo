@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 /* Licensed under GPL-3.0; see LICENSE. */
 package `in`.melo.ui.glass
 

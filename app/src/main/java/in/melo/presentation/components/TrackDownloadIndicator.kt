@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import `in`.melo.presentation.icons.MeloIcons
@@ -6,7 +14,6 @@ import `in`.melo.ui.theme.MeloLayout
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -37,11 +44,11 @@ fun TrackDownloadIndicator(trackId: String, title: String) {
     when {
         entry.isComplete -> Icon(MeloIcons.Downloaded, label, modifier, tint = MaterialTheme.colorScheme.primary)
         entry.failed -> Icon(MeloIcons.ErrorOutline, label, modifier, tint = MaterialTheme.colorScheme.error)
-        entry.paused || (!entry.queued && entry.percent > 0f) -> CircularProgressIndicator(
+        entry.paused || (!entry.queued && entry.percent > 0f) -> MeloProgressRing(
             progress = { entry.percent / 100f }, modifier = modifier.semantics { contentDescription = label },
-            strokeWidth = 2.dp, trackColor = MaterialTheme.colorScheme.primary.copy(alpha = MeloAlpha.Divider),
+            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = MeloAlpha.Divider),
         )
-        else -> CircularProgressIndicator(modifier = modifier.semantics { contentDescription = label }, strokeWidth = 2.dp)
+        else -> MeloSpinner(modifier = modifier.semantics { contentDescription = label })
     }
     Spacer(Modifier.width(MeloLayout.Space2))
 }

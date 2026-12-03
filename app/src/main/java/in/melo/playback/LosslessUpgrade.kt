@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.playback
 
 import android.content.Context
@@ -48,7 +56,7 @@ internal object LosslessUpgrade {
     const val MARKER = "upgrade"
 
     /** A lossy copy has to be at least this much better to be worth a break in the audio. */
-    const val MIN_GAIN_KBPS = 64
+    const val MIN_GAIN_KBPS = 96
     /** Below this much of the track left, a switch would cost more than it brings. */
     const val MIN_REMAINING_MS = 20_000L
     /** What YouTube Music's Opus usually runs at, when the decoder does not say. */
@@ -123,11 +131,15 @@ internal object LosslessUpgrade {
 @UnstableApi
 internal class LosslessUpgrader(
     private val context: Context,
-    private val player: ExoPlayer,
+    private val player: Player,
     private val scope: CoroutineScope,
+    /** The audio format of the deck the session is on. */
+    private val audioFormat: () -> androidx.media3.common.Format? = { null },
+    /** A crossfade or AutoMix blend is running, which a switch's seek would cut short. */
+    private val blending: () -> Boolean = { false },
 ) : Player.Listener, AutoCloseable {
     private val settings = SettingsStore.get(context)
-    private val streams = AddonStreamSources()
+    private val streams = AddonStreamSources(context)
     private var job: Job? = null
     private var jobFor: String? = null
     private var watch: Job? = null
@@ -199,7 +211,8 @@ internal class LosslessUpgrader(
         return item
     }
 
-    private fun canAsk(): Boolean = NetworkMonitor.online.value && AddonResolver.playbackAddons().isNotEmpty()
+    private fun canAsk(): Boolean =
+        NetworkMonitor.online.value && (AddonResolver.playbackAddons().isNotEmpty() || AddonResolver.jioSaavnOn())
 
     private fun updateOffer() {
         val item = currentIsYouTubeCopy()
@@ -255,9 +268,9 @@ internal class LosslessUpgrader(
             val playingSec = playingMs?.let { ((it + 500) / 1000).toInt() }
             val slack = AddonResolver.lengthToleranceSec()
             val target = addonTargetOf(item).let { it.copy(durationSec = LosslessUpgrade.targetSec(it.durationSec, playingSec)) }
-            val playingKbps = player.audioFormat?.bitrate?.takeIf { it > 0 }?.let { it / 1000 }
+            val playingKbps = audioFormat()?.bitrate?.takeIf { it > 0 }?.let { it / 1000 }
 
-            val found = shelved.remove(id) ?: withContext(Dispatchers.IO) { AddonResolver.directStream(id, target) }
+            val found = shelved.remove(id) ?: withContext(Dispatchers.IO) { AddonResolver.directStream(id, target, lossyFallback = true) }
             answered = true
             if (found == null) {
                 Log.d(TAG, "no add-on copy of '${target.title}' to switch to")
@@ -277,6 +290,13 @@ internal class LosslessUpgrader(
                 return
             }
             val proved = audition(item, found, at, playingMs ?: 0L, slack) ?: return
+            // The switch seeks, and a blend reads a seek as the listener's own: the tail of the
+            // track being left would be cut off mid-fade. It waits for the blend to finish.
+            if (blending()) {
+                Log.d(TAG, "'${target.title}': proved during a transition; switching once it ends")
+                withTimeoutOrNull(BLEND_WAIT_MS) { while (blending()) delay(STEP_MS) }
+                if (blending()) return
+            }
             // The queue may have moved on while the copy was proved.
             val now = player.currentMediaItem
             if (now?.mediaId != id || LosslessUpgrade.isMarked(now.localConfiguration?.uri)) {
@@ -407,6 +427,7 @@ internal class LosslessUpgrader(
         const val AUDITION_MS = 25_000L
         const val PREBUFFER_MS = 12_000L
         const val PROVE_MS = 10_000L
+        const val BLEND_WAIT_MS = 20_000L
         const val MAX_REOPENS = 3
         const val REOPEN_STEP_MS = 1_500L
         val DROPPED = setOf(

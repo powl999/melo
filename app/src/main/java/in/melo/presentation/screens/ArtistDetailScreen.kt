@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.screens
 
 import `in`.melo.ui.glass.backdrop.backdrops.LayerBackdrop
@@ -104,8 +112,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.LaunchedEffect
 import `in`.melo.presentation.components.AlbumListItem
 import `in`.melo.presentation.components.ArtistListItem
-import androidx.compose.material3.ContainedLoadingIndicator
 import `in`.melo.ui.theme.MeloLayout
+import `in`.melo.presentation.components.MeloSpinner
 
 
 
@@ -312,7 +320,7 @@ fun ArtistDetailScreen(
                 if (songs.isNotEmpty()) item(key = "artist_popular_header") { ArtistSectionTitle(stringResource(R.string.artist_popular)) }
                 if (songs.isEmpty() && detail?.loading != false) item(key = "artist_loading") {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                        ContainedLoadingIndicator()
+                        MeloSpinner()
                     }
                 }
                 detail?.error?.let { message ->

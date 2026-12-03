@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostics_title">Rapporto diagnostico</string>
+    <string name="diagnostics_subtitle">Errori recenti da allegare a una segnalazione di bug</string>
+    <string name="diagnostics_description">Il rapporto elenca la versione dell\’app e di Android, i diritti del tuo piano Spotify, le dimensioni della libreria e gli errori recenti. Non contiene nome utente, indirizzo e-mail, password, token né ID di brani o playlist. Riproduci il problema, poi condividi il rapporto.</string>
+    <string name="diagnostics_send_title">Condividi il rapporto</string>
+    <string name="diagnostics_send_subtitle">Incollalo in una issue su GitHub o in un messaggio</string>
+    <string name="diagnostics_share_action">Condividi</string>
+    <string name="diagnostics_copy_action">Copia</string>
+    <string name="diagnostics_copied">Rapporto copiato</string>
+    <string name="diagnostics_clear_title">Cancella errori recenti</string>
+    <string name="diagnostics_clear_subtitle">Parti da un elenco vuoto prima di riprodurre un problema</string>
+    <string name="diagnostics_clear_action">Cancella</string>
+    <string name="diagnostics_loading">Preparazione del rapporto…</string>
+</resources>

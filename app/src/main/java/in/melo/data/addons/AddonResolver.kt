@@ -1,9 +1,19 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data.addons
 
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.util.Log
+import `in`.melo.data.jiosaavn.JioSaavn
+import `in`.melo.data.librivox.LibriVox
 import `in`.melo.data.preferences.SettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +102,8 @@ object AddonResolver {
     /** Tracks no add-on held, kept a while so skipping back and forth does not search again. */
     private val missed = ConcurrentHashMap<String, Long>()
     private const val MISS_TTL_MS = 10 * 60 * 1000L
+    /** Appended to a track's key for a download's lookup. */
+    private const val DOWNLOAD_KEY = "#download"
 
     private lateinit var app: Context
 
@@ -110,31 +122,61 @@ object AddonResolver {
         return all.filter { !it.needsLosslessOutput || lossless }
     }
 
-    /** Whether Direct Source Stream applies at all: switched on, and an add-on to ask. */
-    fun directStreamActive(): Boolean =
-        ::app.isInitialized && SettingsStore.get(app).settings.value.directSourceStream && playbackAddons().isNotEmpty()
+    /**
+     * The add-ons a download may be kept from: those playback may use now, less those whose
+     * manifest asks to be kept to playback (`allowDownloads: 0`).
+     */
+    fun downloadAddons(): List<AddonConfig> = playbackAddons().filter { it.allowDownloads }
+
+    /** Whether the listener has JioSaavn switched on as a built-in source. */
+    fun jioSaavnOn(): Boolean = ::app.isInitialized && SettingsStore.get(app).settings.value.jioSaavn
+
+    /**
+     * Whether Direct Source Stream applies at all: switched on, an add-on to ask, and the quality for
+     * the connection in use set to Lossless, so mobile data set lower stays on YouTube Music.
+     */
+    fun directStreamActive(): Boolean {
+        if (!::app.isInitialized) return false
+        val settings = SettingsStore.get(app).settings.value
+        return settings.directSourceStream &&
+            `in`.melo.data.AudioQuality.current(app, settings) == `in`.melo.data.AudioQuality.LOSSLESS &&
+            (playbackAddons().isNotEmpty() || jioSaavnOn())
+    }
 
     /**
      * The add-on copy of a queued track, or null when no add-on holds that very
      * recording. Add-ons are asked side by side; the first acceptable answer wins,
      * and answers arriving together are ordered by quality, then by the listener's order.
+     * With [lossyFallback], JioSaavn is asked last, once no add-on held the track.
+     * With [forDownload], only add-ons that allow downloads are asked, and only a plain
+     * file is accepted, as that is what a download keeps.
      */
-    internal suspend fun directStream(key: String, target: AddonMatcher.Target): ResolvedStream? = coroutineScope {
+    internal suspend fun directStream(
+        trackKey: String,
+        target: AddonMatcher.Target,
+        lossyFallback: Boolean = false,
+        forDownload: Boolean = false,
+    ): ResolvedStream? = coroutineScope {
         if (target.title.isBlank()) return@coroutineScope null
-        val addons = playbackAddons()
-        if (addons.isEmpty()) return@coroutineScope null
-        missed[key]?.let { at -> if (System.currentTimeMillis() - at < MISS_TTL_MS) return@coroutineScope null else missed.remove(key) }
+        val addons = if (forDownload) downloadAddons() else playbackAddons()
+        val saavn = JioSaavn.config.takeIf { lossyFallback && jioSaavnOn() && (!forDownload || it.allowDownloads) }
+        if (addons.isEmpty() && saavn == null) return@coroutineScope null
+        // A download's match is a file, which a stream's match need not be: each is kept apart.
+        val key = if (forDownload) "$trackKey$DOWNLOAD_KEY" else trackKey
+        // A miss without JioSaavn says nothing about a lookup that asks it too.
+        val missKey = if (saavn != null) "$key#${JioSaavn.ID}" else key
+        missed[missKey]?.let { at -> if (System.currentTimeMillis() - at < MISS_TTL_MS) return@coroutineScope null else missed.remove(missKey) }
         val slack = SettingsStore.get(app).settings.value.addonLengthToleranceSec.coerceIn(1, 15)
 
         // A row matched before is opened directly, without searching again.
         matched[key]?.let { (addonId, row) ->
-            val config = addons.firstOrNull { it.id == addonId }
-            if (config != null) open(config, row, target, slack)?.let { return@coroutineScope it }
+            val config = (addons + listOfNotNull(saavn)).firstOrNull { it.id == addonId }
+            if (config != null) open(config, row, target, slack, forDownload)?.let { return@coroutineScope it }
             matched.remove(key)
         }
 
         val rank = addons.withIndex().associate { (index, config) -> config.id to index }
-        val running = addons.map { config -> async { matchAndStream(config, target, slack) } }.toMutableList()
+        val running = addons.map { config -> async { matchAndStream(config, target, slack, forDownload) } }.toMutableList()
         var best: Pair<ResolvedStream, AddonTrack>? = null
         try {
             while (running.isNotEmpty()) {
@@ -153,18 +195,22 @@ object AddonResolver {
         } finally {
             running.forEach { it.cancel() }
         }
+        if (best == null && saavn != null) best = matchAndStream(saavn, target, slack, forDownload)
         val (stream, row) = best ?: run {
-            missed[key] = System.currentTimeMillis()
+            missed[missKey] = System.currentTimeMillis()
             return@coroutineScope null
         }
         matched[key] = stream.addonId to row
-        Log.d(TAG, "direct: '${target.title}' from ${stream.addonName} at ${stream.format.summary}")
+        Log.d(TAG, "${if (forDownload) "download" else "direct"}: '${target.title}' from ${stream.addonName} at ${stream.format.summary}")
         stream
     }
 
     /** Lets [key] be looked for again at once, when the listener asks for it by hand. */
     fun forgetMiss(key: String) {
-        missed.remove(key)
+        for (each in listOf(key, "$key$DOWNLOAD_KEY")) {
+            missed.remove(each)
+            missed.remove("$each#${JioSaavn.ID}")
+        }
     }
 
     /** How far an add-on copy's length may differ from the track's, in seconds. */
@@ -175,14 +221,17 @@ object AddonResolver {
     fun forget(key: String) {
         matched.remove(key)
         missed[key] = System.currentTimeMillis()
+        missed["$key#${JioSaavn.ID}"] = System.currentTimeMillis()
     }
 
-    private suspend fun matchAndStream(config: AddonConfig, target: AddonMatcher.Target, slack: Int): Pair<ResolvedStream, AddonTrack>? {
-        val client = store.client(config)
+    private suspend fun matchAndStream(
+        config: AddonConfig,
+        target: AddonMatcher.Target,
+        slack: Int,
+        fileOnly: Boolean = false,
+    ): Pair<ResolvedStream, AddonTrack>? {
         for (query in AddonMatcher.queries(target)) {
-            val candidates = attempt(config) {
-                client.search(query, AddonClient.TIER_LOSSLESS, title = target.title, artist = target.artist).getOrThrow()
-            }?.take(MATCH_CANDIDATES) ?: return null
+            val candidates = attempt(config) { searchIn(config, query, target.title, target.artist) }?.take(MATCH_CANDIDATES) ?: return null
             // Not played from the first note unless the credits and the runtime agree.
             var matches = AddonMatcher.ranked(candidates, target)
             if (target.artist.isNotBlank()) matches = matches.filter { AddonMatcher.sharesArtist(target.artist, it.artist) }
@@ -194,7 +243,7 @@ object AddonResolver {
                 matches = same
             }
             if (matches.isEmpty()) continue
-            return streamBest(config, matches, target, maxOf(SAME_RECORDING_SEC, slack), slack)
+            return streamBest(config, matches, target, maxOf(SAME_RECORDING_SEC, slack), slack, fileOnly)
         }
         return null
     }
@@ -213,10 +262,11 @@ object AddonResolver {
         target: AddonMatcher.Target,
         sameLengthSec: Int,
         slack: Int,
+        fileOnly: Boolean,
     ): Pair<ResolvedStream, AddonTrack>? {
         var settleFor: Pair<ResolvedStream, AddonTrack>? = null
         for (row in preferred(matches, target, sameLengthSec).take(STREAM_ATTEMPTS)) {
-            val stream = open(config, row, target, slack) ?: continue
+            val stream = open(config, row, target, slack, fileOnly) ?: continue
             if (stream.format.isLossless != false) return stream to row
             // A lossy answer is kept in case nothing better comes, the best of them.
             if (settleFor == null || stream.format.beats(settleFor.first.format)) settleFor = stream to row
@@ -224,9 +274,18 @@ object AddonResolver {
         return settleFor
     }
 
-    /** Opens one row, refusing protected streams and files too small to hold the recording. */
-    private suspend fun open(config: AddonConfig, row: AddonTrack, target: AddonMatcher.Target?, slack: Int): ResolvedStream? {
-        val stream = attempt(config) { store.client(config).stream(row.id, AddonClient.TIER_LOSSLESS).getOrThrow() }
+    /**
+     * Opens one row, refusing protected streams and files too small to hold the recording,
+     * and with [fileOnly], anything but a plain file.
+     */
+    private suspend fun open(
+        config: AddonConfig,
+        row: AddonTrack,
+        target: AddonMatcher.Target?,
+        slack: Int,
+        fileOnly: Boolean = false,
+    ): ResolvedStream? {
+        val stream = attempt(config) { streamFrom(config, row.id) }
             ?.takeIf { it.url.isNotBlank() && it.error.isNullOrBlank() }
             ?: row.streamURL?.takeIf { it.isNotBlank() }?.let { AddonStream(url = it, format = row.format, audioQuality = row.audioQuality) }
             ?: return null
@@ -235,6 +294,7 @@ object AddonResolver {
             return null
         }
         if (!stream.url.startsWith("https://") && !stream.url.startsWith("http://")) return null
+        if (fileOnly && stream.transport != StreamTransport.File) return null
         val resolved = ResolvedStream(config.id, config.name, row.id, stream, row.durationSec)
         val expected = target?.durationSec ?: row.durationSec
         if (expected != null && stream.transport == StreamTransport.File && cutShort(resolved, expected, slack)) {
@@ -244,22 +304,39 @@ object AddonResolver {
         return resolved
     }
 
-    /** A row picked from the Add-ons search, opened as it is. */
-    suspend fun streamRow(addonId: String, trackId: String): ResolvedStream? {
-        val config = store.find(addonId) ?: return null
+    /**
+     * A row picked from the Add-ons search, opened as it is. [forDownload] asks for a plain
+     * file from an add-on that allows downloads.
+     */
+    suspend fun streamRow(addonId: String, trackId: String, forDownload: Boolean = false): ResolvedStream? {
+        val config = when (addonId) {
+            JioSaavn.ID -> JioSaavn.config
+            LibriVox.ID -> LibriVox.config
+            else -> store.find(addonId)
+        } ?: return null
+        if (forDownload && !config.allowDownloads) return null
         val row = AddonTrack(id = trackId)
-        return open(config, row, target = null, slack = 0)
+        return open(config, row, target = null, slack = 0, fileOnly = forDownload)
     }
 
-    /** Every enabled add-on's rows for [query], in the listener's order of add-ons. */
+    /** Every enabled add-on's rows for [query], in the listener's order of add-ons, then JioSaavn's. */
     suspend fun search(query: String): List<Pair<AddonConfig, AddonTrack>> = coroutineScope {
-        store.enabled().map { config ->
+        (store.enabled() + listOfNotNull(JioSaavn.config.takeIf { jioSaavnOn() })).map { config ->
             async {
-                attempt(config) { store.client(config).search(query, AddonClient.TIER_LOSSLESS).getOrThrow() }
+                attempt(config) { searchIn(config, query) }
                     .orEmpty().filterNot { it.id.isBlank() || it.title.isBlank() }.map { config to it }
             }
         }.awaitAll().flatten()
     }
+
+    private suspend fun searchIn(config: AddonConfig, query: String, title: String = "", artist: String = ""): List<AddonTrack> =
+        if (config.id == JioSaavn.ID) JioSaavn.search(query)
+        else store.client(config).search(query, AddonClient.TIER_LOSSLESS, title = title, artist = artist).getOrThrow()
+
+    private suspend fun streamFrom(config: AddonConfig, trackId: String): AddonStream? =
+        if (config.id == JioSaavn.ID) JioSaavn.stream(trackId)
+        else if (config.id == LibriVox.ID) LibriVox.stream(trackId)
+        else store.client(config).stream(trackId, AddonClient.TIER_LOSSLESS).getOrThrow()
 
     /** Reads the file's size with a one-byte request; only a plain file has one to read. */
     private suspend fun cutShort(stream: ResolvedStream, expectedSec: Int, slack: Int): Boolean {

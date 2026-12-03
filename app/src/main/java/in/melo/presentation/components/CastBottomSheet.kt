@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import `in`.melo.presentation.icons.MeloIcons
@@ -56,20 +64,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import `in`.melo.presentation.components.MeloBottomSheet as ModalBottomSheet
-import androidx.compose.material3.PrimaryTabRow
+import `in`.melo.ui.glass.MeloSegmentedControl
+import `in`.melo.ui.glass.MeloSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -661,83 +666,15 @@ private fun CastSheetContent(
             }
         }
 
-        PrimaryTabRow(
-            selectedTabIndex = pagerState.currentPage,
+        MeloSegmentedControl(
+            options = listOf(stringResource(R.string.cast_tab_controls), stringResource(R.string.cast_tab_devices)),
+            selectedIndex = pagerState.currentPage,
+            onSelect = { page -> scope.launch { pagerState.animateScrollToPage(page) } },
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(2.dp),
-            containerColor = Color.Transparent,
-            divider = {},
-            indicator = {}
-        ) {
-            TabAnimation(
-                index = 0,
-                selectedColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                shape = CircleShape,
-                onSelectedColor = MaterialTheme.colorScheme.onSurface,
-                unselectedColor = Color.Transparent,
-                onUnselectedColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                unselectedBorder = false,
-                title = stringResource(R.string.cast_tab_controls),
-                selectedIndex = pagerState.currentPage,
-                onClick = {
-                    scope.launch {
-                        pagerState.animateScrollToPage(0)
-                    }
-                },
-                transformOrigin = TransformOrigin(0f, 0.5f)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        MeloIcons.Speaker,
-                        contentDescription = null,
-                        modifier = Modifier.padding(horizontal = 4.dp).size(18.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        stringResource(R.string.cast_tab_controls),
-                        fontFamily = GoogleSansRounded,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            TabAnimation(
-                index = 1,
-                selectedColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                shape = CircleShape,
-                onSelectedColor = MaterialTheme.colorScheme.onSurface,
-                unselectedColor = Color.Transparent,
-                onUnselectedColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                unselectedBorder = false,
-                title = stringResource(R.string.cast_tab_devices),
-                selectedIndex = pagerState.currentPage,
-                onClick = {
-                    scope.launch {
-                        pagerState.animateScrollToPage(1)
-                    }
-                },
-                transformOrigin = TransformOrigin(1f, 0.5f)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        MeloIcons.Devices,
-                        contentDescription = null,
-                        modifier = Modifier.padding(horizontal = 4.dp).size(18.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        stringResource(R.string.cast_tab_devices),
-                        fontFamily = GoogleSansRounded,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+        )
     }
 }
 
@@ -851,7 +788,7 @@ private fun CastDevicesTabContent(
                     exit = fadeOut(animationSpec = tween(180)),
                     label = "refreshIndicator"
                 ) {
-                    LinearProgressIndicator(
+                    MeloProgressBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(MeloLayout.PanelShape),
@@ -1315,13 +1252,7 @@ private fun ActiveDeviceHero(
                 contentAlignment = Alignment.Center
             ) {
                 if (device.isConnecting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        color = colors.onSurface,
-                        trackColor = Color.Transparent,
-                        strokeWidth = 2.5.dp,
-                        strokeCap = StrokeCap.Round
-                    )
+                    MeloSpinner(modifier = Modifier.size(24.dp), color = colors.onSurface)
                 } else {
                     Icon(
                         imageVector = device.icon,
@@ -1372,15 +1303,9 @@ private fun ActiveDeviceHero(
         ) {
             Icon(MeloIcons.VolumeDown, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
             val interactionSource = remember { MutableInteractionSource() }
-            val sliderColors = SliderDefaults.colors(
-                activeTrackColor = colors.onSurface,
-                inactiveTrackColor = colors.onSurface.copy(alpha = 0.16f),
-                thumbColor = colors.onSurface
-            )
-            val sliderState = remember(device.volumeRange) { SliderState(device.volumeRange.start, 0, device.volumeRange) }
-            sliderState.value = sliderValue.coerceIn(device.volumeRange.start, device.volumeRange.endInclusive)
-            Slider(
-                state = sliderState,
+            MeloSlider(
+                value = sliderValue.coerceIn(device.volumeRange.start, device.volumeRange.endInclusive),
+                valueRange = device.volumeRange,
                 onValueChange = { newValue: Float ->
                     sliderValue = newValue
                     val quantized = if (device.volumeRange.endInclusive <= 1f) (newValue * 20).toInt() else newValue.toInt()
@@ -1391,26 +1316,7 @@ private fun ActiveDeviceHero(
                     onVolumeChange(newValue)
                 },
                 interactionSource = interactionSource,
-                colors = sliderColors,
-                // A thin track and a small round thumb, like the player's seek bar.
-                thumb = { _: SliderState ->
-                    Box(
-                        Modifier
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(colors.onSurface)
-                    )
-                },
-                track = { state: SliderState ->
-                    SliderDefaults.Track(
-                        sliderState = state,
-                        modifier = Modifier.height(4.dp),
-                        colors = sliderColors,
-                        drawStopIndicator = null,
-                        thumbTrackGapSize = 0.dp,
-                        trackInsideCornerSize = 2.dp
-                    )
-                },
+                activeColor = colors.onSurface,
                 modifier = Modifier
                     .weight(1f)
                     .semantics { contentDescription = "$volumeLabel ${buildVolumeLabel(sliderValue, device.volumeRange.endInclusive)}" }

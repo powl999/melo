@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data
 
 import android.content.Context
@@ -31,7 +39,7 @@ class BackupManager(
         app.equalizerDataStore.data.first().asMap().forEach { (key, value) ->
             equalizer.put(key.name, JSONObject().put("type", value::class.java.simpleName).put("value", value.toString()))
         }
-        val exportSettings = settings.settings.value.toJson().apply { remove("analyticsEnabled") }
+        val exportSettings = settings.settings.value.toJson().apply { remove("analyticsEnabled"); remove("crashReportsEnabled") }
         return JSONObject()
             .put("format", FORMAT).put("version", VERSION)
             .put("settings", exportSettings)
@@ -46,9 +54,12 @@ class BackupManager(
     suspend fun restore(content: String): List<Music> {
         val root = JSONObject(content)
         require(root.optString("format") == FORMAT) { "Not a Melo backup" }
-        // A backup must not silently change this installation's privacy choice.
+        // A backup must not silently change this installation's privacy choices.
         val restoredSettings = AppSettings.fromJson(root.getJSONObject("settings"))
-            .copy(analyticsEnabled = settings.settings.value.analyticsEnabled)
+            .copy(
+                analyticsEnabled = settings.settings.value.analyticsEnabled,
+                crashReportsEnabled = settings.settings.value.crashReportsEnabled,
+            )
         val restoredPins = decodePins(root.getJSONArray("pins").toString())
         val restoredPlaylists = decodeLocalPlaylists(root.getJSONArray("localPlaylists").toString())
         // Older backups hold typed queries (strings): only result entries are kept.

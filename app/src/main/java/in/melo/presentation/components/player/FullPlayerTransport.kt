@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components.player
 
 import androidx.compose.foundation.BorderStroke
@@ -5,6 +13,14 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.compositionLocalOf
+import `in`.melo.ui.glass.LocalMeloSurface
+import `in`.melo.ui.glass.MeloSurfaceStyle
+import `in`.melo.ui.glass.clearLiquidGlass
+import `in`.melo.ui.glass.isClearGlassSupported
+import `in`.melo.ui.glass.backdrop.Backdrop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -170,12 +186,27 @@ internal fun predictSkipPreviousCarouselIndex(
     }
 }
 
+/** The player's backdrop and cover, recorded so its buttons can be clear glass over them. Null: not recorded. */
+internal val LocalPlayerGlassBackdrop = compositionLocalOf<Backdrop?> { null }
+
+/** The frost under the player's clear glass: a touch, so the cover's colour comes through whole. */
+private const val PLAYER_GLASS_BLUR_DP = 10f
+
 /**
- * The player's dock: a frosted pill that lets the backdrop's
- * colour through, a sheen along its top edge and a hairline rim that is brighter on top.
- * Also the player's top buttons and the lyrics chip, so every control on it is one glass.
+ * The player's buttons and dock. Over the recorded artwork backdrop they are clear glass, whose
+ * rim brightens and saturates the colour under it; elsewhere (no backdrop, Solid surfaces, or
+ * before Android 13) a frosted fill with a sheen along its top edge and a hairline rim.
  */
-internal fun Modifier.playerDockGlass(shape: Shape, dark: Boolean): Modifier {
+@Composable
+internal fun Modifier.playerDockGlass(shape: Shape, dark: Boolean, veil: Color = Color.Transparent): Modifier {
+    val backdrop = LocalPlayerGlassBackdrop.current
+    if (backdrop != null && shape is CornerBasedShape && isClearGlassSupported() &&
+        LocalMeloSurface.current.style != MeloSurfaceStyle.SOLID
+    ) {
+        return this
+            .clearLiquidGlass(shape = shape, backdrop = backdrop, blurDp = PLAYER_GLASS_BLUR_DP, dark = dark, surfaceColor = veil)
+            .clip(shape)
+    }
     val fill = if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.55f)
     val rim = Brush.verticalGradient(
         listOf(Color.White.copy(alpha = if (dark) 0.30f else 0.70f), Color.White.copy(alpha = if (dark) 0.06f else 0.20f)),
@@ -223,13 +254,22 @@ private fun BottomToggleRow(
 ) {
     val isFavorite = isFavoriteProvider()
     val rowCorners = 60.dp
-    val inactiveBg = LocalMaterialTheme.current.onSurface.copy(alpha = 0.07f)
-    val inactiveContentColor = LocalMaterialTheme.current.onSurface
+    val onGlass = LocalPlayerGlassBackdrop.current != null
+    val inactiveBg = if (onGlass) Color.Transparent else LocalMaterialTheme.current.onSurface.copy(alpha = 0.07f)
+    val inactiveContentColor = if (onGlass) rememberPlayerInk() else LocalMaterialTheme.current.onSurface
+    // Hairlines between two clear segments; an active segment's own fill already marks its edge.
+    val divider: @Composable (Boolean) -> Unit = { visible ->
+        if (onGlass) Box(
+            Modifier
+                .size(width = 1.dp, height = 22.dp)
+                .background(if (visible) inactiveContentColor.copy(alpha = 0.22f) else Color.Transparent)
+        )
+    }
 
 
     Box(
         modifier = modifier.playerDockGlass(
-            shape = AbsoluteSmoothCornerShape(
+            shape = if (onGlass) RoundedCornerShape(rowCorners) else AbsoluteSmoothCornerShape(
                 cornerRadiusBL = rowCorners,
                 smoothnessAsPercentTR = 60,
                 cornerRadiusBR = rowCorners,
@@ -278,6 +318,7 @@ private fun BottomToggleRow(
                 contentDesc = stringResource(R.string.queue_cd_toggle_shuffle_action)
             )
             val repeatActive = repeatMode != Player.REPEAT_MODE_OFF
+            divider(!isShuffleEnabled && !repeatActive)
             val repeatIcon = when (repeatMode) {
                 Player.REPEAT_MODE_ONE -> R.drawable.rounded_repeat_one_24
                 Player.REPEAT_MODE_ALL -> R.drawable.rounded_repeat_24
@@ -295,6 +336,7 @@ private fun BottomToggleRow(
                 iconId = repeatIcon,
                 contentDesc = stringResource(R.string.queue_cd_toggle_repeat_action)
             )
+            divider(!repeatActive && !isFavorite)
             ToggleSegmentButton(
                 modifier = commonModifier,
                 active = isFavorite,

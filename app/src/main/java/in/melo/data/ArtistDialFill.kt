@@ -1,4 +1,12 @@
 /*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
+/*
  * Licensed under GPL-3.0; see LICENSE. Works on Melo's Music items, Spotify and local artists
  * kept, and the played-most artists read from Melo's own listening history.
  */

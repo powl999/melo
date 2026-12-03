@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.playback
 
 import android.os.SystemClock
@@ -54,6 +62,9 @@ object SleepTimer {
         deadline.value = null
         songsLeft.value = 0
     }
+
+    /** Whether the timer pauses when the playing song ends. */
+    fun endsWithThisSong(): Boolean = songsLeft.value == 1
 
     /** A song played through to its end: one fewer to go. */
     fun songFinished() {

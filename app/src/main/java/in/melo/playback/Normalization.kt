@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.playback
 
 import android.content.Context
@@ -51,7 +59,11 @@ object TrackLoudness {
  * main thread and applied on the playback thread, where the sink's own calls arrive.
  */
 @UnstableApi
-internal class NormalizingAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
+internal class NormalizingAudioSink(
+    sink: AudioSink,
+    /** Only the deck the listener hears reports its format: the other may be decoding the next track. */
+    private val isAudible: () -> Boolean = { true },
+) : ForwardingAudioSink(sink) {
     @Volatile var factor: Float = 1f
     private var volume = 1f
     private var applied = Float.NaN
@@ -64,7 +76,7 @@ internal class NormalizingAudioSink(sink: AudioSink) : ForwardingAudioSink(sink)
     /** The PCM the decoder hands over, before Melo's own stages touch it. */
     override fun configure(config: AudioSink.AudioSinkConfig) {
         val inputFormat = config.format
-        AudioPipeline.update {
+        if (isAudible()) AudioPipeline.update {
             it.copy(
                 decodedEncoding = inputFormat.pcmEncoding.takeIf { e -> e != androidx.media3.common.Format.NO_VALUE },
                 decodedRateHz = inputFormat.sampleRate.takeIf { r -> r > 0 },

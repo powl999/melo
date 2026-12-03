@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data.diagnostics
 
 import android.content.Context
@@ -49,7 +57,7 @@ internal suspend fun buildDiagnosticReport(context: Context, librarySizes: Strin
             appendLine("Entitlements: ${attributes?.let(::attributeSummary) ?: "unavailable"}")
             appendLine("Audio limit: ${limit?.let(::describeBandwidth) ?: "unknown"}")
         }
-        appendLine("Quality: wifi=${settings.streamingQualityWifi} mobile=${settings.streamingQualityMobile} download=${settings.downloadQuality}")
+        appendLine("Quality: wifi=${settings.streamingQualityWifi} mobile=${settings.streamingQualityMobile} download=${settings.downloadQualityWifi}/${settings.downloadQualityMobile}")
         appendLine("Library: $librarySizes")
         appendLine()
         appendLine("Recent events (UTC, oldest first):")

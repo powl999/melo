@@ -1,4 +1,12 @@
 /*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
+/*
  * Licensed under the GNU General Public License v3.0; see LICENSE.
  */
 package `in`.melo.presentation.components
@@ -21,7 +29,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
+import android.os.SystemClock
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -62,19 +72,49 @@ fun rememberAmbientBlobs(primary: Color, secondary: Color, animate: Boolean, dar
     val first by animateColorAsState(ambientTone(primary), tween(AMBIENT_COLOR_FADE_MS), label = "ambientFirst")
     val second by animateColorAsState(ambientTone(secondary), tween(AMBIENT_COLOR_FADE_MS), label = "ambientSecond")
     // Stepped a few times a second, not every frame: the blobs are slow and soft enough that the
-    // steps don't show, and each step redraws whatever glass samples the page.
+    // steps don't show, and each step redraws whatever glass samples the page. They hold still
+    // while the screen is being touched or scrolled ([AmbientHold]), so those frames are spent
+    // on the scroll, and pick up again from where they stopped.
     val phase = remember { mutableFloatStateOf(0.15f) }
     if (animate) {
         LaunchedEffect(Unit) {
-            val start = withFrameNanos { it } - (phase.floatValue * AMBIENT_CYCLE_MS * 1_000_000L).toLong()
+            var elapsedMs = phase.floatValue * AMBIENT_CYCLE_MS
+            var last = SystemClock.uptimeMillis()
             while (true) {
                 delay(AMBIENT_STEP_MS)
-                val now = withFrameNanos { it }
-                phase.floatValue = ((now - start) / 1_000_000L % AMBIENT_CYCLE_MS) / AMBIENT_CYCLE_MS.toFloat()
+                val now = SystemClock.uptimeMillis()
+                val step = (now - last).coerceAtMost(AMBIENT_STEP_MS * 2)
+                last = now
+                if (AmbientHold.holding(now)) continue
+                elapsedMs = (elapsedMs + step) % AMBIENT_CYCLE_MS
+                phase.floatValue = elapsedMs / AMBIENT_CYCLE_MS
             }
         }
     }
     return AmbientBlobs({ first }, { second }, phase, if (dark) AMBIENT_ALPHA_DARK else AMBIENT_ALPHA_LIGHT)
+}
+
+/**
+ * When the screen was last touched. The blobs hold still for [AMBIENT_TOUCH_HOLD_MS] after it,
+ * long enough to cover a fling, so a scroll never shares its frames with a blob step, which
+ * makes every glass surface on screen render again.
+ */
+object AmbientHold {
+    @Volatile private var touchedAt = Long.MIN_VALUE / 2
+
+    fun touched() { touchedAt = SystemClock.uptimeMillis() }
+
+    fun holding(now: Long = SystemClock.uptimeMillis()): Boolean = now - touchedAt < AMBIENT_TOUCH_HOLD_MS
+}
+
+/** Notes every touch on this (and anything inside it) for [AmbientHold], without taking it. */
+fun Modifier.ambientTouchHold(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent(PointerEventPass.Initial)
+            AmbientHold.touched()
+        }
+    }
 }
 
 /**
@@ -179,7 +219,8 @@ private const val AMBIENT_ALPHA_LIGHT = 0.30f
 private const val AMBIENT_RADIUS_FRACTION = 0.48f
 private const val AMBIENT_CYCLE_MS = 36_000
 private const val AMBIENT_COLOR_FADE_MS = 900
-private const val AMBIENT_STEP_MS = 80L
+private const val AMBIENT_STEP_MS = 120L
+private const val AMBIENT_TOUCH_HOLD_MS = 1_500L
 
 /**
  * How far a page has scrolled, read from the scrolls inside it: [offsetPx] is that distance
@@ -187,8 +228,8 @@ private const val AMBIENT_STEP_MS = 80L
  * way down. A page's header rides up with it by [offsetPx] instead of sitting
  * over the content as a filled bar.
  */
-class ScrolledUnder internal constructor(private val fullAfterPx: Float) {
-    private var offset by mutableFloatStateOf(0f)
+class ScrolledUnder internal constructor(private val fullAfterPx: Float, initialOffsetPx: Float = 0f) {
+    private var offset by mutableFloatStateOf(initialOffsetPx)
     val offsetPx: Float get() = offset
     val fraction: Float get() = (-offset / fullAfterPx).coerceIn(0f, 1f)
 
@@ -206,10 +247,17 @@ class ScrolledUnder internal constructor(private val fullAfterPx: Float) {
     }
 }
 
+/**
+ * Kept with the page's saved state, like its scroll position, so a page come back to from one
+ * opened over it keeps its header where the scroll left it rather than over the content.
+ */
 @Composable
 fun rememberScrolledUnder(): ScrolledUnder {
     val px = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
-    return remember(px) { ScrolledUnder(px) }
+    return androidx.compose.runtime.saveable.rememberSaveable(
+        px,
+        saver = androidx.compose.runtime.saveable.Saver(save = { it.offsetPx }, restore = { ScrolledUnder(px, it) }),
+    ) { ScrolledUnder(px) }
 }
 
 /**

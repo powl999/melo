@@ -1,5 +1,14 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data.youtube
 
+import `in`.melo.data.artistCreditOf
 import `in`.melo.data.ArtistProfile
 import `in`.melo.data.CatalogDetail
 import `in`.melo.data.HomeArtistRecommendations
@@ -24,6 +33,8 @@ import java.util.Locale
 
 const val YTM_ALBUM_PREFIX = "ytm:album:"
 const val YTM_ARTIST_PREFIX = "ytm:artist:"
+/** How many releases fill an artist's tracks when the page has no Songs shelf. */
+private const val ARTIST_FALLBACK_RELEASES = 6
 
 /** The album and artists YouTube Music links to a track. */
 data class YouTubeRelations(val album: Music?, val artists: List<Music>)
@@ -180,8 +191,8 @@ object YouTubePages {
         val videoId = endpoint?.optJSONObject("watchEndpoint")?.optString("videoId")?.takeIf(String::isNotBlank)
             ?: resolvedBrowseId?.takeIf { it.startsWith("MPED") }?.removePrefix("MPED")
         if (videoId != null) {
-            val subtitle = renderer.optJSONObject("subtitle")?.optJSONArray("runs")?.texts().orEmpty()
-                .filterNot { it == " • " }.joinToString(" · ")
+            // A track's subtitle is its artist credit: the card's "Song" label and play count stay off it.
+            val subtitle = artistCreditOf(renderer.optJSONObject("subtitle")?.optJSONArray("runs")?.parts().orEmpty())
             val image = renderer.optJSONObject("thumbnailRenderer")?.let(::thumbnailOf)
             return Music(YTM_TRACK_PREFIX + videoId, title, subtitle, MusicKind.Track,
                 imageUrl = largestYouTubeImage(image, videoId))
@@ -193,8 +204,7 @@ object YouTubePages {
             resolvedBrowseId.startsWith("UC") -> Music(YTM_ARTIST_PREFIX + resolvedBrowseId, title, "Artist", MusicKind.Artist, imageUrl = image)
             resolvedBrowseId.startsWith("MPRE") -> Music(YTM_ALBUM_PREFIX + resolvedBrowseId, title, "", MusicKind.Album, imageUrl = image)
             else -> {
-                val subtitle = renderer.optJSONObject("subtitle")?.optJSONArray("runs")?.texts().orEmpty()
-                    .filterNot { it == " • " }.joinToString(" · ")
+                val subtitle = renderer.optJSONObject("subtitle")?.optJSONArray("runs")?.parts().orEmpty().joinToString(" · ")
                 Music(YTM_PLAYLIST_PREFIX + resolvedBrowseId, title, subtitle, MusicKind.Playlist, imageUrl = image)
             }
         }
@@ -318,7 +328,7 @@ object YouTubePages {
         walkJson(response) { node ->
             node.optJSONObject("musicCardShelfRenderer")?.let { card ->
                 val run = card.optJSONObject("title")?.runs()?.optJSONObject(0) ?: return@let
-                val entity = entityOf(run, card.optJSONObject("subtitle")?.optJSONArray("runs")?.texts().orEmpty().filter { it != " • " },
+                val entity = entityOf(run, card.optJSONObject("subtitle")?.optJSONArray("runs")?.parts().orEmpty(),
                     thumbnailOf(card.optJSONObject("thumbnail")))
                 if (entity != null && !entity.isPodcastSearchContainer()) { found += entity; if (entity.kind == MusicKind.Artist) cardArtist = entity.title }
             }
@@ -337,7 +347,7 @@ object YouTubePages {
         if (isPodcastRow(row)) return null
         val flex = row.optJSONArray("flexColumns") ?: return null
         val second = flex.optJSONObject(1)?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
-            ?.optJSONObject("text")?.optJSONArray("runs")?.texts().orEmpty().filter { it != " • " }
+            ?.optJSONObject("text")?.optJSONArray("runs")?.parts().orEmpty()
         val label = second.firstOrNull().orEmpty()
         if (label == "Episode" || label == "Podcast" || label == "Profile") return null
         val browse = row.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")
@@ -355,7 +365,7 @@ object YouTubePages {
         val title = run.optString("text").takeIf(String::isNotBlank) ?: return null
         val picture = image?.let { largestYouTubeImage(it, "") }
         run.optJSONObject("navigationEndpoint")?.optJSONObject("watchEndpoint")?.optString("videoId")?.takeIf(String::isNotBlank)?.let { videoId ->
-            return Music(YTM_TRACK_PREFIX + videoId, title, subtitle.getOrNull(1).orEmpty(), MusicKind.Track,
+            return Music(YTM_TRACK_PREFIX + videoId, title, artistCreditOf(subtitle), MusicKind.Track,
                 imageUrl = largestYouTubeImage(image, videoId))
         }
         val browse = run.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint") ?: return null
@@ -430,6 +440,12 @@ object YouTubePages {
             }
         }
         val releases = (albums + singles).distinctBy(Music::id)
+        // Smaller artists have no Songs shelf, only releases: their tracks come from those, albums first.
+        if (songs.isEmpty()) {
+            songs = releases.take(ARTIST_FALLBACK_RELEASES).flatMap { release ->
+                runCatching { album(release.id.removePrefix(YTM_ALBUM_PREFIX)).tracks }.getOrDefault(emptyList())
+            }.distinctBy(Music::id)
+        }
         val profile = ArtistProfile(
             monthlyListeners = audience?.let(::abbreviatedCount), approximate = true,
             playCounts = plays, albums = albums.map(Music::id), singles = singles.map(Music::id),
@@ -475,8 +491,7 @@ object YouTubePages {
                 val source = (0 until rows.length()).asSequence().mapNotNull { index ->
                     rows.optJSONObject(index)?.optJSONObject("musicTwoRowItemRenderer")
                 }.firstOrNull { twoRowItem(it, name)?.id == firstRelease.id }
-                val rawSubtitle = source?.optJSONObject("subtitle")?.optJSONArray("runs")?.texts()
-                    ?.filter { it != " • " }?.joinToString(" · ").orEmpty()
+                val rawSubtitle = source?.optJSONObject("subtitle")?.optJSONArray("runs")?.parts()?.joinToString(" · ").orEmpty()
                 val releaseText = if (rawSubtitle.isNotBlank()) rawSubtitle else firstRelease.subtitle
                 releases += HomeArtistRelease(
                     item = firstRelease.copy(subtitle = releaseText,
@@ -586,10 +601,7 @@ object YouTubePages {
                 ?: return@walkJson
             val byline = selectedRenderer.optJSONObject("longBylineText")?.optJSONArray("runs")
                 ?: selectedRenderer.optJSONObject("shortBylineText")?.optJSONArray("runs")
-            val artist = byline?.let { runs ->
-                (0 until runs.length()).mapNotNull { runs.optJSONObject(it)?.optString("text")?.takeIf(String::isNotBlank) }
-                    .filterNot { it == "•" }.joinToString(" · ")
-            }.orEmpty()
+            val artist = byline?.parts()?.joinToString(" · ").orEmpty()
             val thumbs = selectedRenderer.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
             val image = thumbs?.optJSONObject((thumbs.length() - 1).coerceAtLeast(0))?.optString("url")
                 ?.takeIf(String::isNotBlank)
@@ -616,7 +628,7 @@ object YouTubePages {
         val browse = item.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint") ?: return null
         val id = browse.optString("browseId").takeIf(String::isNotBlank) ?: return null
         val type = browse.optJSONObject("browseEndpointContextSupportedConfigs")?.optJSONObject("browseEndpointContextMusicConfig")?.optString("pageType")
-        val subtitle = item.optJSONObject("subtitle")?.optJSONArray("runs")?.texts().orEmpty().filter { it != " • " }
+        val subtitle = item.optJSONObject("subtitle")?.optJSONArray("runs")?.parts().orEmpty()
         val image = item.optJSONObject("thumbnailRenderer")?.let(::thumbnailOf)?.let { largestYouTubeImage(it, "") }
         return when (type) {
             "MUSIC_PAGE_TYPE_ALBUM" -> Music(YTM_ALBUM_PREFIX + id, title, artistName, MusicKind.Album, imageUrl = image,
@@ -675,6 +687,21 @@ object YouTubePages {
 
     private fun JSONObject.runs(): JSONArray? = optJSONArray("runs")
     private fun JSONArray.firstText(): String? = optJSONObject(0)?.optString("text")?.takeIf(String::isNotBlank)
+    /**
+     * The parts of a subtitle, split at its bullets. Runs between two bullets are one part,
+     * so "A", " & ", "B" stays the single part "A & B" and never shows " & " as a name.
+     */
+    private fun JSONArray.parts(): List<String> {
+        val parts = ArrayList<String>()
+        val current = StringBuilder()
+        for (text in texts()) {
+            if (text.trim() == "•") { current.toString().trim().takeIf(String::isNotEmpty)?.let(parts::add); current.clear() }
+            else current.append(text)
+        }
+        current.toString().trim().takeIf(String::isNotEmpty)?.let(parts::add)
+        return parts
+    }
+
     private fun JSONArray.texts(): List<String> = (0 until length()).mapNotNull { optJSONObject(it)?.optString("text") }
 
     private val PLAYS = Regex("^([\\d.,]+[KMB]?) (?:plays|views)$")

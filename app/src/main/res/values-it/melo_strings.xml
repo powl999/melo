@@ -1,0 +1,29 @@
+<resources>
+    <string name="melo_home_eyebrow">SUONO ON. MONDO OFF.</string>
+    <string name="melo_home_title">La tua musica.\nNient\’altro.</string>
+    <string name="melo_home_subtitle">Un po\’ meno rumore. Molta più musica.</string>
+    <string name="melo_discover">Scopri musica</string>
+    <string name="melo_intro">Creato per ascoltare.</string>
+    <string name="melo_intro_sources">Spotify. YouTube Music. I tuoi file.\nTutto in un posto tranquillo.</string>
+    <string name="melo_edition">MELO / MUSICA, SEMPLIFICATA</string>
+    <string name="melo_updates_unavailable">Gli aggiornamenti di Melo non sono configurati per questa build.</string>
+    <string name="melo_previous">Brano precedente</string>
+    <string name="melo_next">Brano successivo</string>
+    <string name="melo_pause">Pausa</string>
+    <string name="melo_player_description">Lettore Melo: %1$s</string>
+    <string name="melo_home_compact_title">Ascolta ora</string>
+    <string name="melo_cover_of">Copertina di %1$s</string>
+    <string name="melo_connecting">Connessione al dispositivo…</string>
+    <string name="melo_preparing">Preparazione della riproduzione…</string>
+    <string name="melo_loading_audio">Caricamento audio…</string>
+    <string name="melo_audio_details">Dettagli audio</string>
+    <string name="melo_loading_library">Caricamento della tua musica…</string>
+    <string name="melo_library_error_title">Impossibile aggiornare la tua musica</string>
+    <string name="melo_retry">Riprova</string>
+    <string name="melo_empty_home_title">Trova il tuo prossimo preferito</string>
+    <string name="melo_empty_home_body">Riproduci un brano o salva una playlist. La tua musica apparirà qui.</string>
+    <string name="melo_empty_library_title">La tua raccolta inizia qui</string>
+    <string name="melo_empty_library_body">Salva la musica che ami per trovarla qui.</string>
+    <string name="melo_empty_playlists_body">Crea una playlist per i brani che vuoi tenere insieme.</string>
+    <string name="melo_create_playlist">Crea playlist</string>
+</resources>

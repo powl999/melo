@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import `in`.melo.ui.glass.MeloAlertDialog
@@ -70,7 +78,7 @@ internal fun SpotifyPlaylistEditor(
         title = { Text(stringResource(if (playlist == null) R.string.spotify_playlist_new else R.string.spotify_playlist_edit)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(name, { name = it.take(100) }, label = { Text(stringResource(R.string.playlist_name)) }, singleLine = true, enabled = !busy)
+                MeloTextField(name, { name = it.take(100) }, label = { Text(stringResource(R.string.playlist_name)) }, singleLine = true, enabled = !busy)
                 val choices = buildList {
                     if (signedIn) add(PlaylistKind.Spotify to R.string.spotify_playlist_account)
                     if (youTubeAllowed) add(PlaylistKind.YouTubeMusic to R.string.youtube_playlist_account)
@@ -78,7 +86,7 @@ internal fun SpotifyPlaylistEditor(
                 }
                 if (playlist == null && choices.size > 1) choices.forEach { (kind, label) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(destination == kind, { if (!busy) destination = kind }, enabled = !busy)
+                        MeloCheckmark(destination == kind, { if (!busy) destination = kind }, enabled = !busy)
                         Text(stringResource(label), Modifier.clickable(enabled = !busy) { destination = kind })
                     }
                 }
@@ -99,7 +107,7 @@ internal fun SpotifyPlaylistEditor(
                     }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy) MeloProgressBar(Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
@@ -196,7 +204,7 @@ internal fun LocalPlaylistEditor(model: MeloModel, playlist: Music, onDismiss: (
         title = { Text(stringResource(R.string.spotify_playlist_edit_local)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(name, { name = it.take(100) }, label = { Text(stringResource(R.string.playlist_name)) }, singleLine = true, enabled = !busy)
+                MeloTextField(name, { name = it.take(100) }, label = { Text(stringResource(R.string.playlist_name)) }, singleLine = true, enabled = !busy)
                 if (shown != null) AsyncImage(shown, null, Modifier.size(100.dp))
                 MeloButton(
                     text = stringResource(R.string.spotify_playlist_cover),
@@ -213,7 +221,7 @@ internal fun LocalPlaylistEditor(model: MeloModel, playlist: Music, onDismiss: (
                     style = MeloButtonStyle.Text,
                 )
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy) MeloProgressBar(Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
@@ -258,13 +266,13 @@ internal fun YouTubePlaylistEditor(model: MeloModel, playlist: Music, onDismiss:
         title = { Text(stringResource(R.string.youtube_playlist_edit)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(name, { name = it.take(150) }, label = { Text(stringResource(R.string.playlist_name)) }, singleLine = true, enabled = !busy)
+                MeloTextField(name, { name = it.take(150) }, label = { Text(stringResource(R.string.playlist_name)) }, singleLine = true, enabled = !busy)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.youtube_playlist_public), Modifier.weight(1f))
                     MeloSwitch(public, { public = it }, enabled = !busy && known)
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (busy || !known && error == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy || !known && error == null) MeloProgressBar(Modifier.fillMaxWidth())
             }
         },
         confirmButton = {

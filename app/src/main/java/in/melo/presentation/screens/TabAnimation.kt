@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.screens
 
 import androidx.compose.animation.animateColorAsState
@@ -8,7 +16,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Tab
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import `in`.melo.presentation.components.meloPress
+import `in`.melo.ui.glass.meloLightGlass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -44,12 +62,26 @@ fun TabAnimation(
     val background by animateColorAsState(if (selected) selectedColor else unselectedColor, tween(200), label = "tabFill")
     val ink by animateColorAsState(if (selected) onSelectedColor else onUnselectedColor, tween(200), label = "tabInk")
 
-    Tab(
-        modifier = modifier.padding(horizontal = 4.dp, vertical = 4.dp).heightIn(min = 48.dp)
-            .clip(shape).background(background)
-            .border(0.75.dp, if (selected || !unselectedBorder) Color.Transparent else MaterialTheme.colorScheme.outlineVariant, shape),
-        selected = selected, text = content,
-        onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() },
-        selectedContentColor = ink, unselectedContentColor = ink,
-    )
+    val press = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier.padding(horizontal = 4.dp, vertical = 4.dp).heightIn(min = 40.dp)
+            .meloPress(press)
+            .then(
+                if (!selected && unselectedBorder) Modifier.meloLightGlass(shape, carriesText = true)
+                else Modifier.clip(shape).background(background)
+            )
+            .selectable(
+                selected = selected,
+                interactionSource = press,
+                indication = null,
+                role = Role.Tab,
+                onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() },
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides ink) {
+            ProvideTextStyle(MaterialTheme.typography.labelLarge, content)
+        }
+    }
 }

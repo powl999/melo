@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.screens
 
 import `in`.melo.ui.glass.MeloSlider
@@ -37,29 +45,21 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import `in`.melo.ui.glass.MeloSegmentedControl
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledIconToggleButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton // Added
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.TabPosition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -119,7 +119,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import `in`.melo.presentation.components.WavyArcSlider
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import `in`.melo.presentation.components.CustomPresetsSheet
 import `in`.melo.presentation.components.ReorderPresetsSheet
@@ -133,6 +132,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import `in`.melo.ui.theme.MeloLayout
 import `in`.melo.ui.theme.MeloAlpha
+import `in`.melo.presentation.components.MeloFilledIconButton
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -367,7 +367,7 @@ fun EqualizerScreen(
             collapsedTitleStartPadding = 72.dp,
             actions = {
                 // View Mode Toggle
-                FilledIconButton(
+                MeloFilledIconButton(
                     onClick = { equalizerViewModel.cycleViewMode() },
                     colors = `in`.melo.presentation.components.meloTonalIconColors()
                 ) {
@@ -426,7 +426,6 @@ private fun PresetTabsRow(
     onPresetSelected: (EqualizerPreset) -> Unit,
     onEditClick: () -> Unit
 ) {
-    val showTabIndicator = false
     val selectedIndex = remember(presets, selectedPreset) {
         if (selectedPreset.isCustom || selectedPreset.name == "custom") {
              presets.indexOfLast { it.name == "Custom" || it.name == "custom" } // Match the placeholder
@@ -439,27 +438,15 @@ private fun PresetTabsRow(
     // We don't use a Pager, so we need a manual scroll state if we wanted to auto-scroll.
     // Standard ScrollableTabRow handles scrolling to selected index automatically.
     
-    PrimaryScrollableTabRow(
-        selectedTabIndex = selectedIndex,
-        edgePadding = 12.dp,
-        containerColor = Color.Transparent,
-        divider = {},
-        indicator = {
-            if (showTabIndicator) {
-                 TabRowDefaults.PrimaryIndicator(
-                    modifier = Modifier.tabIndicatorOffset(selectedTabIndex = selectedIndex),
-                    height = 3.dp,
-                    width = 20.dp, // Fixed width for expressive dot? Or default width? Library used default.
-                    // Library code: Modifier.tabIndicatorOffset(selectedTabIndex = pagerState.currentPage), height = 3.dp
-                    // Let's stick to default width (match content) but custom height/color.
-                    shape = MeloLayout.PillShape,
-                    color = MaterialTheme.colorScheme.primary
-                 )
-            }
-        },
-        modifier = Modifier.fillMaxWidth().height(56.dp) // Reduced height? Standard is often 48-64. 56 is good.
+    val presetRow = rememberLazyListState()
+    LaunchedEffect(selectedIndex) { presetRow.animateScrollToItem(selectedIndex) }
+    LazyRow(
+        state = presetRow,
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().height(56.dp),
     ) {
-        presets.forEachIndexed { index, preset ->
+      itemsIndexed(presets) { index, preset ->
             val isPinnedCustom = preset.isCustom
             
             TabAnimation(
@@ -491,7 +478,7 @@ private fun PresetTabsRow(
                 }
             }
         }
-        
+      item {
         // Edit Button as a specific Tab (unselectable)
         TabAnimation(
             index = -1,
@@ -506,6 +493,7 @@ private fun PresetTabsRow(
                 modifier = Modifier.size(18.dp)
             )
         }
+      }
     }
 }
 
@@ -1593,49 +1581,15 @@ private fun HybridBandSliders(
         
         // Use pagerState.currentPage as the source of truth to avoid feedback loops
         val selectedTabIndex = pagerState.currentPage
-        val showBandPageTabIndicator = false
 
         Column(modifier = Modifier.padding(horizontal = 0.dp)) {
             // Tabs Row (Matching PresetTabsRow style)
-            PrimaryScrollableTabRow(
-                selectedTabIndex = selectedTabIndex,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                containerColor = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.primary,
-                edgePadding = 12.dp,
-                divider = {},
-                indicator = {
-                    if (showBandPageTabIndicator) {
-                         TabRowDefaults.PrimaryIndicator(
-                            modifier = Modifier.tabIndicatorOffset(selectedTabIndex = selectedTabIndex),
-                            height = 3.dp,
-                            width = 20.dp,
-                            shape = MeloLayout.PillShape,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            ) {
-                tabs.forEachIndexed { index, title ->
-                    Tab(
-                        selected = selectedTabIndex == index,
-                        onClick = { 
-                            coroutineScope.launch {
-                                pagerState.animateScrollToPage(index)
-                            }
-                        },
-                        text = { 
-                            Text(
-                                title, 
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                fontWeight = if (selectedTabIndex == index) FontWeight.Bold else FontWeight.Medium
-                            ) 
-                        },
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            MeloSegmentedControl(
+                options = tabs,
+                selectedIndex = selectedTabIndex,
+                onSelect = { index -> coroutineScope.launch { pagerState.animateScrollToPage(index) } },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
 
              Spacer(modifier = Modifier.height(24.dp))
 

@@ -7,9 +7,12 @@ plugins {
 }
 
 // Firebase setup is optional for local builds until the app owner adds app/google-services.json.
-// A separate test installation (-PmeloTestApplicationId) has no Firebase client and sends no analytics.
+// A separate test installation (-PmeloTestApplicationId) has no Firebase client and sends no analytics
+// or crash reports.
 if (file("google-services.json").isFile && !project.hasProperty("meloTestApplicationId")) {
     apply(plugin = "com.google.gms.google-services")
+    // Uploads each release's R8 mapping file, so crash reports show readable stack traces.
+    apply(plugin = "com.google.firebase.crashlytics")
 }
 
 val updateRepository = providers.gradleProperty("meloUpdateRepository").getOrElse("powl999/melo")
@@ -21,6 +24,15 @@ val statsEndpoint = providers.gradleProperty("meloStatsEndpoint")
 require(statsEndpoint.isEmpty() || statsEndpoint.matches(Regex("https://[A-Za-z0-9.-]+/api/presence"))) {
     "meloStatsEndpoint must be an HTTPS /api/presence URL"
 }
+
+// Scrobbling API keys: a gradle property, or local.properties, which stays out of Git. A build
+// without them still offers Libre.fm and ListenBrainz, and the user can paste their own key.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+fun scrobbleKey(name: String): String =
+    providers.gradleProperty(name).orNull ?: localProperties.getProperty(name).orEmpty()
 
 val releaseSigningFile = rootProject.file(".signing/melo-release.properties")
 val releaseSigning = Properties().apply {
@@ -36,8 +48,8 @@ android {
         applicationId = providers.gradleProperty("meloTestApplicationId").getOrElse("in.melo")
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.3.1"
+        versionCode = 11
+        versionName = "1.4.1"
         // Fork: release builds set their own version (see .github/workflows/fork-release.yml).
         providers.gradleProperty("meloVersionCode").orNull?.let { versionCode = it.toInt() }
         providers.gradleProperty("meloVersionName").orNull?.let { versionName = it }
@@ -46,11 +58,47 @@ android {
         buildConfigField("String", "UPDATE_REPOSITORY", "\"$updateRepository\"")
         buildConfigField("String", "MELO_STATS_ENDPOINT", "\"$statsEndpoint\"")
         buildConfigField("boolean", "FORCE_OFFLINE", project.hasProperty("meloNoInternet").toString())
+        buildConfigField("String", "LASTFM_API_KEY", "\"${scrobbleKey("LASTFM_API_KEY")}\"")
+        buildConfigField("String", "LASTFM_SECRET", "\"${scrobbleKey("LASTFM_SECRET")}\"")
+        buildConfigField("String", "SONOSPHERE_API_KEY", "\"${scrobbleKey("SONOSPHERE_API_KEY")}\"")
+        buildConfigField("String", "SONOSPHERE_SECRET", "\"${scrobbleKey("SONOSPHERE_SECRET")}\"")
+        buildConfigField("boolean", "IS_TV", "false")
+    }
+
+    // One code base, two apps: the phone app and the Android TV app, which installs beside it.
+    flavorDimensions += "device"
+    productFlavors {
+        create("phone") {
+            dimension = "device"
+            isDefault = true
+        }
+        create("tv") {
+            dimension = "device"
+            applicationIdSuffix = ".tv"
+            buildConfigField("boolean", "IS_TV", "true")
+        }
+    }
+
+    // AutoMix's analyser and loop-mix renderer (app/src/main/cpp, sources under native/).
+    ndkVersion = "27.0.12077973"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    testOptions {
+        unitTests {
+            // The stub android.jar throws from every method. Right for anything whose behaviour
+            // depends on the framework, wrong for android.util.Log, which the bit-perfect output
+            // calls on every decision: its tests would fail on the logging, not the logic.
+            isReturnDefaultValues = true
+        }
     }
     if (releaseSigningFile.isFile) {
         signingConfigs.create("meloRelease") {
@@ -72,9 +120,40 @@ android {
     if (project.hasProperty("meloNoInternet")) sourceSets.getByName("debug").manifest.srcFile("src/noInternet/AndroidManifest.xml")
 }
 
+/*
+ * NewPipeExtractor ships its own org.schabi.newpipe.extractor.utils.Utils, and app/src/main/java
+ * carries a patched copy at the same package path (see that file for why). A release build merges
+ * every input into one dex set, where D8 rejects the duplicate type, so the library's copy is
+ * stripped from its jar first. The artifact is resolved on its own and non-transitive only to
+ * re-jar it; the dependencies it would have carried are declared by hand below.
+ */
+// The Firebase project knows only the phone app, so the TV app is built without Firebase's
+// resources; analytics then stays off on TV, which the app already allows for.
+tasks.configureEach {
+    if (name.contains("TvDebug") || name.contains("TvRelease")) {
+        if (name.contains("GoogleServices")) enabled = false
+    }
+}
+
+val newPipeExtractorRaw: Configuration by configurations.creating {
+    isTransitive = false
+}
 dependencies {
-    implementation(platform("com.google.firebase:firebase-bom:34.19.0"))
+    newPipeExtractorRaw("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")
+}
+val newPipeExtractorStripped = tasks.register<org.gradle.api.tasks.bundling.Jar>("stripNewPipeExtractorUtils") {
+    archiveFileName.set("NewPipeExtractor-v0.26.3-noutils.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("stripped-libs"))
+    from(provider { newPipeExtractorRaw.map { zipTree(it) } }) {
+        exclude("org/schabi/newpipe/extractor/utils/Utils.class")
+        exclude("org/schabi/newpipe/extractor/utils/Utils\$*.class")
+    }
+}
+
+dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-analytics")
+    implementation("com.google.firebase:firebase-crashlytics")
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
@@ -123,9 +202,29 @@ dependencies {
     implementation("io.ktor:ktor-client-websockets:3.5.2")
     implementation("io.ktor:ktor-client-content-negotiation:3.5.2")
     implementation("io.ktor:ktor-serialization-kotlinx-json:3.5.2")
+    implementation("com.github.MetrolistGroup.innertubex:innertubex-android:v0.7.0")
+    // NewPipe, the fallback when InnerTubeX finds no stream. Pinned to v0.26.3: v0.26.4 cannot parse
+    // the current player's deobfuscation function. Consumed as the stripped jar above.
+    implementation(files(newPipeExtractorStripped))
+    implementation("com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996")
+    implementation("org.jsoup:jsoup:1.22.2")
+    implementation("com.google.code.findbugs:jsr305:3.0.2")
+    implementation("org.mozilla:rhino:1.8.1")
+    implementation("org.mozilla:rhino-engine:1.8.1")
+    implementation("io.github.dokar3:quickjs-kt-android:1.0.14")
     implementation("androidx.datastore:datastore-preferences:1.1.7")
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
+    // AutoMix's beat and vocal models: onnxruntime-android 1.28.0 with libonnxruntime.so rebuilt from the
+    // same tag holding only the operators those two models use (~25 MB less per ABI than the published
+    // AAR). Its Java API and JNI library are the official ones. Rebuilt by native/onnxruntime/build.sh.
+    // A checkout without it, such as CI, builds against the published AAR of the same version.
+    val automixOnnx = file("libs/onnxruntime-android-1.28.0-automix.aar")
+    if (automixOnnx.exists()) implementation(files(automixOnnx))
+    else implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlin:kotlin-test-junit:2.3.20")
     testImplementation("org.json:json:20250517")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }

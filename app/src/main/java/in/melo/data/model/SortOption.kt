@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data.model
 
 import androidx.annotation.StringRes
@@ -116,6 +124,20 @@ sealed class SortOption(
         methodLabelRes = R.string.sort_method_duration,
         methodKey = "song_duration",
         direction = SortDirection.Ascending
+    )
+
+    // From this device's listening history; any kind of library item.
+    object MostPlayed : SortOption(
+        storageKey = "most_played",
+        displayName = "Most Played",
+        displayNameRes = R.string.sort_display_most_played,
+        methodKey = "most_played",
+    )
+    object RecentlyPlayed : SortOption(
+        storageKey = "recently_played",
+        displayName = "Recently Played",
+        displayNameRes = R.string.sort_display_recently_played,
+        methodKey = "recently_played",
     )
 
     // Album Sort Options
@@ -503,7 +525,7 @@ sealed class SortOption(
         }
 
         private val ALL: List<SortOption> by lazy {
-            SONGS + ALBUMS + ARTISTS + PLAYLISTS + FOLDERS + LIKED
+            SONGS + ALBUMS + ARTISTS + PLAYLISTS + FOLDERS + LIKED + listOf(MostPlayed, RecentlyPlayed)
         }
 
         private val defaultOptionByMethodKey: Map<String, SortOption> by lazy {

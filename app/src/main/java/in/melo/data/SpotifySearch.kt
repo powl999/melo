@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data
 
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -65,21 +73,9 @@ internal fun decodeSearch(response: ByteArray): CatalogPage {
             subtitle = subtitle.orEmpty(),
             kind = kind,
             artwork = Math.floorMod(uri.hashCode(), 6),
-            imageUrl = largestSpotifyImage(coverUrl(entity.text(3))),
+            imageUrl = spotifyArtwork(entity.text(3)),
             durationMs = ((track?.message(18)?.number(1) ?: 0).coerceIn(0, 2_000_000) * 1000),
         )
     }.distinctBy(Music::id)
     return CatalogPage(items, message.text(4)?.takeIf(String::isNotBlank))
-}
-
-private val spotifyImage = Regex("spotify:image:([a-fA-F0-9]{40})")
-
-private fun coverUrl(value: String?): String? {
-    val image = value?.let(spotifyImage::matchEntire)?.groupValues?.get(1)
-    if (image != null) return "https://i.scdn.co/image/$image"
-    val url = value?.let { runCatching { it.toHttpUrl() }.getOrNull() } ?: return null
-    return url.takeIf {
-        it.isHttps && it.host in setOf("i.scdn.co", "mosaic.scdn.co", "image-cdn-ak.spotifycdn.com") &&
-            it.username.isEmpty() && it.password.isEmpty() && it.port == 443
-    }?.toString()
 }

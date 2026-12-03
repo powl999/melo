@@ -1,8 +1,18 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data
 
 import `in`.melo.data.diagnostics.DiagnosticLog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
@@ -10,6 +20,7 @@ import okhttp3.Request
 import okhttp3.Response
 import android.os.SystemClock
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -33,6 +44,9 @@ internal class SpotifyRateLimited(message: String, val waitMs: Long) : SpotifyFa
  */
 internal object BackgroundRequests : AbstractCoroutineContextElement(BackgroundRequestsKey)
 internal object BackgroundRequestsKey : CoroutineContext.Key<BackgroundRequests>
+
+/** A first attempt that timed out, most often on a pooled connection the network dropped. */
+private class StaleConnection : IOException()
 
 /** Whether a failed status goes in the diagnostic report: only when the caller didn't expect it. */
 internal fun logsFailure(status: Int, expected: Set<Int>): Boolean = status !in expected
@@ -68,6 +82,7 @@ internal class SpotifyTransport {
         val background = coroutineContext[BackgroundRequestsKey] != null
         val host = request.url.host
         var limited = 0
+        var retried = false
         if (!background) foreground.incrementAndGet()
         try {
             while (true) {
@@ -78,7 +93,12 @@ internal class SpotifyTransport {
                 }
                 val wait = (limitedUntil[host] ?: 0) - SystemClock.elapsedRealtime()
                 if (wait > 0) delay(if (background) wait else minOf(wait, MAX_FOREGROUND_WAIT_MS))
-                try { return sendOnce(request, operation, expected) }
+                try { return sendOnce(request, operation, expected, firstAttempt = !retried) }
+                catch (stale: StaleConnection) {
+                    // Drop the dead sockets and try once more on a fresh connection.
+                    retried = true
+                    withContext(Dispatchers.IO) { client.connectionPool.evictAll() }
+                }
                 catch (failure: SpotifyRateLimited) {
                     limitedUntil.merge(host, SystemClock.elapsedRealtime() + failure.waitMs, ::maxOf)
                     DiagnosticLog.record("http", "rate-limited operation=\"$operation\" wait=${failure.waitMs / 1000}s background=$background")
@@ -88,7 +108,7 @@ internal class SpotifyTransport {
         } finally { if (!background) foreground.decrementAndGet() }
     }
 
-    private suspend fun sendOnce(request: Request, operation: String, expected: Set<Int>): ByteArray = suspendCancellableCoroutine { continuation ->
+    private suspend fun sendOnce(request: Request, operation: String, expected: Set<Int>, firstAttempt: Boolean): ByteArray = suspendCancellableCoroutine { continuation ->
         if (!NetworkMonitor.online.value) {
             continuation.resumeWithException(SpotifyFailure("$operation: connection unavailable."))
             return@suspendCancellableCoroutine
@@ -97,6 +117,10 @@ internal class SpotifyTransport {
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
+                if (firstAttempt && e is SocketTimeoutException && !call.isCanceled()) {
+                    continuation.resumeWithException(StaleConnection())
+                    return
+                }
                 if (!call.isCanceled()) DiagnosticLog.record("http", "failed operation=\"$operation\" cause=${e.javaClass.simpleName}")
                 continuation.resumeWithException(SpotifyFailure("$operation: connection unavailable."))
             }

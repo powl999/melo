@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data.youtube
 
 import `in`.melo.data.MeloStorageIds
@@ -26,6 +34,9 @@ internal data class YouTubeCredential(val cookie: String, val visitorData: Strin
     val sapisid: String? get() = cookieValue(cookie, "SAPISID") ?: cookieValue(cookie, "__Secure-3PAPISID")
 }
 
+/** A Google account kept on this device; one of them is the one in use. */
+data class YouTubeSavedAccount(val id: String, val info: YouTubeAccountInfo)
+
 /** The account's cookies were refused: it has to sign in again. */
 class YouTubeAuthRequired(message: String) : java.io.IOException(message)
 
@@ -40,11 +51,53 @@ object YouTubeAccount {
     val info: StateFlow<YouTubeAccountInfo?> = mutableInfo.asStateFlow()
     @Volatile private var credential: YouTubeCredential? = null
 
+    /** Every account signed in on this device, in the order they were added. */
+    private val mutableAccounts = MutableStateFlow<List<YouTubeSavedAccount>>(emptyList())
+    val accounts: StateFlow<List<YouTubeSavedAccount>> = mutableAccounts.asStateFlow()
+    private val mutableActiveId = MutableStateFlow<String?>(null)
+    val activeId: StateFlow<String?> = mutableActiveId.asStateFlow()
+    /** The credentials of every kept account, by id. Never logged. */
+    private val vault = LinkedHashMap<String, YouTubeCredential>()
+
     fun init(context: Context) {
         if (app != null) return
         app = context.applicationContext
         credential = runCatching { load() }.getOrNull()
-        mutableInfo.value = credential?.let { preferences?.getString(KEY_INFO, null) }?.let(::decodeInfo)
+        val info = credential?.let { preferences?.getString(KEY_INFO, null) }?.let(::decodeInfo)
+        mutableInfo.value = info
+        val kept = runCatching { loadAccounts() }.getOrNull().orEmpty()
+        synchronized(vault) {
+            kept.forEach { (account, value) -> vault[account.id] = value }
+            mutableAccounts.value = kept.map { it.first }
+            // The account in use before several could be kept joins the list.
+            val current = credential
+            if (current != null && info != null) {
+                val id = accountId(info)
+                mutableActiveId.value = id
+                if (id !in vault) { vault[id] = current; mutableAccounts.value += YouTubeSavedAccount(id, info); runCatching { writeAccounts() } }
+            }
+        }
+    }
+
+    /** Puts [id] in use: its cookies, its name and picture. Returns false for an unknown id. */
+    fun switchTo(id: String): Boolean {
+        val (value, account) = synchronized(vault) {
+            val value = vault[id] ?: return false
+            value to (mutableAccounts.value.firstOrNull { it.id == id }?.info ?: return false)
+        }
+        if (mutableActiveId.value == id && credential != null) return true
+        save(value, account)
+        return true
+    }
+
+    /** Forgets [id] on this device. The one in use falls back to the next kept account, if any. */
+    fun forget(id: String) {
+        if (mutableActiveId.value == id) { clear(); return }
+        synchronized(vault) {
+            vault.remove(id)
+            mutableAccounts.value = mutableAccounts.value.filterNot { it.id == id }
+            runCatching { writeAccounts() }
+        }
     }
 
     val signedIn: Boolean get() = credential != null
@@ -86,10 +139,21 @@ object YouTubeAccount {
     }
 
     internal fun save(value: YouTubeCredential, account: YouTubeAccountInfo) {
+        val id = accountId(account)
+        synchronized(vault) {
+            vault[id] = value
+            val list = mutableAccounts.value
+            mutableAccounts.value = if (list.any { it.id == id }) list.map { if (it.id == id) YouTubeSavedAccount(id, account) else it }
+                else list + YouTubeSavedAccount(id, account)
+            mutableActiveId.value = id
+        }
         credential = value
         write(value)
+        runCatching { writeAccounts() } // a new account, or its new name and picture
         preferences?.edit { putString(KEY_INFO, encodeInfo(account)) }
         mutableInfo.value = account
+        `in`.melo.data.youtube.innertubex.InnerTubeXResolver.onSessionChanged()
+        `in`.melo.data.youtube.newpipe.NewPipeResolver.onSessionChanged()
     }
 
     /** Google rotates some cookies on its responses: the stored ones follow. */
@@ -103,33 +167,91 @@ object YouTubeAccount {
         runCatching { write(updated) }
     }
 
+    /**
+     * Signs the account in use out of this device. Another kept account takes its place; with
+     * none left, every stored credential and the key are removed.
+     */
     fun clear() {
+        val next = synchronized(vault) {
+            mutableActiveId.value?.let { id -> vault.remove(id); mutableAccounts.value = mutableAccounts.value.filterNot { it.id == id } }
+            mutableActiveId.value = null
+            mutableAccounts.value.firstOrNull()?.let { account -> vault[account.id]?.let { account to it } }
+        }
+        if (next != null) {
+            runCatching { writeAccounts() }
+            save(next.second, next.first.info)
+            return
+        }
         credential = null
         mutableInfo.value = null
-        preferences?.edit { remove(KEY_CREDENTIAL); remove(KEY_INFO) }
+        synchronized(vault) { vault.clear(); mutableAccounts.value = emptyList() }
+        preferences?.edit { remove(KEY_CREDENTIAL); remove(KEY_INFO); remove(KEY_ACCOUNTS) }
         runCatching { keyStore().deleteEntry(KEY_ALIAS) }
+        `in`.melo.data.youtube.innertubex.InnerTubeXResolver.onSessionChanged()
+        `in`.melo.data.youtube.newpipe.NewPipeResolver.onSessionChanged()
     }
 
     private val preferences get() = app?.getSharedPreferences("youtube_account", Context.MODE_PRIVATE)
 
     private fun load(): YouTubeCredential? {
         val blob = preferences?.getString(KEY_CREDENTIAL, null) ?: return null
+        return credentialOf(JSONObject(decrypt(blob) ?: return null))
+    }
+
+    /** The account in use, and its copy in the list of kept accounts. */
+    private fun write(value: YouTubeCredential) {
+        preferences?.edit { putString(KEY_CREDENTIAL, encrypt(credentialJson(value).toString())) }
+        synchronized(vault) {
+            val id = mutableActiveId.value ?: return
+            if (vault[id] == value && preferences?.contains(KEY_ACCOUNTS) == true) return
+            vault[id] = value
+        }
+        writeAccounts()
+    }
+
+    private fun loadAccounts(): List<Pair<YouTubeSavedAccount, YouTubeCredential>> {
+        val blob = preferences?.getString(KEY_ACCOUNTS, null) ?: return emptyList()
+        val array = org.json.JSONArray(decrypt(blob) ?: return emptyList())
+        return (0 until array.length()).mapNotNull { index ->
+            val json = array.optJSONObject(index) ?: return@mapNotNull null
+            val info = decodeInfo(json.optString("info")) ?: return@mapNotNull null
+            YouTubeSavedAccount(json.getString("id"), info) to (credentialOf(json) ?: return@mapNotNull null)
+        }
+    }
+
+    private fun writeAccounts() {
+        val array = org.json.JSONArray()
+        synchronized(vault) {
+            mutableAccounts.value.forEach { account ->
+                val value = vault[account.id] ?: return@forEach
+                array.put(credentialJson(value).put("id", account.id).put("info", encodeInfo(account.info)))
+            }
+        }
+        preferences?.edit { putString(KEY_ACCOUNTS, encrypt(array.toString())) }
+    }
+
+    private fun credentialJson(value: YouTubeCredential) = JSONObject().put("cookie", value.cookie)
+        .put("visitorData", value.visitorData.orEmpty()).put("dataSyncId", value.dataSyncId.orEmpty())
+
+    private fun credentialOf(json: JSONObject): YouTubeCredential? = json.optString("cookie").takeIf(String::isNotBlank)?.let { cookie ->
+        YouTubeCredential(
+            cookie,
+            json.optString("visitorData").takeIf(String::isNotBlank),
+            json.optString("dataSyncId").takeIf(String::isNotBlank),
+        )
+    }
+
+    private fun decrypt(blob: String): String? {
         val key = keyStore().getKey(KEY_ALIAS, null) as? SecretKey ?: return null
         val bytes = Base64.decode(blob, Base64.NO_WRAP)
         val clear = Cipher.getInstance(CIPHER).run {
             init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes.copyOfRange(0, IV_SIZE)))
             doFinal(bytes, IV_SIZE, bytes.size - IV_SIZE)
         }
-        val json = JSONObject(clear.decodeToString())
-        clear.fill(0)
-        return YouTubeCredential(
-            json.getString("cookie"),
-            json.optString("visitorData").takeIf(String::isNotBlank),
-            json.optString("dataSyncId").takeIf(String::isNotBlank),
-        )
+        return try { clear.decodeToString() } finally { clear.fill(0) }
     }
 
-    private fun write(value: YouTubeCredential) {
+    private fun encrypt(text: String): String {
         val key = keyStore().getKey(KEY_ALIAS, null) as? SecretKey ?: KeyGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore",
         ).apply {
@@ -138,15 +260,13 @@ object YouTubeAccount {
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .build())
         }.generateKey()
-        val clear = JSONObject().put("cookie", value.cookie)
-            .put("visitorData", value.visitorData.orEmpty()).put("dataSyncId", value.dataSyncId.orEmpty())
-            .toString().encodeToByteArray()
+        val clear = text.encodeToByteArray()
         val blob = Cipher.getInstance(CIPHER).run {
             init(Cipher.ENCRYPT_MODE, key)
             check(iv.size == IV_SIZE)
             try { iv + doFinal(clear) } finally { clear.fill(0) }
         }
-        preferences?.edit { putString(KEY_CREDENTIAL, Base64.encodeToString(blob, Base64.NO_WRAP)) }
+        return Base64.encodeToString(blob, Base64.NO_WRAP)
     }
 
     private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -163,9 +283,17 @@ object YouTubeAccount {
     private val KEY_ALIAS = MeloStorageIds.youtubeAccountKeyAlias
     private const val KEY_CREDENTIAL = "credential"
     private const val KEY_INFO = "info"
+    private const val KEY_ACCOUNTS = "accounts"
     private const val CIPHER = "AES/GCM/NoPadding"
     private const val IV_SIZE = 12
 }
+
+/**
+ * One id per channel: the handle names a channel (a brand account has its own), and the name
+ * stands in for an account that has no handle yet.
+ */
+internal fun accountId(info: YouTubeAccountInfo): String =
+    info.handle.trim().lowercase().ifBlank { "name:" + info.name.trim().lowercase() }
 
 /** The `Authorization` value of the web client: SHA-1 of "seconds SAPISID origin", in hexadecimal. */
 internal fun sapisidHash(sapisid: String, origin: String, nowSeconds: Long): String {

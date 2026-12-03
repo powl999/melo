@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.playback
 
 import android.content.ComponentName
@@ -63,13 +71,30 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
     val state = mutableState.asStateFlow()
     private var controller: MediaController? = null
     private var pending: Pair<List<Music>, Int>? = null
+    private var pendingPositionMs = 0L
     private val future = MediaController.Builder(context,
         SessionToken(context, ComponentName(context, MeloPlaybackService::class.java))).buildAsync()
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
-            if (events.contains(Player.EVENT_TIMELINE_CHANGED)) queueChanged = true
+            if (events.contains(Player.EVENT_TIMELINE_CHANGED)) { queueChanged = true; adoptAutoLoad(player) }
             update(player)
         }
+    }
+    /** The last list a car or another media browser started, once this player has taken it over. */
+    private var adoptedAutoLoad: String? = null
+    /**
+     * A list started from Android Auto replaces the context: what waited before and after the old
+     * window must not follow it, and the rest of the new list comes from the hand-off.
+     */
+    private fun adoptAutoLoad(player: Player) {
+        val load = player.currentMediaItem?.mediaMetadata?.extras?.getString(AUTO_LOAD) ?: return
+        if (load == adoptedAutoLoad) return
+        adoptedAutoLoad = load
+        val handoff = AutoHandoff.take(load)
+        before = handoff?.before.orEmpty(); after = handoff?.after.orEmpty()
+        ShuffleMemory.original = handoff?.original
+        hasRadioRecommendations = false
+        seenRadioRecommendationIds.clear()
     }
     /**
      * The queue as [Music], rebuilt only when the timeline changes. A long queue (a playlist of
@@ -95,7 +120,10 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
                 controller = future.get().also { it.addListener(listener) }
                 val player = controller ?: return@addListener
                 when {
-                    pending != null -> pending?.let { (queue, index) -> pending = null; load(queue, index) }
+                    pending != null -> pending?.let { (queue, index) ->
+                        pending = null
+                        load(queue, index, pendingPositionMs.also { pendingPositionMs = 0 })
+                    }
                     // A fresh service has nothing loaded: put back what was playing when Melo closed.
                     player.mediaItemCount == 0 -> restore(player)
                     else -> update(player)
@@ -121,7 +149,8 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
         player.setMediaItems(items, snapshot.index - from, snapshot.positionMs)
         update(player)
     }
-    fun play(queue: List<Music>, index: Int = 0) {
+    /** Plays [queue] from [index], starting [positionMs] into that track (an audiobook's bookmark). */
+    fun play(queue: List<Music>, index: Int = 0, positionMs: Long = 0) {
         val selected = queue.getOrNull(index) ?: return
         if (!selected.isPlayableTrack()) return
         hasRadioRecommendations = false
@@ -134,8 +163,8 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
         val start = if (ShuffleMemory.enabled) 0 else first
         mutableState.value = Playback(window(tracks, start).first, start - windowStart(start), buffering = true,
             durationMs = selected.durationMs, shuffle = ShuffleMemory.enabled, canNext = start < tracks.lastIndex)
-        if (controller == null) { pending = tracks to start; return }
-        load(tracks, start)
+        if (controller == null) { pending = tracks to start; pendingPositionMs = positionMs; return }
+        load(tracks, start, positionMs)
     }
     private fun windowStart(start: Int) = (start - WINDOW_BEHIND).coerceAtLeast(0)
     /** The part of [tracks] the player holds when [start] plays, and what stays out before and after it. */
@@ -144,7 +173,7 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
         val to = (start + WINDOW_AHEAD + 1).coerceAtMost(tracks.size)
         return Triple(tracks.subList(from, to).toList(), tracks.subList(0, from).toList(), tracks.subList(to, tracks.size).toList())
     }
-    private fun load(tracks: List<Music>, start: Int) {
+    private fun load(tracks: List<Music>, start: Int, positionMs: Long = 0) {
         val player = controller ?: return
         val (shown, earlier, later) = window(tracks, start)
         before = earlier; after = later
@@ -153,7 +182,7 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
         val queued = userQueue(player)
         val first = start - windowStart(start)
         val items = shown.map(::mediaItem).toMutableList().apply { addAll(first + 1, queued.map { mediaItem(it, queued = true) }) }
-        player.setMediaItems(items, first, 0L); player.prepare(); player.play()
+        player.setMediaItems(items, first, positionMs.coerceAtLeast(0)); player.prepare(); player.play()
     }
     /** The tracks the user queued, waiting right after the current one. */
     private fun userQueue(player: Player): List<Music> {
@@ -264,6 +293,29 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
         }
         replaceAroundCurrent(player, earlier, replacement, queued)
         hasRadioRecommendations = true
+        seenRadioRecommendationIds.addAll(replacement.map(Music::id))
+        queueChanged = true
+        update(player)
+        return true
+    }
+    /**
+     * "Start radio" from the car: the songs after the current one become its radio. The current
+     * track keeps playing and the user's queue stays right after it.
+     */
+    fun replaceUpNext(seedId: String, tracks: List<Music>): Boolean {
+        val player = controller ?: return false
+        if (player.currentMediaItem?.mediaId != seedId) return false
+        val currentIndex = player.currentMediaItemIndex
+        val current = music(player.currentMediaItem ?: return false)
+        val earlier = before + (0 until currentIndex).map { music(player.getMediaItemAt(it)) }
+        val queued = userQueue(player)
+        val known = (listOf(current) + queued).mapTo(HashSet(), Music::id)
+        val replacement = tracks.filter(Music::isPlayableTrack).filter { known.add(it.id) }
+        if (replacement.isEmpty()) return false
+        if (ShuffleMemory.enabled) ShuffleMemory.original = earlier + current + replacement
+        replaceAroundCurrent(player, earlier, replacement, queued)
+        hasRadioRecommendations = true
+        seenRadioRecommendationIds.clear()
         seenRadioRecommendationIds.addAll(replacement.map(Music::id))
         queueChanged = true
         update(player)
@@ -436,7 +488,7 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
         }
         mutableState.value = Playback(queue, index, player.isPlaying, player.playbackState == Player.STATE_BUFFERING,
             player.currentPosition.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-            ShuffleMemory.enabled, player.repeatMode, error, player.hasNextMediaItem() || after.isNotEmpty(), player.playWhenReady, currentAudioFormat(player),
+            ShuffleMemory.enabled, player.repeatMode, error, player.hasNextMediaItem() || after.isNotEmpty(), player.playWhenReady, currentAudioFormat(appContext, player, queue.getOrNull(index)),
             userQueue(player).size, hasRadioRecommendations, remainingContextTracks, contextTailId)
         remember(player)
     }
@@ -465,6 +517,7 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
             savedPlaying = playing
             savedPosition = position
             LastQueue.saveProgress(appContext, current, position)
+            `in`.melo.data.librivox.AudiobookProgress.record(appContext, current, position)
         }
     }
     private var ceilingAt = 0L
@@ -482,7 +535,7 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
     }
     /** The media item for [track] at the quality chosen for the connection in use. */
     private fun mediaItem(track: Music, queued: Boolean = false): MediaItem = mediaItem(track, queued, ceiling())
-    private companion object {
+    internal companion object {
         const val WINDOW_BEHIND = 20
         const val WINDOW_AHEAD = 100
         const val REFILL_AT = 10
@@ -491,11 +544,38 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
     override fun close() { controller?.removeListener(listener); MediaController.releaseFuture(future); controller = null }
 }
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-private fun currentAudioFormat(player: Player): String {
+private fun currentAudioFormat(context: android.content.Context, player: Player, track: Music?): String {
     val group = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected } ?: return ""
     val format = (0 until group.length).firstOrNull(group::isTrackSelected)?.let(group::getTrackFormat) ?: return ""
-    return `in`.melo.data.audioQualityLabel(format.sampleMimeType, format.sampleRate.takeIf { it > 0 }, format.bitrate.takeIf { it > 0 })
+    val id = player.currentMediaItem?.mediaId
+    val stated = listOf(format.bitrate, format.averageBitrate, format.peakBitrate).firstOrNull { it > 0 }
+    // FLAC and Opus state no bitrate. An add-on copy is measured from its own file; the YouTube
+    // stream's size, or the library entry's figure, describes another file and says nothing of it.
+    val addon = id?.let { AddonPlayback.served[it] }
+    val bitrate = stated ?: if (addon != null) addonBitrate(context, addon, player.duration) else {
+        id?.let { YouTubeServed.averageKbps(it, player.duration) }?.times(1000)
+            ?: track?.quality?.takeUnless { isLosslessMime(format.sampleMimeType) }
+                ?.let(STATED_KBPS::find)?.groupValues?.get(1)?.toIntOrNull()?.times(1000)
+    }
+    return `in`.melo.data.audioQualityLabel(format.sampleMimeType, format.sampleRate.takeIf { it > 0 }, bitrate)
 }
+
+/** The add-on copy's bitrate: the one it states, or its size in the add-on cache over the track's length. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun addonBitrate(context: android.content.Context, addon: `in`.melo.data.addons.ResolvedStream, durationMs: Long): Int? {
+    addon.format.kbps?.takeIf { it > 0 }?.let { return it * 1000 }
+    val length = runCatching {
+        androidx.media3.datasource.cache.ContentMetadata.getContentLength(
+            AddonAudioCache.cache(context).getContentMetadata(addon.stream.url),
+        )
+    }.getOrNull() ?: return null
+    return `in`.melo.data.fileBitrate(0, length, durationMs.takeIf { it > 0 } ?: ((addon.durationSec ?: 0) * 1000L))
+}
+
+private fun isLosslessMime(mime: String?): Boolean =
+    mime == androidx.media3.common.MimeTypes.AUDIO_FLAC || mime == androidx.media3.common.MimeTypes.AUDIO_ALAC ||
+        mime == androidx.media3.common.MimeTypes.AUDIO_RAW || mime == androidx.media3.common.MimeTypes.AUDIO_WAV
+private val STATED_KBPS = Regex("""(\d+) kbps""")
 internal fun togglePlayback(player: Player) {
     if (player.playerError != null) { player.prepare(); player.play() }
     // A buffering player may already have playWhenReady=true without producing audio yet.
@@ -530,19 +610,129 @@ private fun Music.isPlayableTrack(): Boolean = kind == MusicKind.Track &&
 private const val QUEUED = "queued"
 private fun MediaItem.isQueued(): Boolean = mediaMetadata.extras?.getBoolean(QUEUED) == true
 
+/** Marks the media items of one list started from Android Auto. */
+private const val AUTO_LOAD = "autoLoad"
+
+/** The part of a list started from Android Auto that is not in the player yet, for the app to take over. */
+internal object AutoHandoff {
+    class Load(val id: String, val before: List<Music>, val after: List<Music>, val original: List<Music>?)
+    @Volatile private var pending: Load? = null
+    fun put(load: Load) { pending = load }
+    fun take(id: String): Load? = pending?.takeIf { it.id == id }?.also { pending = null }
+    fun peek(id: String): Load? = pending?.takeIf { it.id == id }
+}
+
+/**
+ * The car's Shuffle and Start radio while the phone's app is closed: they change the player's
+ * queue directly, the way the app's player would, and leave the rest for the app to take over.
+ */
+internal object CarQueue {
+    fun shuffleOn(context: Context): Boolean { ShuffleMemory.load(context); return ShuffleMemory.enabled }
+
+    fun toggleShuffle(context: Context, player: Player) {
+        ShuffleMemory.load(context)
+        ShuffleMemory.enabled = !ShuffleMemory.enabled
+        ShuffleMemory.save(context)
+        val parts = parts(player) ?: run { ShuffleMemory.original = null; return }
+        val everything = parts.earlier + parts.current + parts.later
+        if (ShuffleMemory.enabled) {
+            ShuffleMemory.original = everything
+            rebuild(context, player, parts, emptyList(), (parts.earlier + parts.later).shuffled())
+        } else {
+            val original = ShuffleMemory.original
+            ShuffleMemory.original = null
+            val at = original?.indexOfFirst { it.id == parts.current.id } ?: -1
+            if (original != null && at >= 0) rebuild(context, player, parts, original.take(at), original.drop(at + 1))
+        }
+    }
+
+    /** Replaces what follows the current track with [tracks], keeping the user's queue first. */
+    fun replaceUpNext(context: Context, player: Player, seedId: String, tracks: List<Music>): Boolean {
+        val parts = parts(player) ?: return false
+        if (parts.current.id != seedId) return false
+        val known = (listOf(parts.current) + parts.queued.map(::music)).mapTo(HashSet(), Music::id)
+        val replacement = tracks.filter(Music::isPlayableTrack).filter { known.add(it.id) }
+        if (replacement.isEmpty()) return false
+        if (ShuffleMemory.enabled) ShuffleMemory.original = parts.earlier + parts.current + replacement
+        rebuild(context, player, parts, parts.earlier, replacement)
+        return true
+    }
+
+    private class Parts(val load: String?, val earlier: List<Music>, val current: Music, val queued: List<MediaItem>, val later: List<Music>)
+
+    /** The queue around the current track, with what a car's list kept outside the player. */
+    private fun parts(player: Player): Parts? {
+        val index = player.currentMediaItemIndex
+        val item = player.currentMediaItem ?: return null
+        if (index < 0) return null
+        val items = (0 until player.mediaItemCount).map(player::getMediaItemAt)
+        val queued = items.drop(index + 1).takeWhile { it.isQueued() }
+        val load = item.mediaMetadata.extras?.getString(AUTO_LOAD)
+        val handoff = load?.let(AutoHandoff::peek)
+        return Parts(load, handoff?.before.orEmpty() + items.take(index).map(::music), music(item), queued,
+            items.drop(index + 1 + queued.size).map(::music) + handoff?.after.orEmpty())
+    }
+
+    /** The current item is never replaced, so its sound goes on while the queue changes around it. */
+    private fun rebuild(context: Context, player: Player, parts: Parts, earlier: List<Music>, later: List<Music>) {
+        val current = player.currentMediaItemIndex
+        if (current + 1 < player.mediaItemCount) player.removeMediaItems(current + 1, player.mediaItemCount)
+        if (current > 0) player.removeMediaItems(0, current)
+        val shownBefore = earlier.takeLast(SpotifyPlayer.WINDOW_BEHIND)
+        val shownAfter = later.take(SpotifyPlayer.WINDOW_AHEAD)
+        // A car's list keeps its hand-off, so the app takes over the whole of it when it opens.
+        if (parts.load != null) AutoHandoff.put(AutoHandoff.Load(parts.load, earlier.dropLast(SpotifyPlayer.WINDOW_BEHIND),
+            later.drop(SpotifyPlayer.WINDOW_AHEAD), ShuffleMemory.original))
+        val ceiling = currentCeiling(context)
+        val following = parts.queued + shownAfter.map { mediaItem(it, false, ceiling, parts.load) }
+        if (following.isNotEmpty()) player.addMediaItems(1, following)
+        if (shownBefore.isNotEmpty()) player.addMediaItems(0, shownBefore.map { mediaItem(it, false, ceiling, parts.load) })
+    }
+}
+
+/**
+ * The media items for a list started from Android Auto, and where in them [index] plays. The list
+ * is shuffled as the app would shuffle it, and only a window of it goes into the player.
+ */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-private fun mediaItem(track: Music, queued: Boolean, ceiling: Long?): MediaItem {
+internal fun autoQueue(context: Context, tracks: List<Music>, index: Int, reorder: Boolean = true): Pair<List<MediaItem>, Int> {
+    ShuffleMemory.load(context)
+    val playable = tracks.filter(Music::isPlayableTrack)
+    if (playable.isEmpty()) return emptyList<MediaItem>() to 0
+    val first = tracks.take(index.coerceAtLeast(0)).count(Music::isPlayableTrack).coerceAtMost(playable.lastIndex)
+    val shuffled = ShuffleMemory.enabled && reorder
+    val ordered = if (shuffled) listOf(playable[first]) + (playable.take(first) + playable.drop(first + 1)).shuffled() else playable
+    val start = if (shuffled) 0 else first
+    val from = (start - SpotifyPlayer.WINDOW_BEHIND).coerceAtLeast(0)
+    val to = (start + SpotifyPlayer.WINDOW_AHEAD + 1).coerceAtMost(ordered.size)
+    val load = java.util.UUID.randomUUID().toString()
+    AutoHandoff.put(AutoHandoff.Load(load, ordered.subList(0, from).toList(), ordered.subList(to, ordered.size).toList(),
+        playable.takeIf { shuffled }))
+    val ceiling = currentCeiling(context)
+    return ordered.subList(from, to).map { mediaItem(it, false, ceiling, load) } to start - from
+}
+
+/** One track as the player plays it, for a car adding to the queue. */
+internal fun playableItem(context: Context, track: Music): MediaItem = mediaItem(track, true, currentCeiling(context))
+
+private fun currentCeiling(context: Context): Long? = `in`.melo.data.AudioQuality.current(
+    context, `in`.melo.data.preferences.SettingsStore.get(context).settings.value,
+).ceiling
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun mediaItem(track: Music, queued: Boolean, ceiling: Long?, load: String? = null): MediaItem {
     // YouTube Music tracks and Spotify tracks are both read from YouTube Music; add-on rows and device files play directly.
     val youtube = YouTubeUris.of(track)?.let { YouTubeUris.withCeiling(it, ceiling) }
     return MediaItem.Builder().setMediaId(track.id)
         .setUri(youtube ?: `in`.melo.data.addons.AddonUris.uriOf(track.id) ?: track.mediaUri?.let(Uri::parse) ?: Uri.parse(track.id))
         .apply { if (youtube != null) setCustomCacheKey(YouTubeUris.cacheKey(track.id, ceiling)) }
         .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.subtitle)
-            .setArtworkUri(`in`.melo.data.largestSpotifyImage(track.imageUrl)?.let(Uri::parse)).setIsPlayable(true).setIsBrowsable(false)
+            .setArtworkUri(CarArtworkProvider.playingUri(`in`.melo.data.largestSpotifyImage(track.imageUrl))).setIsPlayable(true).setIsBrowsable(false)
             .setExtras(Bundle().apply {
                 putInt("duration", track.durationMs); putInt("artwork", track.artwork)
                 putString("album", track.album); putString("mediaUri", track.mediaUri); putString("quality", track.quality)
                 if (queued) putBoolean(QUEUED, true)
+                if (load != null) putString(AUTO_LOAD, load)
             }).build()).build()
 }
 private fun music(item: MediaItem) = musicOf(item)

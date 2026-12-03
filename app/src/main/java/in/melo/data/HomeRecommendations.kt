@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data
 
 import org.json.JSONArray
@@ -176,7 +184,7 @@ data class HomeRecommendationCache(
 /** Small device-local codec; recommendation picks have no account credentials or playback data. */
 object HomeRecommendationCacheCodec {
     fun encode(cache: HomeRecommendationCache): String = JSONObject()
-        .put("version", 3)
+        .put("version", 4)
         .put("listener", cache.listener)
         .put("hour", cache.hour)
         .put("picks", JSONArray().apply { cache.state.picks.forEach { put(encodePick(it)) } })
@@ -188,7 +196,8 @@ object HomeRecommendationCacheCodec {
     fun decode(raw: String?): HomeRecommendationCache? = runCatching {
         val json = JSONObject(raw ?: return null)
         val version = json.optInt("version")
-        if (version !in 2..3) return null
+        // Version 4: subtitles no longer list " & " as an artist; older caches are refetched.
+        if (version != 4) return null
         val picks = json.optJSONArray("picks").objects().mapNotNull(::decodePick)
         val recent = json.optJSONArray("recent").objects().mapNotNull(::decodeMusic)
         val artists = json.optJSONArray("artists").objects().mapNotNull(::decodeMusic)
@@ -242,7 +251,8 @@ object HomeRecommendationCacheCodec {
     private fun decodeMusic(json: JSONObject?): Music? = runCatching {
         if (json == null) return null
         Music(
-            id = json.getString("id"), title = json.getString("title"), subtitle = json.optString("subtitle"),
+            id = json.getString("id"), title = json.getString("title"),
+            subtitle = mendSavedSubtitle(json.optString("subtitle"), MusicKind.valueOf(json.getString("kind"))),
             kind = MusicKind.valueOf(json.getString("kind")), imageUrl = json.optNullableString("image"),
             note = json.optString("note"), album = json.optString("album"), durationMs = json.optInt("duration"),
             genre = json.optString("genre"),

@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data.diagnostics
 
 import android.content.Context
@@ -105,7 +113,7 @@ object DiagnosticLog {
     }
 
     /** Addresses and content identifiers stay out of the report. */
-    private fun scrub(text: String): String = text.replace(Regex("""https?://\S+"""), "<url>")
+    internal fun scrub(text: String): String = text.replace(Regex("""https?://\S+"""), "<url>")
         .replace(Regex("""(spotify|ytm):[a-z]+:\S+"""), "<id>").replace(Regex("""[0-9a-fA-F]{32,}"""), "<hex>")
 
     fun lines(): List<String> = synchronized(entries) { entries.toList() }

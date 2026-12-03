@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components.onboarding
 
 import android.content.Intent
@@ -91,6 +99,8 @@ import `in`.melo.ui.glass.meloPopupPanel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import `in`.melo.ui.theme.MeloLayout
+import `in`.melo.ui.theme.MeloTextSize
 
 /** How long after launch the first screen waits, so it arrives over a settled Home rather than its entrance. */
 private const val START_DELAY_MS = 700L
@@ -299,17 +309,26 @@ private fun OnboardingCard(
         }
         Text(
             text = stringResource(step.titleRes()),
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = MeloTextSize.Heading, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold),
             color = colors.label,
             textAlign = TextAlign.Center,
         )
         Text(
             text = stringResource(step.bodyRes()),
             modifier = Modifier.padding(top = 8.dp),
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = MeloTextSize.Emphasis, lineHeight = 21.sp),
             color = colors.secondaryLabel,
             textAlign = TextAlign.Center,
         )
+        if (step == OnboardingStep.CONSENT) {
+            Text(
+                text = stringResource(R.string.onboarding_consent_crash_reports),
+                modifier = Modifier.padding(top = 10.dp),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = MeloTextSize.Caption, lineHeight = 16.sp),
+                color = colors.secondaryLabel,
+                textAlign = TextAlign.Center,
+            )
+        }
         if (step == OnboardingStep.WELCOME) LookChoices(colors.secondaryLabel)
         Box(Modifier.height(20.dp))
         when (step) {
@@ -368,7 +387,7 @@ private fun PrimaryButton(label: String, onClick: () -> Unit) {
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold), color = ink)
+        Text(label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = MeloTextSize.Title, fontWeight = FontWeight.SemiBold), color = ink)
     }
 }
 
@@ -380,11 +399,11 @@ private fun QuietButton(label: String, ink: Color, onClick: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .padding(top = 4.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(MeloLayout.CornerDock))
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium), color = ink)
+        Text(label, style = MaterialTheme.typography.bodyMedium.copy(fontSize = MeloTextSize.Emphasis, fontWeight = FontWeight.Medium), color = ink)
     }
 }
 
@@ -396,7 +415,7 @@ private fun PolicyLink(ink: Color) {
         style = MaterialTheme.typography.labelMedium,
         color = ink.copy(alpha = ink.alpha * 0.8f),
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(MeloLayout.CornerArtwork))
             .clickable(role = Role.Button) {
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL))) }
             }

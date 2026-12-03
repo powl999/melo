@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data.addons
 
 import android.content.Context
@@ -120,6 +128,19 @@ class AddonStore private constructor(context: Context) {
         val to = from + by
         if (from < 0 || to !in list.indices) list
         else list.toMutableList().apply { add(to, removeAt(from)) }
+    }
+
+    /**
+     * Puts the add-ons in [orderedIds], the order search and playback ask them in.
+     * Unknown ids are ignored and add-ons missing from [orderedIds] keep their
+     * relative order after the rest, so a list that changed during a drag is
+     * reordered as far as it can be rather than losing anything.
+     */
+    fun reorder(orderedIds: List<String>) = save { list ->
+        val byId = list.associateBy { it.id }
+        val moved = orderedIds.distinct().mapNotNull(byId::get)
+        val reordered = moved + list.filterNot { config -> moved.any { it.id == config.id } }
+        if (reordered.map { it.id } == list.map { it.id }) list else reordered
     }
 
     private fun change(id: String, transform: (AddonConfig) -> AddonConfig) =

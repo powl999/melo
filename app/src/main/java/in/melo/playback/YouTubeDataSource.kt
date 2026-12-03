@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.playback
 
 import android.content.Context
@@ -10,6 +18,8 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import `in`.melo.data.AudioFileRecord
 import `in`.melo.data.AudioIndex
@@ -21,7 +31,11 @@ import `in`.melo.data.youtube.TrackMatcher
 import `in`.melo.data.youtube.YouTubeFailure
 import `in`.melo.data.youtube.YouTubeMusic
 import `in`.melo.data.youtube.YouTubeStream
+import `in`.melo.data.youtube.innertubex.InnerTubeXResolver
+import `in`.melo.data.youtube.newpipe.NewPipeResolver
 import `in`.melo.data.youtube.youTubeVideoId
+import android.util.Log
+import kotlinx.coroutines.runBlocking
 import java.io.IOException
 
 /**
@@ -91,15 +105,27 @@ internal object YouTubeUris {
 }
 
 /**
- * Reads a YouTube Music audio stream: resolves its address (once per few hours), then reads it in
- * bounded ranges, since the CDN throttles or refuses open-ended requests. A refused address is
- * resolved again through another client.
+ * Reads a YouTube Music audio stream: resolves its address through InnerTubeX, and through NewPipe
+ * when InnerTubeX finds none that opens, then reads it in bounded ranges, since the CDN throttles
+ * or refuses open-ended requests. A refused address is resolved again through another client.
  */
+/** The bitrate of the YouTube stream each track last opened, for the audio pipeline: WebM carries none. */
+internal object YouTubeServed {
+    /** The bitrate YouTube states for the stream: its peak, well above what most of the track uses. */
+    val kbps = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    /** The stream's size in bytes, when YouTube gave it. */
+    val bytes = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** The stream's average bitrate, its size over [durationMs]; the stated peak when the size is unknown. */
+    fun averageKbps(id: String, durationMs: Long): Int? =
+        bytes[id]?.takeIf { it > 0 && durationMs > 0 }?.let { (it * 8 / durationMs).toInt() } ?: kbps[id]
+}
+
 @UnstableApi
 internal class YouTubeDataSource private constructor(private val context: Context) : BaseDataSource(true) {
     class Factory(context: Context) : DataSource.Factory {
         private val app = context.applicationContext
-        init { YouTubeMusic.init(app); TrackMatcher.init(app) }
+        init { YouTubeMusic.init(app); TrackMatcher.init(app); InnerTubeXResolver.init(app) }
         override fun createDataSource(): DataSource = YouTubeDataSource(app)
     }
 
@@ -112,6 +138,11 @@ internal class YouTubeDataSource private constructor(private val context: Contex
     private var bytesLeftInRange = 0L
     private var rangeYielded = false
     private var opened = false
+    private var rangeBytes = 1024L * 1024
+
+    /** The cache entry this open fills, and the length of the file already in it; see [cachedFileLength]. */
+    private var cacheKey = ""
+    private var pinnedLength = 0L
 
     override fun open(dataSpec: DataSpec): Long {
         spec = dataSpec
@@ -124,22 +155,45 @@ internal class YouTubeDataSource private constructor(private val context: Contex
                 ?: throw YouTubeFailure("This track was not found on YouTube Music.", "NO_MATCH")
         }
         val ceiling = YouTubeUris.ceiling(uri)
+        cacheKey = AudioCache.keys.buildCacheKey(dataSpec)
+        pinnedLength = cachedFileLength(cacheKey)
         position = dataSpec.position
         requestEnd = if (dataSpec.length != C.LENGTH_UNSET.toLong()) dataSpec.position + dataSpec.length else UNSET
-        val excluded = HashSet<String>()
+        openThroughInnerTubeX(dataSpec, trackId, videoId, ceiling)?.let { return it }
+        return openThroughNewPipe(dataSpec, trackId, videoId, ceiling)
+    }
+
+    /**
+     * The fallback: NewPipe reads the watch page and solves the address itself. A refused address is
+     * resolved afresh; a track that cannot be played at all (age, region, private) fails at once.
+     */
+    private fun openThroughNewPipe(dataSpec: DataSpec, trackId: String, videoId: String, ceiling: Long?): Long {
+        val maxKbps = ceiling?.let { (it / 1000).toInt() } ?: Int.MAX_VALUE
         var failure: IOException? = null
-        repeat(MAX_ATTEMPTS) { attempt ->
-            val current = YouTubeMusic.stream(videoId, excluded, ceiling)
+        for (attempt in 0 until MAX_ATTEMPTS) {
+            val found = try {
+                runBlocking { NewPipeResolver.resolve(videoId, maxKbps) }
+            } catch (unplayable: NewPipeResolver.PermanentlyUnplayableException) {
+                throw YouTubeFailure(unplayable.message ?: "This track cannot be played.", "UNPLAYABLE")
+            }
+            val current = YouTubeStream(
+                videoId = videoId, url = found.url, userAgent = found.headers["User-Agent"] ?: USER_AGENT, client = "NEWPIPE",
+                contentLength = found.contentLength ?: 0L, mimeType = found.mimeType, bitrate = found.kbps * 1000L,
+                sampleRate = 0, expiresAtMs = 0L, headers = found.headers,
+            )
             stream = current
+            rangeBytes = rangeBytesFor(found.url)
             resourceEnd = if (current.contentLength > 0) current.contentLength else UNSET
             if (resourceEnd != UNSET && position > resourceEnd) {
                 throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
             }
+            startOverIfDifferentFile(current.contentLength)
             try {
-                delegate = OkHttpDataSource.Factory(YouTubeMusic.http).setUserAgent(current.userAgent).createDataSource()
-                openNextRange()
+                openDelegate(current)
                 // Only the full stream is the track's file; a capped one stays out of the index.
                 if (resourceEnd != UNSET && ceiling == null) AudioIndex.get(context).attachDirectFile(trackId, AudioFileRecord(YouTubeUris.fileHex(trackId), resourceEnd, ""))
+                if (current.bitrate > 0) YouTubeServed.kbps[trackId] = (current.bitrate / 1000).toInt()
+                if (current.contentLength > 0) YouTubeServed.bytes[trackId] = current.contentLength
                 opened = true
                 transferStarted(dataSpec)
                 val end = knownEnd()
@@ -147,13 +201,134 @@ internal class YouTubeDataSource private constructor(private val context: Contex
             } catch (refused: HttpDataSource.InvalidResponseCodeException) {
                 if (refused.responseCode !in REFUSED) throw refused
                 delegate?.close(); delegate = null
-                YouTubeMusic.forgetStream(videoId)
-                excluded += current.client
-                if (attempt == 0) YouTubeMusic.renewIdentity()
+                NewPipeResolver.onRefused(videoId)
+                Log.w(LOG_TAG, "NewPipe stream refused (${refused.responseCode}), attempt ${attempt + 1} of $MAX_ATTEMPTS")
                 failure = refused
             }
         }
         throw failure ?: YouTubeFailure("The audio of this track could not be opened.")
+    }
+
+    /**
+     * The length of the file already cached under [key], or 0 when nothing is cached there yet.
+     *
+     * Googlevideo serves several files for one track (Premium's ~256 kbps Opus, the ordinary Opus,
+     * AAC), and a resolve is free to land on any of them. Bytes of two of them under one key make
+     * an entry that looks complete and stops decoding where one file gives way to the other, so
+     * every open is held to the file already there. Its length is what tells two files apart.
+     */
+    private fun cachedFileLength(key: String): Long =
+        listOf(AudioCache.cache(context), DownloadCenter.cache(context)).firstNotNullOfOrNull { cache ->
+            runCatching {
+                if (cache.getCachedSpans(key).isEmpty()) null
+                else ContentMetadata.getContentLength(cache.getContentMetadata(key)).takeIf { it > 0 }
+            }.getOrNull()
+        } ?: 0L
+
+    private fun isDifferentFile(length: Long?): Boolean =
+        pinnedLength > 0 && length != null && length > 0 && length != pinnedLength
+
+    /**
+     * Clears the recent-audio entry when the stream about to be written is not the file it holds,
+     * so the new one is cached whole rather than spliced onto the old. A download is the
+     * listener's own copy and is left as it is.
+     */
+    private fun startOverIfDifferentFile(length: Long) {
+        if (!isDifferentFile(length)) return
+        val cache = AudioCache.cache(context)
+        if (cache.getCachedSpans(cacheKey).isEmpty()) return
+        Log.w(LOG_TAG, "Cached copy of $cacheKey is another file ($pinnedLength bytes, now $length); starting it over")
+        runCatching {
+            cache.removeResource(cacheKey)
+            cache.applyContentMetadataMutations(cacheKey, ContentMetadataMutations().also { ContentMetadataMutations.setContentLength(it, length) })
+        }
+        pinnedLength = length
+    }
+
+    /** Opens the first range with the minting client's headers; anything but audio is the CDN refusing. */
+    private fun openDelegate(current: YouTubeStream) {
+        delegate = OkHttpDataSource.Factory(YouTubeMusic.http).setUserAgent(current.userAgent)
+            .setDefaultRequestProperties(current.headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) })
+            .createDataSource()
+        openNextRange()
+        val type = delegate?.responseHeaders?.entries?.firstOrNull { it.key.equals("Content-Type", true) }?.value?.firstOrNull()
+        if (type != null && !type.startsWith("audio/") && !type.startsWith("application/octet-stream")) {
+            throw HttpDataSource.InvalidResponseCodeException(403, null, null, emptyMap(), spec ?: DataSpec(Uri.EMPTY), ByteArray(0))
+        }
+    }
+
+    /**
+     * Asks InnerTubeX, which scores its clients for this track and their current health. A client
+     * the CDN refuses is skipped for the track, and a first refusal while signed in asks again with
+     * the account only. Null when InnerTubeX found nothing that opens, for NewPipe to try.
+     */
+    private fun openThroughInnerTubeX(dataSpec: DataSpec, trackId: String, videoId: String, ceiling: Long?): Long? {
+        if (!InnerTubeXResolver.ready) return null
+        val maxKbps = ceiling?.let { (it / 1000).toInt() } ?: Int.MAX_VALUE
+        val known = YouTubeMusic.needsAccount(videoId) && YouTubeMusic.signedIn
+        var asAccount = known
+        val skipped = HashSet<String>()
+        for (attempt in 0 until MAX_ATTEMPTS) {
+            var found = try {
+                runBlocking { InnerTubeXResolver.extract(videoId, maxKbps, skipped, asAccount, YouTubeMusic.premiumAudioOn) }
+            } catch (interrupted: InterruptedException) {
+                throw interrupted
+            } catch (failure: Exception) {
+                Log.w(LOG_TAG, "InnerTubeX found no stream: ${failure.javaClass.simpleName}")
+                null
+            }
+            if (found == null) {
+                // The account could not open it: the ordinary ask, once.
+                if (asAccount) { asAccount = false; continue }
+                Log.w(LOG_TAG, "InnerTubeX found nothing that opens; trying NewPipe")
+                return null
+            }
+            if (isDifferentFile(found.contentLength)) {
+                // Premium's Opus and the ordinary one are the usual pair a resolve flips between;
+                // the other rung is very likely the file already cached.
+                val other = try {
+                    runBlocking { InnerTubeXResolver.extract(videoId, maxKbps, skipped, asAccount, !YouTubeMusic.premiumAudioOn) }
+                } catch (interrupted: InterruptedException) {
+                    throw interrupted
+                } catch (failure: Exception) {
+                    null
+                }
+                if (other != null && !isDifferentFile(other.contentLength)) found = other
+            }
+            val current = YouTubeStream(
+                videoId = videoId, url = found.url, userAgent = found.userAgent ?: USER_AGENT, client = found.profileId,
+                contentLength = found.contentLength ?: 0L, mimeType = found.mimeType, bitrate = found.kbps * 1000L,
+                sampleRate = 0, expiresAtMs = 0L, headers = found.headers,
+            )
+            stream = current
+            rangeBytes = rangeBytesFor(found.url)
+            resourceEnd = if (current.contentLength > 0) current.contentLength else UNSET
+            if (resourceEnd != UNSET && position > resourceEnd) {
+                throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
+            }
+            startOverIfDifferentFile(current.contentLength)
+            try {
+                openDelegate(current)
+                found.loudnessDb?.let { TrackLoudness.rememberYouTube(videoId, it.toFloat()) }
+                if (resourceEnd != UNSET && ceiling == null) AudioIndex.get(context).attachDirectFile(trackId, AudioFileRecord(YouTubeUris.fileHex(trackId), resourceEnd, ""))
+                if (asAccount && !known) YouTubeMusic.rememberNeedsAccount(videoId)
+                if (current.bitrate > 0) YouTubeServed.kbps[trackId] = (current.bitrate / 1000).toInt()
+                if (current.contentLength > 0) YouTubeServed.bytes[trackId] = current.contentLength
+                opened = true
+                transferStarted(dataSpec)
+                val end = knownEnd()
+                return if (end == UNSET) C.LENGTH_UNSET.toLong() else end - dataSpec.position
+            } catch (refused: HttpDataSource.InvalidResponseCodeException) {
+                if (refused.responseCode !in REFUSED) throw refused
+                delegate?.close(); delegate = null
+                InnerTubeXResolver.onRefused(found.url) ?: InnerTubeXResolver.exclude(videoId, found.profileId)
+                skipped += found.profileId
+                // Refused on the first try while signed in: ask again with the account only.
+                if (attempt == 0 && !asAccount && YouTubeMusic.signedIn) asAccount = true
+            }
+        }
+        Log.w(LOG_TAG, "InnerTubeX streams were refused; trying NewPipe")
+        return null
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
@@ -200,7 +375,7 @@ internal class YouTubeDataSource private constructor(private val context: Contex
         val source = checkNotNull(delegate)
         val address = checkNotNull(stream).url
         val end = knownEnd()
-        val length = minOf(RANGE_BYTES, if (end != UNSET) end - position else Long.MAX_VALUE)
+        val length = minOf(rangeBytes, if (end != UNSET) end - position else Long.MAX_VALUE)
         rangeYielded = false
         if (length <= 0L) { bytesLeftInRange = 0L; return }
         try {
@@ -219,8 +394,14 @@ internal class YouTubeDataSource private constructor(private val context: Contex
     }
 
     private companion object {
-        /** The CDN serves ranges of about a megabyte at full speed and slows down larger ones. */
-        const val RANGE_BYTES = 900_000L
+        const val LOG_TAG = "MeloYouTube"
+        const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+        /** The VR and simple TV clients' addresses are throttled past half a megabyte a range; the others serve a full one. */
+        fun rangeBytesFor(url: String): Long {
+            val client = Uri.parse(url).getQueryParameter("c")?.uppercase(java.util.Locale.ROOT)
+            return if (client == "ANDROID_VR" || client?.startsWith("TVHTML5_SIMPLY") == true) 512L * 1024 else 1024L * 1024
+        }
         const val MAX_ATTEMPTS = 3
         val UNSET = C.LENGTH_UNSET.toLong()
         val REFUSED = setOf(401, 403, 404, 410)

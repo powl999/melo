@@ -1,0 +1,21 @@
+# ninja log v5
+0	9	1796283855814673845	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-mkdir	5817b14ae0506153
+0	9	1796283855814673845	/home/paulk/claude/melo/app/.cxx/RelWithDebInfo/5f423x2y/x86_64/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-mkdir	5817b14ae0506153
+9	2304	1796283858108714464	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-download	e71678ec18252d4b
+9	2304	1796283858108714464	/home/paulk/claude/melo/app/.cxx/RelWithDebInfo/5f423x2y/x86_64/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-download	e71678ec18252d4b
+2304	2307	1796283858112714536	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-update	703825eb2d26a45
+2304	2307	1796283858112714536	/home/paulk/claude/melo/app/.cxx/RelWithDebInfo/5f423x2y/x86_64/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-update	703825eb2d26a45
+2307	2310	1796283858115714588	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-patch	3ff3c62536b5d11c
+2307	2310	1796283858115714588	/home/paulk/claude/melo/app/.cxx/RelWithDebInfo/5f423x2y/x86_64/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-patch	3ff3c62536b5d11c
+2310	2313	1796283858118714642	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-configure	67b98debb0a1736
+2310	2313	1796283858118714642	/home/paulk/claude/melo/app/.cxx/RelWithDebInfo/5f423x2y/x86_64/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-configure	67b98debb0a1736
+2313	2316	1796283858120714677	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-build	7c032d107b9f3072
+2313	2316	1796283858120714677	/home/paulk/claude/melo/app/.cxx/RelWithDebInfo/5f423x2y/x86_64/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-build	7c032d107b9f3072
+2316	2318	1796283858123714730	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-install	121cf928d67d5bea
+2316	2318	1796283858123714730	/home/paulk/claude/melo/app/.cxx/RelWithDebInfo/5f423x2y/x86_64/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-install	121cf928d67d5bea
+2318	2321	1796283858126714783	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-test	da5b20ce84f4b1eb
+2318	2321	1796283858126714783	/home/paulk/claude/melo/app/.cxx/RelWithDebInfo/5f423x2y/x86_64/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-test	da5b20ce84f4b1eb
+2321	2325	1796283858130714854	CMakeFiles/oboe-populate-complete	d8aa9562388dba43
+2321	2325	1796283858130714854	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-done	d8aa9562388dba43
+2321	2325	1796283858130714854	/home/paulk/claude/melo/app/.cxx/RelWithDebInfo/5f423x2y/x86_64/_deps/oboe-subbuild/CMakeFiles/oboe-populate-complete	d8aa9562388dba43
+2321	2325	1796283858130714854	/home/paulk/claude/melo/app/.cxx/RelWithDebInfo/5f423x2y/x86_64/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-done	d8aa9562388dba43

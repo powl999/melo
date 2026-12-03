@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.playback
 
 import android.media.AudioFormat
@@ -128,6 +136,9 @@ internal class AudioPipelineTracker(private val player: Player) : AnalyticsListe
         source(player.currentMediaItem)
     }
 
+    /** Reports the item now playing, for a deck the session has just moved onto. */
+    fun follow() = source(player.currentMediaItem)
+
     private fun source(item: MediaItem?) {
         val id = item?.mediaId
         val uri = item?.localConfiguration?.uri
@@ -158,6 +169,7 @@ internal class AudioPipelineTracker(private val player: Player) : AnalyticsListe
         source(player.currentMediaItem)
         val kbps = listOf(format.bitrate, format.averageBitrate, format.peakBitrate)
             .firstOrNull { it > 0 }?.let { it / 1000 }
+            ?: player.currentMediaItem?.mediaId?.let { id -> YouTubeServed.averageKbps(id, player.duration) }?.takeIf { AudioPipeline.current.value.sourceKind == AudioPipeline.SourceKind.YouTube }
         AudioPipeline.update {
             it.copy(
                 mimeType = format.sampleMimeType, containerMimeType = format.containerMimeType,

@@ -1,5 +1,14 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.screens
 
+import `in`.melo.presentation.components.MeloTopBar
 import `in`.melo.presentation.icons.MeloIcons
 import android.annotation.SuppressLint
 import android.net.Uri
@@ -18,7 +27,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -107,15 +115,12 @@ internal fun SpotifyGoogleSignIn(onSigned: (code: String?, idToken: String?) -> 
     Scaffold(
         modifier = Modifier.safeDrawingPadding(),
         topBar = {
-            TopAppBar(
-                // Same black as the page, also once content scrolls under it.
-                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                ),
+            MeloTopBar(
+                // Same black as the page.
+                containerColor = MaterialTheme.colorScheme.background,
                 title = { Text(stringResource(R.string.spotify_google_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onClose) { Icon(MeloIcons.ArrowBack, stringResource(R.string.action_cancel)) }
+                    `in`.melo.presentation.components.MeloIconButton(icon = MeloIcons.ArrowBack, contentDescription = stringResource(R.string.action_cancel), onClick = onClose)
                 },
             )
         },

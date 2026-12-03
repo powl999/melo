@@ -109,10 +109,10 @@ jobs:
           mkdir -p .signing
           echo "$KEYSTORE_B64" | base64 -d > .signing/melo-release.jks
           printf 'storeFile=.signing/melo-release.jks\nstorePassword=%s\nkeyAlias=melo\nkeyPassword=%s\n' "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > .signing/melo-release.properties
-          ./gradlew --no-daemon :app:assembleRelease \
+          ./gradlew --no-daemon :app:assemblePhoneRelease \
             -PmeloVersionName="$VERSION" -PmeloVersionCode="$VERSION_CODE" -PmeloUpdateRepository="$GITHUB_REPOSITORY"
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/Melo-v$VERSION.apk"
+          cp app/build/outputs/apk/phone/release/app-phone-release.apk "dist/Melo-v$VERSION.apk"
           rm -rf .signing
 
       - name: Publish the release

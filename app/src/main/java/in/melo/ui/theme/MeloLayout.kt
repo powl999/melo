@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.ui.theme
 
 import androidx.compose.foundation.border
@@ -53,8 +61,15 @@ object MeloLayout {
     val CornerTiny = 4.dp
     val CornerSmall = 6.dp
     val CornerArtwork = 8.dp
+    val CornerControl = 10.dp
     val CornerCard = 12.dp
+    val CornerRow = 14.dp
+    val CornerTile = 16.dp
+    val CornerGroup = 18.dp
     val CornerPanel = 20.dp
+    val CornerDock = 22.dp
+    val CornerPopup = 24.dp
+    val CornerMenu = 26.dp
     val CornerSheet = 28.dp
 
     val SmallArtworkShape = RoundedCornerShape(CornerSmall)

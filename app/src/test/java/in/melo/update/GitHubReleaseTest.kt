@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.update
 
 import org.json.JSONArray
@@ -65,7 +73,15 @@ class GitHubReleaseTest {
         assertEquals("Melo-v1.3.0.apk", parse(upstream.toString())!!.apk?.name)
     }
 
-    private fun parse(json: String) = GitHubRelease.parse(json, "aarush-io/Melo")
+    @Test fun phoneAndTvAppsEachTakeOnlyTheirOwnApk() {
+        val both = release(asset("Melo-v1.3.0.apk"), asset("Melo-TV-v1.3.0.apk")).toString()
+        assertEquals("Melo-v1.3.0.apk", parse(both)!!.apk!!.name)
+        assertEquals("Melo-TV-v1.3.0.apk", parse(both, tv = true)!!.apk!!.name)
+        assertNull(parse(release(asset("Melo-v1.3.0.apk")).toString(), tv = true)!!.apk)
+        assertNull(parse(release(asset("Melo-TV-v1.3.0.apk")).toString())!!.apk)
+    }
+
+    private fun parse(json: String, tv: Boolean = false) = GitHubRelease.parse(json, "aarush-io/Melo", tv)
 
     private fun release(vararg assets: JSONObject) = JSONObject().put("tag_name", "v1.3.0")
         .put("body", "## Added\n- Updates").put("draft", false).put("prerelease", false)

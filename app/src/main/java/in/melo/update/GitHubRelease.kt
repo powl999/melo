@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.update
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -14,8 +22,9 @@ internal data class GitHubRelease(
         val REPOSITORY = BuildConfig.UPDATE_REPOSITORY
         val LATEST_PAGE = "https://github.com/$REPOSITORY/releases/latest"
         val API = "https://api.github.com/repos/$REPOSITORY/releases"
+        private const val TV_PREFIX = "Melo-TV-"
 
-        fun parse(json: String, repository: String = REPOSITORY): GitHubRelease? {
+        fun parse(json: String, repository: String = REPOSITORY, tv: Boolean = BuildConfig.IS_TV): GitHubRelease? {
             if (repository.isBlank()) return null
             val root = JSONObject(json)
             if (root.optBoolean("draft") || root.optBoolean("prerelease")) return null
@@ -34,9 +43,10 @@ internal data class GitHubRelease(
                 ReleaseApk(name, url, asset.optLong("size", -1), digest?.substringAfter(':')?.lowercase())
             }
             // Never guess between split builds, alternative signing keys or architectures.
-            val expected = "Melo-v${Version.parse(tag)}.apk"
+            // The TV app takes only its own APK; the phone app never takes the TV one.
+            val expected = if (tv) "Melo-TV-v${Version.parse(tag)}.apk" else "Melo-v${Version.parse(tag)}.apk"
             val apk = apks.singleOrNull { it.name.equals(expected, ignoreCase = true) }
-                ?: apks.singleOrNull()
+                ?: if (tv) null else apks.filterNot { it.name.startsWith(TV_PREFIX, ignoreCase = true) }.singleOrNull()
             return GitHubRelease(tag, root.optString("body").takeUnless { it == "null" }.orEmpty(), page, apk)
         }
 

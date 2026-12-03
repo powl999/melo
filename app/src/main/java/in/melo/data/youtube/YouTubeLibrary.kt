@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data.youtube
 
 import `in`.melo.data.Music
@@ -309,6 +317,7 @@ object YouTubeLibrary {
                     error?.optString("message")?.take(120)?.takeIf(String::isNotBlank)).joinToString(" / ")
                 `in`.melo.data.diagnostics.DiagnosticLog.record("youtube-library",
                     "status=${response.code} endpoint=$endpoint delegated=${context.has("user")} reason=\"$reason\"")
+                if (response.code == 400) `in`.melo.data.CrashReporting.malformedRequest("youtube-library", endpoint, reason)
                 // A stored brand-account delegation that is refused: once more as the main account.
                 if (response.code == 403 && context.has("user") && credential === YouTubeAccount.current()) {
                     YouTubeAccount.dropDelegation()

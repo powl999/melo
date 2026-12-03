@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data
 
 import kotlinx.coroutines.async
@@ -605,7 +613,8 @@ private fun rawSpotifyArtwork(value: String?): String? {
     val url = runCatching { value.toHttpUrl() }.getOrNull() ?: return null
     return url.takeIf {
         it.isHttps && it.port == 443 && it.username.isEmpty() && it.password.isEmpty() &&
-            (it.host == "i.scdn.co" || it.host == "mosaic.scdn.co" || it.host.endsWith(".spotifycdn.com"))
+            (it.host == "i.scdn.co" || it.host == "mosaic.scdn.co" || it.host == "seeded-session-images.scdn.co" ||
+                it.host.endsWith(".spotifycdn.com"))
     }?.toString()
 }
 

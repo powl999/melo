@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scrobbling_title">Scrobbling</string>
+    <string name="scrobbling_subtitle">Last.fm, ListenBrainz, Libre.fm, Sonosphere</string>
+    <string name="scrobbling_services">Services</string>
+    <string name="scrobbling_services_footer">Listens are queued on this device and sent when there’s a connection, so none are lost offline.</string>
+    <string name="scrobbling_pending">%1$d listens waiting to be sent.</string>
+    <string name="scrobbling_not_connected">Not connected</string>
+    <string name="scrobbling_connected_as">Connected as %1$s</string>
+    <string name="scrobbling_connect">Connect</string>
+    <string name="scrobbling_disconnect">Disconnect %1$s</string>
+    <string name="scrobbling_disconnect_message">Listens not yet sent to this service will be discarded.</string>
+    <string name="scrobbling_disconnect_confirm">Disconnect</string>
+    <string name="scrobbling_rules">When a listen counts</string>
+    <string name="scrobbling_rules_footer">A track counts once it has played for the set share of its length or the set time, whichever comes first.</string>
+    <string name="scrobbling_min_duration">Skip tracks shorter than</string>
+    <string name="scrobbling_percent">Share of the track</string>
+    <string name="scrobbling_delay">Or after</string>
+    <string name="scrobbling_seconds">%1$d s</string>
+    <string name="scrobbling_now_playing">Show now playing</string>
+    <string name="scrobbling_now_playing_subtitle">Tell the services what’s playing as it starts</string>
+    <string name="scrobbling_primary_artist">First artist only</string>
+    <string name="scrobbling_primary_artist_subtitle">Send only the first credited artist of a collaboration</string>
+    <string name="scrobbling_sign_in_title">Connect %1$s</string>
+    <string name="scrobbling_username">Username</string>
+    <string name="scrobbling_password">Password</string>
+    <string name="scrobbling_token">User token</string>
+    <string name="scrobbling_token_message">Paste your ListenBrainz user token, found in your ListenBrainz settings. It stays encrypted on this device.</string>
+    <string name="scrobbling_get_token">Get my token</string>
+    <string name="scrobbling_create_account">Create an account</string>
+    <string name="scrobbling_api_key">API key</string>
+    <string name="scrobbling_api_secret">Shared secret</string>
+    <string name="scrobbling_key_needed">%1$s needs an API key of your own. Create one on its website and paste it here.</string>
+    <string name="scrobbling_key_optional">Optional: use your own %1$s API key instead of Melo’s.</string>
+    <string name="scrobbling_key_required">An API key and shared secret are required for this service.</string>
+    <string name="scrobbling_use_own_key">Use my own API key</string>
+    <string name="scrobbling_get_key">Get an API key</string>
+    <string name="scrobbling_sign_in">Sign in</string>
+    <string name="scrobbling_signing_in">Signing in…</string>
+    <string name="scrobbling_sign_in_failed">Couldn’t sign in. Check your details and connection.</string>
+    <string name="scrobbling_wrong_login">Wrong username or password.</string>
+</resources>

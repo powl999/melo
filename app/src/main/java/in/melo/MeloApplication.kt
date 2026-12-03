@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo
 
 import android.app.Application
@@ -10,18 +18,30 @@ import `in`.melo.data.preferences.SettingsStore
 import java.io.File
 
 class MeloApplication : Application(), ImageLoaderFactory {
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
     override fun onCreate() {
         super.onCreate()
+        // Sheets and swipe rows recompute their anchors when their size changes, and wait for
+        // them rather than throwing when one is placed before its first measure.
+        androidx.compose.material3.ComposeMaterial3Flags.isAnchoredDraggableComponentsInvalidationFixEnabled = true
+        androidx.compose.material3.ComposeMaterial3Flags.isAnchoredDraggableComponentsStrictOffsetCheckEnabled = false
         val analyticsEnabled = SettingsStore.get(this).settings.value.analyticsEnabled
+        `in`.melo.data.CrashReporting.setEnabled(SettingsStore.get(this).settings.value.crashReportsEnabled)
         `in`.melo.data.MeloTelemetry.initialize(this)
         UsageAnalytics.setEnabled(this, analyticsEnabled)
         `in`.melo.data.diagnostics.DiagnosticLog.init(this)
         `in`.melo.data.diagnostics.DiagnosticLog.catchCrashes()
         `in`.melo.data.diagnostics.DiagnosticLog.recordPastExits(this)
         NetworkMonitor.start(this)
+        `in`.melo.utils.Formats.init(this)
+        `in`.melo.data.settings.MixSettings.bind(this)
+        `in`.melo.playback.smart.AutomixModels.install(this)
+        `in`.melo.data.scrobbling.ScrobbleRetry.install(this)
+        `in`.melo.data.lyrics.LyricsTranslation.cacheDir = cacheDir
         `in`.melo.data.youtube.YouTubeMusic.init(this)
         `in`.melo.data.youtube.TrackMatcher.init(this)
         `in`.melo.data.youtube.YouTubeAccount.init(this)
+        `in`.melo.data.youtube.innertubex.InnerTubeXResolver.init(this)
     }
 
     /** Covers stay on disk whatever the CDN's cache headers say: they never change for a given address. */
@@ -30,6 +50,15 @@ class MeloApplication : Application(), ImageLoaderFactory {
             DiskCache.Builder().directory(File(noBackupFilesDir, "image-cache")).maxSizeBytes(IMAGE_CACHE_BYTES).build()
         }
         .respectCacheHeaders(false)
+        // Every cover at its sharpest, whatever size the list it came from asked for.
+        .components {
+            add(coil.map.Mapper<String, String> { data, _ -> `in`.melo.data.highestArtwork(data) })
+            add(coil.map.Mapper<android.net.Uri, android.net.Uri> { data, _ ->
+                if (data.scheme == "http" || data.scheme == "https") {
+                    android.net.Uri.parse(`in`.melo.data.highestArtwork(data.toString()))
+                } else data
+            })
+        }
         // Without network a cover comes from disk or not at all, at once rather than after a timeout.
         .okHttpClient {
             okhttp3.OkHttpClient.Builder().addInterceptor { chain ->

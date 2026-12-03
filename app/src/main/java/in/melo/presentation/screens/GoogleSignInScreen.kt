@@ -1,5 +1,14 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.screens
 
+import `in`.melo.presentation.components.MeloTopBar
 import `in`.melo.presentation.icons.MeloIcons
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
@@ -12,7 +21,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -22,8 +30,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +54,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import `in`.melo.presentation.components.MeloSpinner
 
 /** Google's sign-in page, then music.youtube.com: the cookies it leaves open the account's playlists. */
 private const val SIGN_IN_URL = "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&passive=true" +
@@ -156,17 +163,12 @@ fun GoogleSignInScreen(model: MeloModel, navController: NavHostController) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                // Same black as the page, also once content scrolls under it.
-                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                ),
+            MeloTopBar(
+                // Same black as the page.
+                containerColor = MaterialTheme.colorScheme.background,
                 title = { Text(stringResource(R.string.google_signin_title)) },
                 navigationIcon = {
-                    IconButton(onClick = ::leave) {
-                        Icon(MeloIcons.ArrowBack, stringResource(R.string.action_cancel))
-                    }
+                    `in`.melo.presentation.components.MeloIconButton(icon = MeloIcons.ArrowBack, contentDescription = stringResource(R.string.action_cancel), onClick = ::leave)
                 },
             )
         },
@@ -211,7 +213,7 @@ fun GoogleSignInScreen(model: MeloModel, navController: NavHostController) {
             )
             if (checking) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    ContainedLoadingIndicator()
+                    MeloSpinner()
                     Text(stringResource(R.string.google_signin_checking), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
                 }
             }

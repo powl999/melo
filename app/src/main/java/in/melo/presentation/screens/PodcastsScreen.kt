@@ -1,5 +1,15 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.screens
 
+import `in`.melo.presentation.components.MeloTopBar
+import `in`.melo.presentation.components.MeloPullToRefreshBox
 import androidx.compose.foundation.layout.offset
 import `in`.melo.ui.theme.separator
 import androidx.compose.ui.geometry.Offset
@@ -28,19 +38,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,6 +95,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import `in`.melo.presentation.components.MeloFilledIconButton
+import `in`.melo.presentation.components.MeloTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -168,7 +174,7 @@ fun PodcastsScreen(model: MeloModel, navController: NavHostController, paddingVa
             `in`.melo.presentation.components.StatusBarFade { topBarScroll.fraction }
         },
     ) { innerPadding ->
-        PullToRefreshBox(
+        MeloPullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { model.refreshPodcastFeed() },
             modifier = Modifier.fillMaxSize().background(`in`.melo.presentation.components.pageBackground()),
@@ -187,7 +193,7 @@ fun PodcastsScreen(model: MeloModel, navController: NavHostController, paddingVa
                         Modifier.fillMaxWidth().padding(horizontal = MeloLayout.PageGutter),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        OutlinedTextField(
+                        MeloTextField(
                             value = query,
                             onValueChange = { query = it },
                             modifier = Modifier.fillMaxWidth(),
@@ -198,13 +204,8 @@ fun PodcastsScreen(model: MeloModel, navController: NavHostController, paddingVa
                                 { IconButton(onClick = { query = "" }) { Icon(MeloIcons.Close, stringResource(R.string.action_cancel)) } }
                             } else null,
                             placeholder = { Text(stringResource(R.string.podcasts_search_hint)) },
-                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                                unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                                focusedContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
-                                unfocusedContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
-                            ),
                         )
+                        if (!showingSearch && settings.audiobooksEnabled) AudiobooksEntry { navController.navigateSafely(Screen.Audiobooks.route) }
                     }
                 }
                 if (showingSearch && searching) {
@@ -303,6 +304,31 @@ fun PodcastsScreen(model: MeloModel, navController: NavHostController, paddingVa
     MusicOptionsHost(ui, navController, optionsFor) { optionsFor = null }
 }
 
+/** The way into LibriVox's free audiobooks, which sit beside the podcasts as spoken word. */
+@Composable
+private fun AudiobooksEntry(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MeloLayout.CardShape,
+        color = `in`.melo.presentation.components.pageCardColor(MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Row(
+            Modifier.padding(horizontal = MeloLayout.Space4, vertical = MeloLayout.Space3),
+            horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space3),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(MeloIcons.LibraryMusic, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.audiobooks_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.audiobooks_entry_subtitle), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(MeloIcons.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PodcastShelfSection(
@@ -340,11 +366,13 @@ private fun PodcastCard(
     val interactions = remember { MutableInteractionSource() }
     val titleBlockHeight = with(LocalDensity.current) { 44.sp.toDp() }
     val subtitleBlockHeight = with(LocalDensity.current) { 40.sp.toDp() }
-    Card(
+    Box(
         modifier = Modifier
             .width(168.dp)
             .homePress(interactions)
             .artworkOutline(MeloLayout.CardShape)
+            .clip(MeloLayout.CardShape)
+            .background(MaterialTheme.colorScheme.surface)
             .combinedClickable(role = Role.Button, interactionSource = interactions, indication = null, onClick = onClick, onLongClick = onLongPress)
             .semantics {
                 contentDescription = listOf(item.title, item.subtitle, item.note)
@@ -352,8 +380,6 @@ private fun PodcastCard(
                     .joinToString(", ")
                 role = Role.Button
             },
-        shape = MeloLayout.CardShape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box {
@@ -364,7 +390,7 @@ private fun PodcastCard(
                     modifier = Modifier.fillMaxWidth().aspectRatio(if (episode) 16f / 9f else 1f),
                 )
                 if (episode) {
-                    FilledIconButton(
+                    MeloFilledIconButton(
                         onClick = onClick,
                         modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(40.dp),
                     ) {
@@ -439,7 +465,7 @@ fun PodcastDetailScreen(model: MeloModel, navController: NavHostController, brow
     }
     `in`.melo.presentation.components.MeloPageScaffold(
         topBar = {
-            TopAppBar(
+            MeloTopBar(
                 title = {
                     Text(
                         podcast?.item?.title ?: stringResource(R.string.podcasts_title),
@@ -448,25 +474,23 @@ fun PodcastDetailScreen(model: MeloModel, navController: NavHostController, brow
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = { navController.navigateUp() }) {
-                        Icon(MeloIcons.ArrowBack, stringResource(R.string.podcasts_back))
-                    }
+                    `in`.melo.presentation.components.MeloIconButton(icon = MeloIcons.ArrowBack, contentDescription = stringResource(R.string.podcasts_back), onClick = { navController.navigateUp() })
                 },
-                colors = `in`.melo.presentation.components.meloPageBarColors(),
             )
         },
     ) { innerPadding ->
-        PullToRefreshBox(
+        MeloPullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { retry += 1 },
-            modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding()),
+            modifier = Modifier.fillMaxSize(),
+            indicatorTop = innerPadding.calculateTopPadding(),
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = MeloLayout.PageGutter,
                     end = MeloLayout.PageGutter,
-                    top = 12.dp,
+                    top = innerPadding.calculateTopPadding() + 12.dp,
                     bottom = 38.dp + MiniPlayerHeight,
                 ),
                 verticalArrangement = Arrangement.spacedBy(MeloLayout.Space4),
@@ -492,7 +516,7 @@ fun PodcastDetailScreen(model: MeloModel, navController: NavHostController, brow
                         Text(stringResource(R.string.podcasts_episodes), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     }
                     item(key = "podcast_episode_search") {
-                        OutlinedTextField(
+                        MeloTextField(
                             value = episodeQuery,
                             onValueChange = { episodeQuery = it },
                             modifier = Modifier.fillMaxWidth(),
@@ -568,7 +592,7 @@ private fun PodcastEpisodeRow(episode: Music, onClick: () -> Unit, onLongPress: 
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (episode.note.isNotBlank()) Text(episode.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            FilledIconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
+            MeloFilledIconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
                 Icon(MeloIcons.PlayArrow, contentDescription = stringResource(R.string.podcasts_play_episode))
             }
         }

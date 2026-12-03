@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import `in`.melo.ui.glass.MeloAlertDialog
@@ -6,6 +14,10 @@ import `in`.melo.ui.theme.MeloAlpha
 import android.widget.Toast
 import `in`.melo.data.model.Song
 import `in`.melo.data.model.Lyrics
+import `in`.melo.data.lyrics.LyricsTranslation
+import `in`.melo.data.lyrics.translationLanguageName
+import `in`.melo.data.preferences.SettingsStore
+import androidx.compose.ui.platform.LocalConfiguration
 import `in`.melo.R
 import androidx.activity.compose.BackHandler
 import `in`.melo.presentation.components.scoped.LyricsPredictiveBackHandler
@@ -130,13 +142,12 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.text.style.TextOverflow
 import `in`.melo.presentation.components.subcomps.PlayingEqIcon
 import `in`.melo.utils.MultiLangRomanizer
 import `in`.melo.ui.theme.MeloLayout
+import `in`.melo.ui.theme.MeloTextSize
 
 internal data class LyricsSheetColors(
     val container: Color,
@@ -246,7 +257,6 @@ fun LyricsSheet(
     isImmersiveTemporarilyDisabled: Boolean,
     onSetImmersiveTemporarilyDisabled: (Boolean) -> Unit,
     onSaveLyricsToFile: (Song, Lyrics, Boolean) -> Unit,
-    onTranslateViaAi: () -> Unit,
     // BottomToggleRow Params
     isShuffleEnabled: Boolean,
     repeatMode: Int,
@@ -261,6 +271,8 @@ fun LyricsSheet(
     autoscrollAnimationSpec: AnimationSpec<Float>? = null, // null = auto-detect from preference
     /** The player's artwork backdrop; when given, the lyrics sit on it in white with glass controls. */
     backdrop: (@Composable (Modifier) -> Unit)? = null,
+    /** The position bar's style, the same one the player's own bar wears. */
+    progressStyle: String = `in`.melo.data.preferences.AppSettings.PROGRESS_PLAIN,
     /** Slides itself in; off when the player's own fold into the header brings it in. */
     animateIn: Boolean = true,
     /** Takes back presses; off while it is on its way out. */
@@ -298,28 +310,36 @@ fun LyricsSheet(
     val stablePlayerState by stablePlayerStateFlow.collectAsStateWithLifecycle()
     val sheetColors = remember(colorScheme) { lyricsSheetColors(colorScheme) }
     val onArtwork = backdrop != null
-    val backgroundColor = if (onArtwork) Color.White.copy(alpha = 0.14f) else sheetColors.controlContainer
-    val onBackgroundColor = if (onArtwork) Color.White else sheetColors.controlContent
+    // Over the artwork the lyrics wear the player's ink: white with a cast of the cover's hue.
+    val artInk = `in`.melo.presentation.components.player.rememberPlayerInk()
+    val backgroundColor = if (onArtwork) artInk.copy(alpha = 0.14f) else sheetColors.controlContainer
+    val onBackgroundColor = if (onArtwork) artInk else sheetColors.controlContent
     val containerColor = sheetColors.container
-    val contentColor = if (onArtwork) Color.White else sheetColors.content
-    val accentColor = if (onArtwork) Color.White else sheetColors.accent
+    val contentColor = if (onArtwork) artInk else sheetColors.content
+    val accentColor = if (onArtwork) artInk else sheetColors.accent
     val onAccentColor = if (onArtwork) Color(0xFF101010) else sheetColors.accentContent
     val reducedMotion = `in`.melo.presentation.utils.LocalReducedMotion.current
-    val lyricHighlightColor = sheetColors.lyricHighlight
-    val playPauseColor = if (onArtwork) Color.White else sheetColors.playPauseContainer
+    val lyricHighlightColor = if (onArtwork) artInk else sheetColors.lyricHighlight
+    val playPauseColor = if (onArtwork) artInk else sheetColors.playPauseContainer
     val onPlayPauseColor = if (onArtwork) Color(0xFF101010) else sheetColors.playPauseContent
     val chromeDark = onArtwork || containerColor.luminance() < 0.5f
 
     val isLoadingLyrics by remember(stablePlayerState) { derivedStateOf { stablePlayerState.isLoadingLyrics } }
-    val lyrics by remember(stablePlayerState) { derivedStateOf { stablePlayerState.lyrics } }
+    val sourceLyrics by remember(stablePlayerState) { derivedStateOf { stablePlayerState.lyrics } }
     val isPlaying by remember(stablePlayerState) { derivedStateOf { stablePlayerState.isPlaying } }
     val isBuffering by remember(stablePlayerState) { derivedStateOf { stablePlayerState.isBuffering } }
     val showPause by remember(isPlaying, isBuffering) { derivedStateOf { isPlaying && !isBuffering } }
     val currentSong by remember(stablePlayerState) { derivedStateOf { stablePlayerState.currentSong } }
 
+    // A translation asked for from the menu sits on top of the song's lyrics until the song or its
+    // lyrics change; everything below reads the translated copy.
+    var translatedLyrics by remember(currentSong?.id, sourceLyrics) { mutableStateOf<Lyrics?>(null) }
+    var translating by remember(currentSong?.id, sourceLyrics) { mutableStateOf(false) }
+    val lyrics = translatedLyrics ?: sourceLyrics
+
     val hasTranslatedLyrics = remember(lyrics) {
-        // Translated lyrics read same timestamp on the lrc, not possible in plain type lyrics
-        lyrics?.synced?.any { !it.translation.isNullOrBlank() } == true
+        lyrics?.synced?.any { !it.translation.isNullOrBlank() } == true ||
+            lyrics?.plainTranslations?.any { !it.isNullOrBlank() } == true
     }
 
     val hasRomanizedLyrics = remember(lyrics) {
@@ -381,6 +401,14 @@ fun LyricsSheet(
         keepScreenOnFlow.collect { keepScreenOn = it }
     }
     val coroutineScope = rememberCoroutineScope()
+    val translationSetting by remember(context) { SettingsStore.get(context).settings.map { it.lyricsTranslationLanguage } }
+        .collectAsStateWithLifecycle(initialValue = "")
+    val appLocale = LocalConfiguration.current.locales[0]
+    val translationTarget = translationSetting.ifBlank { LyricsTranslation.appTarget(appLocale) }
+    val translationLanguageName = remember(translationTarget, appLocale) { translationLanguageName(translationTarget, appLocale) }
+    val translatingMessage = stringResource(R.string.lyrics_translating_to, translationLanguageName)
+    val alreadyInLanguageMessage = stringResource(R.string.lyrics_already_in_language, translationLanguageName)
+    val translationUnavailableMessage = stringResource(R.string.lyrics_translation_unavailable)
 
     // Apply FLAG_KEEP_SCREEN_ON via the window when enabled
     val view = LocalView.current
@@ -522,13 +550,13 @@ fun LyricsSheet(
     
     // Large, heavy lines: the lyrics are the screen, not a caption on it.
     val syncedTextStyle = lyricsTextStyle.copy(
-        fontSize = 34.sp * fontScale,
+        fontSize = MeloTextSize.Display * fontScale,
         lineHeight = 41.sp * fontScale,
         fontWeight = FontWeight.ExtraBold,
         letterSpacing = (-0.3).sp,
     )
     val plainTextStyle = lyricsTextStyle.copy(
-        fontSize = 30.sp,
+        fontSize = MeloTextSize.LyricLine,
         lineHeight = 38.sp,
         fontWeight = FontWeight.ExtraBold,
         letterSpacing = (-0.3).sp,
@@ -705,17 +733,6 @@ fun LyricsSheet(
     ) { paddingValues ->
         Box(modifier = Modifier.fillMaxSize()) {
             backdrop?.invoke(Modifier.fillMaxSize())
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = paddingValues.calculateTopPadding())
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) {
-                    resetImmersiveTimer()
-                }
-        ) {
             val initialSyncedLineIndex = remember(lyrics, playbackPositionFlow, lyricsSyncOffset) {
                 resolveCurrentLineIndex(
                     lines = lyrics?.synced.orEmpty(),
@@ -747,11 +764,18 @@ fun LyricsSheet(
             // them back; the upper lines still seek, and a drag still scrolls.
             val showControlsLabel = stringResource(R.string.lyrics_show_controls)
             val hiddenControls = immersiveMode && !picker.picking
+            val lyricsTapModifier = Modifier
+                .fillMaxSize()
+                .padding(top = paddingValues.calculateTopPadding())
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    resetImmersiveTimer()
+                }
+            val lyricsPane: @Composable (Modifier) -> Unit = { paneModifier ->
             Box(
-                modifier = Modifier
-                    .align(Alignment.Start)
-                    .weight(1f)
-                    .fillMaxWidth()
+                modifier = paneModifier
                     .revealLyricsControlsOnTap(enabled = hiddenControls, onReveal = { resetImmersiveTimer() })
                     .semantics {
                         if (hiddenControls) {
@@ -795,7 +819,7 @@ fun LyricsSheet(
                                                 style = MaterialTheme.typography.titleMedium
                                             )
                                             Spacer(modifier = Modifier.height(8.dp))
-                                            LinearWavyProgressIndicator(
+                                            MeloProgressBar(
                                                 trackColor = accentColor.copy(alpha = MeloAlpha.Disabled),
                                                 color = accentColor,
                                                 modifier = Modifier.width(100.dp)
@@ -883,13 +907,14 @@ fun LyricsSheet(
                                     val picked = picker.picking && index in picker.picks
                                     PlainLyricsLine(
                                         line = line,
+                                        translation = lyrics?.plainTranslations?.getOrNull(index),
                                         style = plainTextStyle,
                                         lyricsAlignment = lyricsAlignment,
                                         showTranslation = if (hasTranslatedLyrics) showLyricsTranslation else true,
                                         showRomanization = if (hasRomanizedLyrics) showLyricsRomanization else true,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(MeloLayout.CornerControl))
                                             .background(contentColor.copy(alpha = if (picked) 0.14f else 0f))
                                             .combinedClickable(
                                                 onClick = { if (picker.picking) picker.toggle(index) },
@@ -921,16 +946,10 @@ fun LyricsSheet(
                     LyricsShareSheet(request = request, onDismiss = { shareRequest = null })
                 }
             }
-
-            // Controls Section (Auto-hide in immersive mode)
-            AnimatedVisibility(
-                visible = !immersiveMode,
-                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
-            ) {
+            }
+            val controlsPane: @Composable (Modifier) -> Unit = { columnModifier ->
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
+                    modifier = columnModifier
                         .then(if (onArtwork) Modifier else Modifier.background(containerColor))
                         .padding(bottom = paddingValues.calculateBottomPadding() + 10.dp, end = 16.dp, start = 16.dp)
                         .pointerInput(Unit) {
@@ -968,6 +987,8 @@ fun LyricsSheet(
                     totalDuration = stablePlayerState.totalDuration,
                     ink = contentColor,
                     isPlaying = isPlaying,
+                    style = progressStyle,
+                    artworkUrl = currentSong?.albumArtUriString,
                     onSeekTo = onSeekTo,
                     onSeekPreviewChange = { previewSeekPositionMs = it },
                     modifier = Modifier.padding(horizontal = 8.dp),
@@ -1041,7 +1062,39 @@ fun LyricsSheet(
                 }
              }
             }
-        }
+            // Landscape has the height for a few lines only, so the lyrics take the start side and
+            // the controls stand in a panel at the end, which immersive mode folds away.
+            val wideLyrics = LocalConfiguration.current.orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            if (wideLyrics) {
+                Row(lyricsTapModifier) {
+                    lyricsPane(Modifier.weight(1f).fillMaxHeight())
+                    AnimatedVisibility(
+                        visible = !immersiveMode,
+                        enter = androidx.compose.animation.expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
+                        exit = androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut()
+                    ) {
+                        Box(
+                            Modifier.width(LandscapeLyricsControlsWidth).fillMaxHeight(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            controlsPane(Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            } else {
+                Column(lyricsTapModifier) {
+                    lyricsPane(Modifier.align(Alignment.Start).weight(1f).fillMaxWidth())
+                    // Controls Section (Auto-hide in immersive mode)
+                    AnimatedVisibility(
+                        visible = !immersiveMode,
+                        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
+                    ) {
+                        controlsPane(Modifier.fillMaxWidth())
+                    }
+                }
+            }
 
         if (showMoreSheet) {
             MaterialTheme(
@@ -1060,7 +1113,32 @@ fun LyricsSheet(
                         wasResetTriggered = true
                         resetLyricsForCurrentSong()
                     },
-                    onTranslateViaAi = onTranslateViaAi,
+                    isTranslated = translatedLyrics != null,
+                    isTranslating = translating,
+                    translationLanguageName = translationLanguageName,
+                    onTranslate = {
+                        val song = currentSong
+                        val source = sourceLyrics
+                        when {
+                            translatedLyrics != null -> translatedLyrics = null
+                            translating || song == null || source == null -> Unit
+                            else -> {
+                                translating = true
+                                Toast.makeText(context, translatingMessage, Toast.LENGTH_SHORT).show()
+                                coroutineScope.launch {
+                                    val result = LyricsTranslation.translate(song.id, LyricsTranslation.sourceLines(source), translationTarget)
+                                    translating = false
+                                    when (result) {
+                                        is LyricsTranslation.Result.Translated -> translatedLyrics = LyricsTranslation.apply(source, result.lines)
+                                        is LyricsTranslation.Result.SameLanguage ->
+                                            Toast.makeText(context, alreadyInLanguageMessage, Toast.LENGTH_SHORT).show()
+                                        LyricsTranslation.Result.Unavailable ->
+                                            Toast.makeText(context, translationUnavailableMessage, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        }
+                    },
                     onToggleSyncControls = {
                         resetImmersiveTimer()
                         showSyncControls = !showSyncControls
@@ -1174,6 +1252,9 @@ fun LyricsSheet(
     }
 }
 
+/** The controls panel beside the lyrics in landscape. */
+private val LandscapeLyricsControlsWidth = 360.dp
+
 /** A plain lyrics entry's words, its romanization and its translation ("" when absent). */
 internal fun splitPlainLyric(line: String): Triple<String, String, String> {
     val parts = line.split("\n")
@@ -1216,10 +1297,12 @@ internal fun pickableLyricLines(
     val plain = lyrics.plain ?: return emptyList()
     val romanizationShown = if (hasRomanized) showRomanization else true
     val translationShown = if (hasTranslated) showTranslation else true
-    return plain.map { entry ->
-        val (primary, romanization, translation) = splitPlainLyric(entry)
+    return plain.mapIndexed { index, entry ->
+        val (primary, romanization, ownTranslation) = splitPlainLyric(entry)
+        val asked = lyrics.plainTranslations
+        val translation = if (asked != null) asked.getOrNull(index)?.takeIf { it.isNotBlank() } else ownTranslation
         val sub = romanization.takeIf { romanizationShown && it.isNotBlank() }
-            ?: translation.takeIf { translationShown && it.isNotBlank() }
+            ?: translation?.takeIf { translationShown && it.isNotBlank() }
         PickableLine(text = primary, subText = sub, timing = null)
     }
 }
@@ -1229,6 +1312,8 @@ fun PlainLyricsLine(
     line: String,
     style: TextStyle,
     lyricsAlignment: String = "left",
+    /** A translation from the lyrics menu; it replaces one carried inside [line]. */
+    translation: String? = null,
     showTranslation: Boolean = true,
     showRomanization: Boolean = true,
     modifier: Modifier = Modifier
@@ -1240,8 +1325,9 @@ fun PlainLyricsLine(
         MultiLangRomanizer.isScriptThatNeedsRomanization(primaryText)
     }
 
-    val translationText = remember(sanitizedLines, primaryText, isRomanizedScript) {
-        if (sanitizedLines.size > 1) {
+    val translationText = remember(sanitizedLines, primaryText, isRomanizedScript, translation) {
+        if (!translation.isNullOrBlank()) sanitizeLyricLineText(translation)
+        else if (sanitizedLines.size > 1) {
             val firstExtra = sanitizedLines[1]
             val rest = if (sanitizedLines.size > 2) sanitizedLines.drop(2).joinToString("\n") { sanitizeLyricLineText(it) } else ""
             

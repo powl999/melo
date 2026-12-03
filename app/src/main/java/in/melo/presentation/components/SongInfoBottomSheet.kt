@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import `in`.melo.ui.theme.controlFill
@@ -110,6 +118,10 @@ fun SongInfoBottomSheet(
     removeFromListTrigger: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null,
     onRemoveFromDial: (() -> Unit)? = null,
+    onAutomixOverview: (() -> Unit)? = null,
+    /** The preferred canvas ([AppSettings.CANVAS_APPLE] or [AppSettings.CANVAS_SPOTIFY]) for the playing track, else null. */
+    preferredCanvas: String? = null,
+    onPreferredCanvasChange: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -187,6 +199,34 @@ fun SongInfoBottomSheet(
                 shape = infoShape,
                 onClick = if (catalogPages) onNavigateToArtist else null,
             )
+            }
+            onAutomixOverview?.let { open ->
+                MeloButton(
+                    text = stringResource(R.string.automix_overview),
+                    onClick = { onDismiss(); open() },
+                    modifier = Modifier.fillMaxWidth(),
+                    size = MeloButtonSize.Medium,
+                    style = MeloButtonStyle.Text,
+                )
+            }
+            preferredCanvas?.let { current ->
+                val spotify = current == `in`.melo.data.preferences.AppSettings.CANVAS_SPOTIFY
+                // Switches in place: the sheet stays open, so the new choice reads back at once.
+                MeloButton(
+                    text = stringResource(
+                        R.string.player_canvas_source,
+                        stringResource(if (spotify) R.string.canvas_source_spotify else R.string.canvas_source_apple),
+                    ),
+                    onClick = {
+                        onPreferredCanvasChange(
+                            if (spotify) `in`.melo.data.preferences.AppSettings.CANVAS_APPLE
+                            else `in`.melo.data.preferences.AppSettings.CANVAS_SPOTIFY,
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    size = MeloButtonSize.Medium,
+                    style = MeloButtonStyle.Text,
+                )
             }
             if (removeFromListTrigger != null) {
                 MeloButton(
@@ -442,8 +482,7 @@ private fun SongInfoSegmentedListItem(
         shape = shape,
         color = Color.Transparent,
     ) {
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        MeloListItem(
             headlineContent = { Text(headline) },
             supportingContent = { Text(supporting) },
             leadingContent = {
@@ -558,7 +597,7 @@ private fun Row1Actions(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space3)
     ) {
-        FilledTonalButton(
+        MeloFilledButton(
             modifier = Modifier
                 .weight(weightPlay)
                 .heightIn(min = 80.dp),
@@ -570,7 +609,7 @@ private fun Row1Actions(
             shape = playButtonShape,
             interactionSource = playInteractionSource,
             onClick = {
-                if (clickPending) return@FilledTonalButton
+                if (clickPending) return@MeloFilledButton
                 clickPending = true
                 playVisualPressed = true
                 coroutineScope.launch {
@@ -596,12 +635,12 @@ private fun Row1Actions(
             )
         }
 
-        if (onToggleFavorite != null) FilledIconButton(
+        if (onToggleFavorite != null) MeloFilledIconButton(
             modifier = Modifier
                 .weight(weightFavorite)
                 .fillMaxHeight(),
             onClick = {
-                if (clickPending) return@FilledIconButton
+                if (clickPending) return@MeloFilledIconButton
                 clickPending = true
                 favoriteVisualPressed = true
                 coroutineScope.launch {
@@ -627,12 +666,12 @@ private fun Row1Actions(
             )
         }
 
-        if (onShareClick != null) FilledTonalIconButton(
+        if (onShareClick != null) MeloTonalIconButton(
             modifier = Modifier
                 .weight(weightShare)
                 .fillMaxHeight(),
             onClick = {
-                if (clickPending) return@FilledTonalIconButton
+                if (clickPending) return@MeloTonalIconButton
                 clickPending = true
                 shareVisualPressed = true
                 coroutineScope.launch {
@@ -713,7 +752,7 @@ private fun Row2Actions(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space3)
     ) {
-        FilledTonalButton(
+        MeloFilledButton(
             modifier = Modifier
                 .weight(weightQueue)
                 .heightIn(min = 66.dp),
@@ -722,7 +761,7 @@ private fun Row2Actions(
             shape = CircleShape,
             interactionSource = queueInteractionSource,
             onClick = {
-                if (clickPending) return@FilledTonalButton
+                if (clickPending) return@MeloFilledButton
                 clickPending = true
                 queueVisualPressed = true
                 coroutineScope.launch {
@@ -747,7 +786,7 @@ private fun Row2Actions(
             )
         }
 
-        FilledTonalButton(
+        MeloFilledButton(
             modifier = Modifier
                 .weight(weightNext)
                 .heightIn(min = 66.dp),
@@ -756,7 +795,7 @@ private fun Row2Actions(
             shape = CircleShape,
             interactionSource = nextInteractionSource,
             onClick = {
-                if (clickPending) return@FilledTonalButton
+                if (clickPending) return@MeloFilledButton
                 clickPending = true
                 nextVisualPressed = true
                 coroutineScope.launch {

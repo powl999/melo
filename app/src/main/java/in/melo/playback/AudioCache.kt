@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.playback
 
 import android.content.Context
@@ -74,6 +82,11 @@ object AudioCache {
 
     /** True when the whole file can be read back without the service. */
     fun isAvailableOffline(context: Context, trackId: String): Boolean {
+        // A finished download counts whatever quality it was kept at; a capped one has no index file.
+        val downloaded = runCatching {
+            DownloadCenter.manager(context).downloadIndex.getDownload(trackId)?.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED
+        }.getOrDefault(false)
+        if (downloaded) return true
         val file = AudioIndex.get(context).record(trackId)?.file ?: return false
         return isFileComplete(context, file.hex, file.expectedBytes)
     }

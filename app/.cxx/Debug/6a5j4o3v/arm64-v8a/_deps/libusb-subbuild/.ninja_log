@@ -1,0 +1,21 @@
+# ninja log v5
+0	10	1796283624915583448	libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-mkdir	d8d3d9216aa1e3c8
+0	10	1796283624915583448	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/libusb-subbuild/libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-mkdir	d8d3d9216aa1e3c8
+10	401	1796283625307590396	libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-download	5bac58d7e12709c8
+10	401	1796283625307590396	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/libusb-subbuild/libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-download	5bac58d7e12709c8
+401	404	1796283625310590449	libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-update	84d97844c4165811
+401	404	1796283625310590449	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/libusb-subbuild/libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-update	84d97844c4165811
+404	407	1796283625313590502	libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-patch	35f5aabe2a22bd80
+404	407	1796283625313590502	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/libusb-subbuild/libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-patch	35f5aabe2a22bd80
+407	411	1796283625316590555	libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-configure	90c895c807fcbccf
+407	411	1796283625316590555	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/libusb-subbuild/libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-configure	90c895c807fcbccf
+411	414	1796283625319590609	libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-build	3c6162e78a59371d
+411	414	1796283625319590609	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/libusb-subbuild/libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-build	3c6162e78a59371d
+414	417	1796283625323590679	libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-install	72859f41c7c8d017
+414	417	1796283625323590679	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/libusb-subbuild/libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-install	72859f41c7c8d017
+417	420	1796283625326590733	libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-test	1e0eb6ae2f4bc70b
+417	420	1796283625326590733	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/libusb-subbuild/libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-test	1e0eb6ae2f4bc70b
+420	425	1796283625330590804	CMakeFiles/libusb-populate-complete	2bfc46201b7ebf7e
+420	425	1796283625330590804	libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-done	2bfc46201b7ebf7e
+420	425	1796283625330590804	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/libusb-subbuild/CMakeFiles/libusb-populate-complete	2bfc46201b7ebf7e
+420	425	1796283625330590804	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/libusb-subbuild/libusb-populate-prefix/src/libusb-populate-stamp/libusb-populate-done	2bfc46201b7ebf7e

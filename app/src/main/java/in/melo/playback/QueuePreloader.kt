@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.playback
 
 import android.content.Context
@@ -29,7 +37,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
-import java.io.IOException
 
 /** Reads the next queued tracks ahead into the recent cache, from YouTube Music. */
 @UnstableApi
@@ -121,7 +128,9 @@ internal class QueuePreloader(
             val writer = CacheWriter(youtubeSources.createDataSourceForDownloading(), spec, null, null)
             try { withContext(Dispatchers.IO) { runInterruptible { writer.cache() } } }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: IOException) { /* Played from the network when its turn comes. */ }
+            // Played from the network when its turn comes; a track that cannot be read ahead is the
+            // player's to report, never a reason to stop the app.
+            catch (_: Exception) { }
             finally { writer.cancel() }
         }
     }
@@ -165,11 +174,22 @@ internal class PlaybackRecovery(
     // again at every retry, and would otherwise stop and restart forever.
     override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) { attempts = 0 }
 
+    override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) skippedInARow = 0 }
+
     override fun onPlayerError(error: PlaybackException) {
         retry?.cancel()
+        permanentYouTubeFailure(error)?.let { failure -> if (player.playWhenReady) { skipUnplayable(failure); return } }
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastFailureAt > STABLE_PLAYBACK_MS) attempts = 0
         lastFailureAt = now
+        if (AudioOutputPolicy.isDecoderFailure(error) && !AudioOutputPolicy.softwareDecodersOnly) {
+            // Retrying the same decoder fails the same way; the software one is slower but dependable.
+            AudioOutputPolicy.softwareDecodersOnly = true
+            `in`.melo.data.diagnostics.DiagnosticLog.record("decoder", "software decoders after ${error.errorCodeName}")
+            `in`.melo.data.CrashReporting.nonFatal("decoder fallback: ${error.errorCodeName}", error)
+            if (player.playWhenReady) retry = scope.launch { if (player.playerError != null) player.prepare() }
+            return
+        }
         if (!player.playWhenReady) return
         if (!NetworkMonitor.online.value) { skipToAvailable(); return }
         if (attempts >= MAX_ATTEMPTS || (!error.isConnectionFailure() && !error.hasTimeout())) return
@@ -177,6 +197,29 @@ internal class PlaybackRecovery(
         retry = scope.launch {
             delay(attempts * RETRY_STEP_MS)
             if (player.playerError != null) player.prepare()
+        }
+    }
+
+    private var skippedInARow = 0
+
+    /**
+     * Moves past a track YouTube will never play, telling the listener why. Every other listener hears
+     * the error first, so a copy that falls back to YouTube is left to do so. A queue of nothing but
+     * such tracks stops after [MAX_SKIPS_IN_A_ROW] rather than running through all of it.
+     */
+    private fun skipUnplayable(failure: `in`.melo.data.youtube.YouTubeFailure) {
+        val index = player.currentMediaItemIndex
+        val (reason, claimant) = PlaybackSkips.reasonOf(failure)
+        val skip = PlaybackSkips.Skip(player.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty(), reason, claimant)
+        `in`.melo.data.diagnostics.DiagnosticLog.record("skip", "reason=${reason.name.lowercase()} status=${failure.status}")
+        `in`.melo.data.CrashReporting.nonFatal("track skipped: ${reason.name.lowercase()}", failure)
+        retry = scope.launch {
+            delay(SKIP_SETTLE_MS)
+            if (player.currentMediaItemIndex != index || player.playerError == null) return@launch
+            PlaybackSkips.announce(skip)
+            if (++skippedInARow > MAX_SKIPS_IN_A_ROW || !player.hasNextMediaItem()) return@launch
+            player.seekToNextMediaItem()
+            player.prepare()
         }
     }
 
@@ -209,6 +252,8 @@ internal class PlaybackRecovery(
 
     private companion object {
         const val MAX_ATTEMPTS = 4
+        const val MAX_SKIPS_IN_A_ROW = 10
+        const val SKIP_SETTLE_MS = 300L
         const val RETRY_STEP_MS = 1_500L
         const val STABLE_PLAYBACK_MS = 60_000L
     }
@@ -219,9 +264,7 @@ internal class PlaybackRecovery(
 internal class ResilientLoadPolicy : DefaultLoadErrorHandlingPolicy() {
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
         // A track YouTube Music does not have, or refuses to every client, will not appear by retrying.
-        val youtube = generateSequence<Throwable>(loadErrorInfo.exception) { it.cause }.take(8)
-            .filterIsInstance<`in`.melo.data.youtube.YouTubeFailure>().firstOrNull()
-        if (youtube != null && youtube.status in PERMANENT_YOUTUBE_FAILURES) return C.TIME_UNSET
+        if (permanentYouTubeFailure(loadErrorInfo.exception) != null) return C.TIME_UNSET
         val base = super.getRetryDelayMsFor(loadErrorInfo)
         return if (base == C.TIME_UNSET) base else minOf(base, MAX_RETRY_DELAY_MS)
     }
@@ -231,12 +274,19 @@ internal class ResilientLoadPolicy : DefaultLoadErrorHandlingPolicy() {
         const val MAX_RETRY_DELAY_MS = 2_000L
         const val ONLINE_RETRIES = 6
         const val OFFLINE_RETRIES = 1
-        val PERMANENT_YOUTUBE_FAILURES = setOf("NO_MATCH", "NO_AUDIO_FORMAT", "ALL_CLIENTS_EXCLUDED", "UNPLAYABLE", "ERROR", "LOGIN_REQUIRED")
     }
 }
 
+private val PERMANENT_YOUTUBE_FAILURES = setOf("NO_MATCH", "NO_AUDIO_FORMAT", "ALL_CLIENTS_EXCLUDED", "UNPLAYABLE", "ERROR", "LOGIN_REQUIRED")
+
+/** The YouTube failure in [error]'s causes that retrying will not change, if there is one. */
+internal fun permanentYouTubeFailure(error: Throwable): `in`.melo.data.youtube.YouTubeFailure? =
+    generateSequence(error) { it.cause }.take(12)
+        .filterIsInstance<`in`.melo.data.youtube.YouTubeFailure>().firstOrNull()
+        ?.takeIf { it.status in PERMANENT_YOUTUBE_FAILURES }
+
 internal fun musicOf(item: MediaItem) = Music(item.mediaId, item.mediaMetadata.title?.toString().orEmpty(),
-    item.mediaMetadata.artist?.toString().orEmpty(), MusicKind.Track, imageUrl = item.mediaMetadata.artworkUri?.toString(),
+    item.mediaMetadata.artist?.toString().orEmpty(), MusicKind.Track, imageUrl = `in`.melo.playback.CarArtworkProvider.sourceOf(item.mediaMetadata.artworkUri),
     durationMs = item.mediaMetadata.extras?.getInt("duration") ?: 0, artwork = item.mediaMetadata.extras?.getInt("artwork") ?: 0,
     album = item.mediaMetadata.extras?.getString("album").orEmpty(), mediaUri = item.mediaMetadata.extras?.getString("mediaUri"),
     quality = item.mediaMetadata.extras?.getString("quality").orEmpty())

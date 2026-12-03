@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components.subcomps
 
 import `in`.melo.presentation.icons.MeloIcons
@@ -386,7 +394,8 @@ fun EnhancedSongListItem(
                         }
                         TrackDownloadIndicator(song.id, song.title)
                         Text(
-                            text = supportingText ?: LocalTrackQuality.current(song)?.let { "${song.displayArtist} · $it" } ?: song.displayArtist,
+                            text = supportingText ?: listOfNotNull(song.displayArtist, LocalTrackQuality.current(song))
+                                .filter { it.isNotBlank() }.joinToString(" · "),
                             style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                             color = secondaryContentColor,
                             maxLines = 1,

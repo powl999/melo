@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data
 
 import org.junit.Assert.assertEquals
@@ -24,6 +32,25 @@ class OfflineCacheTest {
         assertEquals(detail, decodeDetail(encodeDetail(detail)))
         assertNull(decodeLibrary("{}"))
         assertNull(decodeDetail("not json"))
+    }
+
+    /** A library.json written by an older version, with org.json and explicit nulls, still loads. */
+    @Test fun anOlderLibraryFileStillLoads() {
+        val older = org.json.JSONObject()
+            .put("playlists", org.json.JSONArray(encodePins(library.playlists)))
+            .put("albums", org.json.JSONArray(encodePins(library.albums)))
+            .put("artists", org.json.JSONArray(encodePins(library.artists)))
+            .put("savedTracks", org.json.JSONArray(encodePins(library.savedTracks + Music("x", "Gone", "", MusicKind.Track).copy(imageUrl = null))))
+            .put("savedTrackCount", library.savedTrackCount)
+            .put("savedTrackUris", org.json.JSONArray(library.savedTrackUris))
+            .put("savedTracksLoaded", library.savedTracksLoaded)
+            .put("somethingNewer", true)
+            .toString()
+        val decoded = decodeLibrary(older)!!
+        assertEquals(library.copy(savedTracks = library.savedTracks + Music("x", "Gone", "", MusicKind.Track)), decoded)
+        // An item of a kind this version does not know is left out, as before.
+        val unknownKind = older.replace("\"kind\":\"Album\"", "\"kind\":\"Hologram\"")
+        assertTrue(decodeLibrary(unknownKind)!!.albums.isEmpty())
     }
 
     @Test fun aLikeStaysVisibleWhateverAnOlderReadSays() {

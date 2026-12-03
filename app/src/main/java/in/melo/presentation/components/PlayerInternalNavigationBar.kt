@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import `in`.melo.data.TourTarget
@@ -22,6 +30,10 @@ import `in`.melo.ui.glass.meloGlass
 import `in`.melo.ui.glass.pillPlacement
 import `in`.melo.ui.glass.backdrop.backdrops.layerBackdrop
 import `in`.melo.ui.glass.backdrop.backdrops.rememberLayerBackdrop
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -143,8 +155,14 @@ private fun PlayerInternalNavigationItemsRow(
     navBarStyle: String,
     compactMode: Boolean,
     bottomBarPadding: Dp,
-    onSearchIconDoubleTap: () -> Unit
+    onSearchIconDoubleTap: () -> Unit,
+    foldProgress: () -> Float,
+    folded: Boolean,
+    onUnfold: () -> Unit,
+    split: Boolean,
 ) {
+    // Split, the fold narrows the bar to its tabs at the start instead of to the current tab's circle.
+    val circleProgress: () -> Float = if (split) ({ 0f }) else foldProgress
     val navBarInsetPadding = sanitizeNavigationBarBottomInset(
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     )
@@ -215,12 +233,15 @@ private fun PlayerInternalNavigationItemsRow(
         lastTickTab = selectedIndex
     }
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
+    // The bar's own size before any fold, for the tab row to keep its layout while the bar narrows.
+    val unfolded = remember { UnfoldedBarSize() }
+    val insetRoundedPx = with(density) { TabPillInset.roundToPx() }
     Box(rowModifier, contentAlignment = Alignment.Center) {
     // Unclipped: the lifted lens stands past the bar's edges, so it is drawn over the bar.
     Box(
         Modifier
             .then(
-                if (navBarStyle == NavBarStyle.FULL_WIDTH) Modifier
+                if (navBarStyle == NavBarStyle.FULL_WIDTH || split) Modifier
                 else Modifier.widthIn(max = MeloLayout.FloatingBarMaxWidth)
             )
             .fillMaxSize()
@@ -229,6 +250,8 @@ private fun PlayerInternalNavigationItemsRow(
     Box(
         Modifier
             .fillMaxSize()
+            .then(if (split) Modifier.narrowToStart(foldProgress, splitNavBarWidth(itemCount)) else Modifier)
+            .foldToCircle(circleProgress, FoldedTabDiameter, unfolded)
             .then(
                 if (page != null) Modifier.meloGlass(CircleShape, exportedBackdrop = if (glassPill) barGlass else null)
                 else Modifier.meloBarMaterial(CircleShape)
@@ -239,12 +262,25 @@ private fun PlayerInternalNavigationItemsRow(
     if (showPill && (!glassPill || pill.isFlat)) {
         FlatSelectionPill(
             color = pillColor,
-            modifier = Modifier.matchParentSize().pillPlacement(center = { pillCenter(pill.position) }, size = flatPillSize),
+            modifier = Modifier.matchParentSize()
+                .graphicsLayer { alpha = 1f - circleProgress().coerceIn(0f, 1f) }
+                .pillPlacement(center = { pillCenter(pill.position) }, size = flatPillSize),
         )
     }
     Row(
         modifier = Modifier
             .fillMaxSize()
+            // Laid out at the bar's unfolded size while it folds, so the tabs don't crowd together:
+            // the circle shows one corner of the row as it fades.
+            .layout { measurable, constraints ->
+                val width = (unfolded.width - insetRoundedPx * 2).coerceAtLeast(constraints.maxWidth)
+                val height = (unfolded.height - insetRoundedPx * 2).coerceAtLeast(constraints.maxHeight)
+                val placeable = measurable.measure(Constraints.fixed(width, height))
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    placeable.placeRelative(0, (constraints.maxHeight - height) / 2)
+                }
+            }
+            .graphicsLayer { alpha = (1f - circleProgress() * 2f).coerceIn(0f, 1f) }
             .onSizeChanged { rowSize = it }
             .then(if (glassPill) Modifier.layerBackdrop(tabRow) else Modifier)
             // Drag along the bar to carry the pill across tabs, ticking at each one.
@@ -397,8 +433,31 @@ private fun PlayerInternalNavigationItemsRow(
             )
         }
     }
+    // Folded, the bar is the current tab alone; a tap opens it back out.
+    val foldedItem = navItems.getOrNull(selectedIndex).takeIf { !split }
+    if (foldedItem != null) {
+        val label = stringResource(foldedItem.labelResId)
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = ((foldProgress() - 0.4f) / 0.6f).coerceIn(0f, 1f) }
+                .then(
+                    if (folded) Modifier.clickable(onClickLabel = label) {
+                        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                        onUnfold()
+                    } else Modifier
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = meloPainter(id = foldedItem.selectedIconResId?.takeIf { it != 0 } ?: foldedItem.iconResId),
+                contentDescription = if (folded) label else null,
+                tint = pageAccent(),
+            )
+        }
     }
-    if (glassPill && showPill && !pill.isFlat) {
+    }
+    if (glassPill && showPill && !pill.isFlat && (!folded || split)) {
         GlassSelectionPill(
             motion = pill,
             fillColor = pillColor,
@@ -417,6 +476,63 @@ private fun PlayerInternalNavigationItemsRow(
 /** How far the selection pill sits in from the bar's own edge. */
 private val TabPillInset = 4.dp
 
+/** The folded bar: a circle the mini player's height, at the bar's start edge. */
+internal val FoldedTabDiameter = MiniPlayerHeight
+
+/** Between the folded bar and the mini player docked beside it. */
+internal val FoldedTabGap = 8.dp
+
+/** How far the folded bar's circle and the gap after it push the mini player in from the bar's start. */
+internal val FoldedTabFootprint = FoldedTabDiameter + FoldedTabGap
+
+/** One tab's width in the landscape bar, which shows icons only. */
+private val SplitTabWidth = 64.dp
+
+/** The landscape bar's width with [tabs] tabs, the mini player docked beside it. */
+internal fun splitNavBarWidth(tabs: Int): Dp = SplitTabWidth * tabs.coerceAtLeast(1) + TabPillInset * 2
+
+/** The bar's padding inside its slot, either side: the mini player lines up with these edges while folded. */
+internal val NavBarSideInset = MeloLayout.Space3 + 8.dp
+
+private class UnfoldedBarSize {
+    var width = 0
+    var height = 0
+}
+
+/**
+ * Narrows the bar from its full width down to a circle of [diameter] at its start edge, centred
+ * on its height, as [progress] goes from 0 to 1. Measured every frame of the fold, and only then.
+ */
+private fun Modifier.foldToCircle(progress: () -> Float, diameter: Dp, unfolded: UnfoldedBarSize) =
+    layout { measurable, constraints ->
+        val fullWidth = constraints.maxWidth
+        val fullHeight = constraints.maxHeight
+        unfolded.width = fullWidth
+        unfolded.height = fullHeight
+        val p = progress().coerceIn(0f, 1f)
+        val side = diameter.roundToPx().coerceAtMost(minOf(fullWidth, fullHeight))
+        val width = (fullWidth + (side - fullWidth) * p).roundToInt()
+        val height = (fullHeight + (side - fullHeight) * p).roundToInt()
+        val placeable = measurable.measure(Constraints.fixed(width, height))
+        layout(fullWidth, fullHeight) {
+            placeable.placeRelative(0, (fullHeight - height) / 2)
+        }
+    }
+
+/**
+ * Narrows the bar from its full width to [width] at its start edge, at its full height, as
+ * [progress] goes from 0 to 1, so the tabs lay out again in what is left.
+ */
+private fun Modifier.narrowToStart(progress: () -> Float, width: Dp) =
+    layout { measurable, constraints ->
+        val fullWidth = constraints.maxWidth
+        val p = progress().coerceIn(0f, 1f)
+        val target = width.roundToPx().coerceAtMost(fullWidth)
+        val w = (fullWidth + (target - fullWidth) * p).roundToInt()
+        val placeable = measurable.measure(Constraints.fixed(w, constraints.maxHeight))
+        layout(fullWidth, constraints.maxHeight) { placeable.placeRelative(0, 0) }
+    }
+
 @Composable
 fun PlayerInternalNavigationBar(
     navController: NavHostController,
@@ -426,7 +542,13 @@ fun PlayerInternalNavigationBar(
     navBarStyle: String,
     compactMode: Boolean,
     bottomBarPadding: Dp = 0.dp,
-    onSearchIconDoubleTap: () -> Unit = {}
+    onSearchIconDoubleTap: () -> Unit = {},
+    /** 0 open, 1 folded down to the current tab; read as it changes. */
+    foldProgress: () -> Float = { 0f },
+    folded: Boolean = false,
+    onUnfold: () -> Unit = {},
+    /** Landscape: folding narrows the bar to its tabs at the start, the mini player beside it. */
+    split: Boolean = false,
 ) {
     PlayerInternalNavigationItemsRow(
         navController = navController,
@@ -436,6 +558,10 @@ fun PlayerInternalNavigationBar(
         compactMode = compactMode,
         bottomBarPadding = bottomBarPadding,
         onSearchIconDoubleTap = onSearchIconDoubleTap,
+        foldProgress = foldProgress,
+        folded = folded,
+        onUnfold = onUnfold,
+        split = split,
         modifier = modifier
     )
 }

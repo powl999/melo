@@ -1,4 +1,12 @@
 /*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
+/*
  * Licensed under GPL-3.0; see LICENSE. The player's mesh backdrop on Coil 2 and androidx
  * Palette, with Melo's reduced-motion switch and a palette cache shared with the progress bar.
  */
@@ -58,7 +66,7 @@ private val FallbackColors = listOf(
 
 /** The four mesh colours and every colour found in the cover (most common first). */
 @Immutable
-internal data class MeshPalette(val colors: List<Color>, val art: List<Color> = emptyList())
+internal data class MeshPalette(val colors: List<Color>, val art: List<Color> = emptyList(), val accent: Color? = null)
 
 private val paletteCache = LruCache<String, MeshPalette>(64)
 
@@ -188,12 +196,44 @@ private fun paletteOf(bitmap: Bitmap): MeshPalette {
         Palette.from(bitmap).maximumColorCount(24)
             .let { if (clearFilters) it.clearFilters() else it }
             .generate().swatches.sortedByDescending { it.population }
-    val art = swatches(clearFilters = true).map { Color(it.rgb) }
+    val all = swatches(clearFilters = true)
+    val art = all.map { Color(it.rgb) }
     // The default filter drops near-black and near-white, which on a monochrome cover
     // can be everything there is.
     val found = swatches(clearFilters = false).map { Color(it.rgb) }.ifEmpty { art }
-    return MeshPalette(found.meshColors(), art)
+    val accent = all.takeIf { it.isNotEmpty() }?.let { swatchList -> Color(pickAccentSwatch(swatchList.map { it.rgb to it.population })) }
+    return MeshPalette(found.meshColors(), art, accent)
 }
+
+/**
+ * The sleeve's one accent: among swatches that are not near-black, the one with the most
+ * colour for its share of the cover. Pale tints are marked down, so a cream loses to a real colour.
+ */
+internal fun pickAccentSwatch(swatches: List<Pair<Int, Int>>): Int {
+    require(swatches.isNotEmpty())
+    val hsl = FloatArray(3)
+    fun lightness(rgb: Int): Float {
+        ColorUtils.colorToHSL(rgb, hsl)
+        return hsl[2]
+    }
+    val candidates = swatches.filter { (rgb, _) -> lightness(rgb) >= AccentMinLightness }
+    if (candidates.isEmpty()) return swatches.maxBy { (rgb, _) -> lightness(rgb) }.first
+    return candidates.maxBy { (rgb, population) ->
+        ColorUtils.colorToHSL(rgb, hsl)
+        val chroma = hsl[1] * (1f - abs(2f * hsl[2] - 1f))
+        val pale = if (hsl[2] > AccentPaleFrom) 0.5f else 1f
+        (chroma * pale + AccentChromaFloor) * sqrt(population.toFloat())
+    }.first
+}
+
+/** Below this HSL lightness a swatch is near-black and never the accent. */
+private const val AccentMinLightness = 0.16f
+
+/** Above this HSL lightness a swatch counts as pale and is marked down. */
+private const val AccentPaleFrom = 0.80f
+
+/** A sliver of score every swatch gets, so a colourless sleeve still picks its most common usable grey. */
+private const val AccentChromaFloor = 0.01f
 
 /**
  * Picks four blobs from the cover's swatches (most common first), colour before white:

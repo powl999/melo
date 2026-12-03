@@ -13,7 +13,7 @@ blocking startup. Concurrent checks are merged, and an existing update prompt or
 download is kept when the activity is recreated. Offline mode suppresses automatic
 requests. A failed automatic check stays silent and is retried at the next launch.
 
-If the release tag is newer than the installed version, an English/French dialog
+If the release tag is newer than the installed version, a dialog in the app's language
 shows the version and GitHub release notes, with **Later** and **Update** actions.
 Later dismisses this prompt and saves its version and dismissal time. The same
 version is offered again at the first startup at least 24 hours later, including

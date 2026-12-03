@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components.player
 
 import androidx.compose.animation.core.Animatable
@@ -36,6 +44,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -65,6 +74,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -78,6 +88,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import `in`.melo.ui.glass.backdrop.backdrops.layerBackdrop
+import `in`.melo.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -118,6 +130,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
+import `in`.melo.ui.theme.MeloTextSize
 
 internal const val PREVIOUS_TRACK_RESTART_THRESHOLD_MS = 10_000L
 internal const val SKIP_COMMAND_GUARD_MS = 96L
@@ -295,7 +308,7 @@ fun FullPlayerContent(
     val playerAccentColor = LocalMaterialTheme.current.primary
     // The top buttons wear the dock's glass and its ink.
     val chromeDark = LocalMaterialTheme.current.surface.luminance() < 0.5f
-    val chromeContent = LocalMaterialTheme.current.onSurface
+    val chromeContent = if (appSettings.playerArtworkGradient) playerOnBaseColor else LocalMaterialTheme.current.onSurface
     val playerOnAccentColor = LocalMaterialTheme.current.onPrimary
     val transportPlayPauseColors = expressivePlayPauseButtonColors(LocalMaterialTheme.current)
     val transportSkipColors = expressiveSkipButtonColors(LocalMaterialTheme.current)
@@ -426,9 +439,21 @@ fun FullPlayerContent(
     val configuration = LocalConfiguration.current
     val fullBleedCover = appSettings.fullScreenCoverArt && !isLandscape &&
         configuration.screenWidthDp <= configuration.screenHeightDp * FULL_BLEED_MAX_ASPECT
+    val playerCanvas = rememberPlayerCanvas(
+        song, appSettings.animatedCanvas, appSettings.canvasOverCellular,
+        spotifyFirst = appSettings.preferredCanvas == AppSettings.CANVAS_SPOTIFY,
+    )
+    val canvasSheetState by rememberUpdatedState(currentSheetState)
+    // The cover is recorded too, so a button over a full-bleed cover bends the cover, not what lies under it.
+    val coverGlass = rememberLayerBackdrop()
+    // Over a full-bleed cover the top buttons hold a shade inside their glass, so the ink reads on a pale sleeve.
+    val chromeVeil = if (fullBleedCover && appSettings.playerArtworkGradient) Color.Black.copy(alpha = 0.22f) else Color.Transparent
     val albumCoverSection: @Composable (Modifier) -> Unit = { modifier ->
+        CompositionLocalProvider(LocalPlayerGlassBackdrop provides null) {
         FullPlayerAlbumCoverSection(
             fullBleed = fullBleedCover,
+            canvas = playerCanvas,
+            canvasPlaying = { isPlayingProvider() && canvasSheetState == PlayerSheetState.EXPANDED },
             song = song,
             currentPlaybackQueue = currentPlaybackQueue,
             currentMediaItemIndex = currentQueueIndex ?: currentMediaItemIndex,
@@ -446,8 +471,9 @@ fun FullPlayerContent(
             requestedScrollIndex = pendingCarouselIndex,
             onSongSelected = onAlbumSongSelected,
             onAlbumClick = { albumSong -> playerViewModel.openAlbumOf(albumSong) },
-            modifier = modifier
+            modifier = modifier.layerBackdrop(coverGlass)
         )
+        }
     }
 
     val playerProgressSection: @Composable () -> Unit = {
@@ -534,7 +560,7 @@ fun FullPlayerContent(
             playerOnBaseColor = playerOnBaseColor,
             playerViewModel = playerViewModel,
             chipColor = playerOnAccentColor.copy(alpha = 0.8f),
-            chipContentColor = LocalMaterialTheme.current.onSurface,
+            chipContentColor = chromeContent,
             onQueueClick = onSongMetadataQueueClick,
             onArtistClick = onSongMetadataArtistClick,
             isPlayingProvider = isPlayingProvider
@@ -556,19 +582,76 @@ fun FullPlayerContent(
             playerOnBaseColor = playerOnBaseColor,
             playerViewModel = playerViewModel,
             chipColor = playerOnAccentColor.copy(alpha = 0.8f),
-            chipContentColor = LocalMaterialTheme.current.onSurface,
+            chipContentColor = chromeContent,
             onQueueClick = onSongMetadataQueueClick,
             onArtistClick = onSongMetadataArtistClick,
             isPlayingProvider = isPlayingProvider
         )
     }
 
+    // Landscape has no top bar: its buttons sit on the cover's top corners instead, white on a
+    // shaded glass so they read on any sleeve. The queue already has its button by the title.
+    val coverChromeVeil = Color.Black.copy(alpha = 0.28f)
+    val landscapeCoverChrome: @Composable BoxScope.() -> Unit = {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(12.dp)
+                .size(42.dp)
+                .playerDockGlass(CircleShape, dark = true, veil = coverChromeVeil)
+                .clickable(onClick = onCollapse),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = meloPainter(R.drawable.rounded_keyboard_arrow_down_24),
+                contentDescription = stringResource(R.string.player_cd_collapse),
+                tint = Color.White
+            )
+        }
+        Row(
+            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(height = 42.dp, width = 50.dp)
+                    .playerDockGlass(CircleShape, dark = true, veil = coverChromeVeil)
+                    .clickable { showOutputSheet = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = meloPainter(R.drawable.rounded_cast_24),
+                    contentDescription = stringResource(R.string.player_cd_cast),
+                    tint = Color.White
+                )
+            }
+            if (appSettings.showPlayerMenuButton) Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .playerDockGlass(CircleShape, dark = true, veil = coverChromeVeil)
+                    .clickable { onShowSongOptions(song.copy(duration = totalDurationProvider().takeIf { it > 0 } ?: song.duration)) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = MeloIcons.MoreVert,
+                    contentDescription = stringResource(R.string.player_cd_more_options),
+                    tint = Color.White
+                )
+            }
+        }
+    }
+
+    // The artwork backdrop is recorded as it draws, so the player's buttons can be clear glass over it.
+    val playerGlass = rememberLayerBackdrop()
     CompositionLocalProvider(LocalLyricsMorph provides lyricsMorph) {
+    val playerAndCover = `in`.melo.ui.glass.backdrop.backdrops.rememberCombinedBackdrop(playerGlass, coverGlass)
+    CompositionLocalProvider(LocalPlayerGlassBackdrop provides playerAndCover.takeIf { appSettings.playerArtworkGradient }) {
     Box(Modifier.fillMaxSize()) {
         if (appSettings.playerArtworkGradient) {
             // Pinned to the sheet while the player slides in (see LocalFullPlayerSlide).
             val slide = `in`.melo.presentation.components.scoped.LocalFullPlayerSlide.current
             val pinned = Modifier.matchParentSize().graphicsLayer { translationY = -slide() }
+                .layerBackdrop(playerGlass)
             if (appSettings.playerBackdropStyle == AppSettings.BACKDROP_MESH) {
                 PlayerMeshBackdrop(song.albumArtUriString, pinned)
             } else {
@@ -682,7 +765,7 @@ fun FullPlayerContent(
                             Box(
                                 modifier = Modifier
                                     .size(42.dp)
-                                    .playerDockGlass(CircleShape, chromeDark)
+                                    .playerDockGlass(CircleShape, chromeDark, veil = chromeVeil)
                                     .clickable(onClick = onCollapse),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -706,7 +789,7 @@ fun FullPlayerContent(
                             Box(
                                 modifier = Modifier
                                     .size(height = 42.dp, width = 50.dp)
-                                    .playerDockGlass(CircleShape, chromeDark)
+                                    .playerDockGlass(CircleShape, chromeDark, veil = chromeVeil)
                                     .clickable { showOutputSheet = true },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -719,7 +802,7 @@ fun FullPlayerContent(
                             Box(
                                 modifier = Modifier
                                     .size(height = 42.dp, width = 50.dp)
-                                    .playerDockGlass(CircleShape, chromeDark)
+                                    .playerDockGlass(CircleShape, chromeDark, veil = chromeVeil)
                                     .clickable {
                                         showSongInfoBottomSheet = true
                                         onShowQueueClicked()
@@ -735,7 +818,7 @@ fun FullPlayerContent(
                             if (appSettings.showPlayerMenuButton) Box(
                                 modifier = Modifier
                                     .size(42.dp)
-                                    .playerDockGlass(CircleShape, chromeDark)
+                                    .playerDockGlass(CircleShape, chromeDark, veil = chromeVeil)
                                     .clickable { onShowSongOptions(song.copy(duration = totalDurationProvider().takeIf { it > 0 } ?: song.duration)) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -768,6 +851,7 @@ fun FullPlayerContent(
                 FullPlayerLandscapeContent(
                     paddingValues = paddingValues,
                     albumCoverSection = albumCoverSection,
+                    coverChrome = landscapeCoverChrome,
                     songMetadataSection = landscapeSongMetadataSection,
                     playerProgressSection = playerProgressSection,
                     controlsSection = controlsSection
@@ -784,6 +868,7 @@ fun FullPlayerContent(
                 )
             }
         }
+    }
     }
     }
     // The lyrics come in over the player as its cover and credits fold into their header, and
@@ -805,6 +890,7 @@ fun FullPlayerContent(
             lyricsSyncOffset = lyricsSyncOffset,
             onLyricsSyncOffsetChange = { playerViewModel.setLyricsSyncOffset(song.id, it) },
             lyricsTextStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = null),
+            progressStyle = appSettings.playerProgressStyle,
             // The lyrics take the player's artwork backdrop with them, a shade deeper so white
             // lines read on any cover.
             backdrop = if (appSettings.playerArtworkGradient) {
@@ -824,7 +910,6 @@ fun FullPlayerContent(
             initialShowSyncedLyrics = selectedLyricsMode,
             onLyricsModeChanged = { selectedLyricsMode = it },
             onSaveLyricsToFile = { lyricSong, lyrics, preferSynced -> saveLyricsLauncherContent = LyricsUtils.toLrcString(lyrics, preferSynced); saveLyricsLauncher.launch(lyricSong.title + ".lrc") },
-            onTranslateViaAi = {},
             onSeekTo = { playerViewModel.seekTo(it) },
             onPlayPause = { playerViewModel.playPause() },
             onNext = onNext,
@@ -858,12 +943,14 @@ fun FullPlayerContent(
             artistStyle = playerArtistStyle(),
             titleInk = playerOnBaseColor,
             artistInk = playerOnBaseColor.copy(alpha = PLAYER_ARTIST_INK_ALPHA),
-            headerTitleStyle = TextStyle(fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
-            headerArtistStyle = TextStyle(fontSize = 15.sp, lineHeight = 19.sp),
+            headerTitleStyle = TextStyle(fontSize = MeloTextSize.Title, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
+            headerArtistStyle = TextStyle(fontSize = MeloTextSize.Emphasis, lineHeight = 19.sp),
             headerInk = lyricsInk,
             headerArtistInk = lyricsInk.copy(alpha = 0.62f),
         )
     }
+    // The AutoMix overview, over the player and its lyrics, opened by "Mixing" or the ⋮ sheet.
+    MixViewOverlay()
     }
 
     if (showOutputSheet) {
@@ -916,6 +1003,8 @@ internal fun FullPlayerAlbumCoverSection(
     /** Runs the cover the screen's width and dissolves its foot, instead of a rounded card. */
     fullBleed: Boolean = false,
     coverMix: Boolean = false,
+    canvas: `in`.melo.data.canvas.CanvasArtwork? = null,
+    canvasPlaying: () -> Boolean = { false },
 ) {
     val shouldDelay = loadingTweaks.delayAll || loadingTweaks.delayAlbumCarousel
     // A full-screen cover doesn't shrink: that would open bare backdrop down the screen's edges.
@@ -1026,6 +1115,8 @@ internal fun FullPlayerAlbumCoverSection(
                     .then(if (fullBleed) Modifier.artworkBottomFade(floor = { dockProgress(expansionFractionProvider()) }) else Modifier),
                 albumArtQuality = albumArtQuality,
                 coverMix = coverMix,
+                canvas = canvas,
+                canvasPlaying = canvasPlaying,
             )
         }
     }
@@ -1165,7 +1256,8 @@ internal fun FullPlayerLandscapeContent(
     albumCoverSection: @Composable (Modifier) -> Unit,
     songMetadataSection: @Composable () -> Unit,
     playerProgressSection: @Composable () -> Unit,
-    controlsSection: @Composable () -> Unit
+    controlsSection: @Composable () -> Unit,
+    coverChrome: @Composable BoxScope.() -> Unit = {},
 ) {
     Row(
         modifier = Modifier
@@ -1177,11 +1269,15 @@ internal fun FullPlayerLandscapeContent(
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        albumCoverSection(
+        Box(
             Modifier
                 .fillMaxHeight()
                 .weight(1f)
-        )
+        ) {
+            albumCoverSection(Modifier.fillMaxHeight())
+            // Over the card, which sits under the section's 8dp top padding.
+            Box(Modifier.matchParentSize().padding(vertical = 8.dp)) { coverChrome() }
+        }
         Spacer(Modifier.width(9.dp))
         Column(
             modifier = Modifier

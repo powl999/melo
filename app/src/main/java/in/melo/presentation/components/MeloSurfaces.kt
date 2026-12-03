@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import `in`.melo.ui.glass.meloLightGlass
@@ -162,7 +170,8 @@ private val BarShadow = 3.dp
 fun MeloBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(),
+    // Short sheets get no half-way stop, and a sheet still aimed at one crashes on open.
+    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     shape: Shape = MeloLayout.SheetShape,
     containerColor: Color? = null,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,

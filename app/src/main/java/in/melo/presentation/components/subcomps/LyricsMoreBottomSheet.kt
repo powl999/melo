@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components.subcomps
 
 import `in`.melo.ui.theme.controlFill
@@ -26,10 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import `in`.melo.presentation.components.MeloBottomSheet as ModalBottomSheet
 import androidx.compose.material3.SheetState
@@ -56,6 +61,7 @@ import `in`.melo.presentation.components.ToggleSegmentButton
 import `in`.melo.presentation.components.player.BottomToggleRow
 import androidx.compose.ui.text.style.TextOverflow
 import `in`.melo.ui.theme.MeloLayout
+import `in`.melo.presentation.components.MeloListItem
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -67,7 +73,10 @@ fun LyricsMoreBottomSheet(
     isSyncControlsVisible: Boolean,
     onSaveLyricsAsLrc: () -> Unit,
     onResetImportedLyrics: () -> Unit,
-    onTranslateViaAi: () -> Unit,
+    isTranslated: Boolean,
+    isTranslating: Boolean,
+    translationLanguageName: String,
+    onTranslate: () -> Unit,
     onToggleSyncControls: () -> Unit,
     isImmersiveTemporarilyDisabled: Boolean,
     onSetImmersiveTemporarilyDisabled: (Boolean) -> Unit,
@@ -137,7 +146,7 @@ fun LyricsMoreBottomSheet(
                 )
                  // Save lyrics to .lrc
                 if (lyrics != null) {
-                    ListItem(
+                    MeloListItem(
                         headlineContent = { Text(stringResource(R.string.lyrics_save_title)) },
                         leadingContent = {
                             Icon(
@@ -152,16 +161,31 @@ fun LyricsMoreBottomSheet(
                             .clickable {
                                 onDismissRequest()
                                 onSaveLyricsAsLrc()
-                            },
-                        colors = ListItemDefaults.colors(
-                            containerColor = Color.Transparent,
-                            headlineColor = contentColor,
-                            leadingIconColor = contentColor
-                        )
-                    )
+                            })
                 }
 
-                // Translate via AI
+                // Translate, or go back to the original words
+                if (lyrics != null) {
+                    MeloListItem(
+                        headlineContent = {
+                            Text(stringResource(if (isTranslated) R.string.lyrics_show_original else R.string.lyrics_translate))
+                        },
+                        supportingContent = {
+                            Text(
+                                if (isTranslating) stringResource(R.string.lyrics_translating_to, translationLanguageName)
+                                else stringResource(R.string.lyrics_translate_into, translationLanguageName)
+                            )
+                        },
+                        leadingContent = { Icon(imageVector = MeloIcons.Translate, contentDescription = null) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(MeloLayout.CornerArtwork))
+                            .background(itemBackgroundColor)
+                            .clickable(enabled = !isTranslating) {
+                                onDismissRequest()
+                                onTranslate()
+                            })
+                }
 
                 // Reset imported lyrics
                 val resetShape = if (lyrics != null) {
@@ -170,7 +194,7 @@ fun LyricsMoreBottomSheet(
                     MeloLayout.PanelShape
                 }
 
-                ListItem(
+                MeloListItem(
                     headlineContent = { Text(stringResource(R.string.lyrics_reset_imported)) },
                     leadingContent = {
                         Icon(
@@ -184,13 +208,7 @@ fun LyricsMoreBottomSheet(
                         .background(itemBackgroundColor)
                         .clickable {
                             showResetDialog = true
-                        },
-                    colors = ListItemDefaults.colors(
-                        containerColor = Color.Transparent,
-                        headlineColor = contentColor,
-                        leadingIconColor = contentColor
-                    )
-                )
+                        })
             }
 
             if (showResetDialog) {
@@ -334,7 +352,7 @@ fun LyricsMoreBottomSheet(
                     )
 
                     if (isSyncVisible) {
-                        ListItem(
+                        MeloListItem(
                             headlineContent = {
                                 Text(
                                     if (isSyncControlsVisible) {
@@ -364,17 +382,11 @@ fun LyricsMoreBottomSheet(
                                 .clickable {
                                     onDismissRequest()
                                     onToggleSyncControls()
-                                },
-                            colors = ListItemDefaults.colors(
-                                containerColor = Color.Transparent,
-                                headlineColor = contentColor,
-                                leadingIconColor = contentColor
-                            )
-                        )
+                                })
                     }
 
                     if (isRomanizationVisible) {
-                        ListItem(
+                        MeloListItem(
                             headlineContent = { Text(stringResource(R.string.lyrics_controls_show_romanization)) },
                             leadingContent = {
                                 Icon(
@@ -405,17 +417,11 @@ fun LyricsMoreBottomSheet(
                                     )
                                 )
                                 .background(itemBackgroundColor)
-                                .clickable { onShowRomanizationChange(!showRomanization) },
-                            colors = ListItemDefaults.colors(
-                                containerColor = Color.Transparent,
-                                headlineColor = contentColor,
-                                leadingIconColor = contentColor
-                            )
-                        )
+                                .clickable { onShowRomanizationChange(!showRomanization) })
                     }
 
                     if (isTranslationVisible) {
-                        ListItem(
+                        MeloListItem(
                             headlineContent = { Text(stringResource(R.string.lyrics_controls_show_translations)) },
                             leadingContent = {
                                 Icon(
@@ -446,18 +452,12 @@ fun LyricsMoreBottomSheet(
                                     )
                                 )
                                 .background(itemBackgroundColor)
-                                .clickable { onShowTranslationChange(!showTranslation) },
-                            colors = ListItemDefaults.colors(
-                                containerColor = Color.Transparent,
-                                headlineColor = contentColor,
-                                leadingIconColor = contentColor
-                            )
-                        )
+                                .clickable { onShowTranslationChange(!showTranslation) })
                     }
 
                     // Immersive Mode Toggle
                     if (isImmersiveVisible) {
-                        ListItem(
+                        MeloListItem(
                             headlineContent = { Text(stringResource(R.string.lyrics_controls_disable_immersive_once)) },
                             leadingContent = {
                                 Icon(
@@ -490,18 +490,12 @@ fun LyricsMoreBottomSheet(
                                         bottomEnd = if (isImmersiveLast) 24.dp else 8.dp
                                     )
                                 )
-                                .background(itemBackgroundColor),
-                            colors = ListItemDefaults.colors(
-                                containerColor = Color.Transparent,
-                                headlineColor = contentColor,
-                                leadingIconColor = contentColor
-                            )
-                        )
+                                .background(itemBackgroundColor))
                     }
 
                     // Keep Screen On Toggle
                     if (isKeepScreenOnVisible) {
-                        ListItem(
+                        MeloListItem(
                             headlineContent = { Text(stringResource(R.string.lyrics_controls_keep_screen_on)) },
                             leadingContent = {
                                 Icon(
@@ -532,13 +526,7 @@ fun LyricsMoreBottomSheet(
                                     )
                                 )
                                 .background(itemBackgroundColor)
-                                .clickable { onKeepScreenOnChange(!keepScreenOn) },
-                            colors = ListItemDefaults.colors(
-                                containerColor = Color.Transparent,
-                                headlineColor = contentColor,
-                                leadingIconColor = contentColor
-                            )
-                        )
+                                .clickable { onKeepScreenOnChange(!keepScreenOn) })
                     }
                 }
             }

@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data
 
 import android.content.Context
@@ -108,7 +116,7 @@ internal fun decodePins(encoded: String?): List<Music> {
             val kind = MusicKind.entries.firstOrNull { it.name == entry.optString("kind") } ?: return@mapNotNull null
             Music(
                 id = entry.getString("id"), title = entry.getString("title"),
-                subtitle = `in`.melo.utils.localizeTrackCount(entry.optString("subtitle")), kind = kind,
+                subtitle = `in`.melo.utils.localizeTrackCount(mendSavedSubtitle(entry.optString("subtitle"), kind)), kind = kind,
                 imageUrl = if (entry.isNull("imageUrl")) null else entry.getString("imageUrl"),
                 durationMs = entry.optInt("durationMs"),
                 album = entry.optString("album"),

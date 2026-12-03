@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="31"
+    android:viewportHeight="31">
+    <group android:translateX="2.243" android:translateY="4.479">
+        <path
+            android:fillAlpha="0.38"
+            android:strokeAlpha="0.38"
+            android:pathData="M10.85,21.328 L10.85,13.486 C10.85,13.027 10.586,12.773 10.117,12.773 C9.902,12.773 9.707,12.852 9.521,12.988 L4.814,16.826 C4.424,17.148 4.404,17.656 4.814,17.979 L9.521,21.826 C9.707,21.963 9.902,22.041 10.117,22.041 C10.586,22.041 10.85,21.787 10.85,21.328 Z M25.215,10.654 C24.688,10.654 24.277,11.064 24.277,11.602 L24.277,12.773 C24.277,15.039 22.773,16.465 20.391,16.465 L8.984,16.465 C8.477,16.465 8.066,16.875 8.066,17.393 C8.066,17.9 8.477,18.32 8.984,18.32 L20.234,18.32 C23.896,18.32 26.152,16.26 26.152,12.891 L26.152,11.602 C26.152,11.064 25.752,10.654 25.215,10.654 Z"
+            android:fillColor="#FFFFFFFF"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="0.9"
+            android:strokeLineJoin="round"
+            android:strokeLineCap="butt"/>
+        <path
+            android:fillAlpha="0.38"
+            android:strokeAlpha="0.38"
+            android:pathData="M15.303,0.732 L15.303,8.574 C15.303,9.033 15.566,9.287 16.035,9.287 C16.25,9.287 16.445,9.219 16.631,9.072 L21.348,5.234 C21.729,4.922 21.748,4.404 21.348,4.082 L16.631,0.244 C16.445,0.098 16.25,0.029 16.035,0.029 C15.566,0.029 15.303,0.283 15.303,0.732 Z M0.938,11.406 C1.465,11.406 1.875,10.996 1.875,10.459 L1.875,9.287 C1.875,7.021 3.379,5.605 5.762,5.605 L17.168,5.605 C17.676,5.605 18.096,5.186 18.096,4.678 C18.096,4.16 17.676,3.75 17.168,3.75 L5.918,3.75 C2.256,3.75 0,5.801 0,9.17 L0,10.459 C0,10.996 0.41,11.406 0.938,11.406 Z"
+            android:fillColor="#FFFFFFFF"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="0.9"
+            android:strokeLineJoin="round"
+            android:strokeLineCap="butt"/>
+    </group>
+    <!-- The slash tells "off" apart from "on" even where the car draws every button at one tint. -->
+    <path
+        android:pathData="M4,4 L27,27"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"/>
+</vector>

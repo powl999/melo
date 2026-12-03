@@ -1,0 +1,3 @@
+/home/paulk/claude/melo/app/.cxx/RelWithDebInfo/5f423x2y/x86/_deps/libusb-subbuild/CMakeFiles/libusb-populate.dir
+/home/paulk/claude/melo/app/.cxx/RelWithDebInfo/5f423x2y/x86/_deps/libusb-subbuild/CMakeFiles/edit_cache.dir
+/home/paulk/claude/melo/app/.cxx/RelWithDebInfo/5f423x2y/x86/_deps/libusb-subbuild/CMakeFiles/rebuild_cache.dir

@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.playback
 
 import android.app.Notification
@@ -17,10 +25,16 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.offline.*
 import `in`.melo.MainActivity
 import `in`.melo.R
 import `in`.melo.data.*
+import `in`.melo.data.addons.AddonClient
+import `in`.melo.data.addons.AddonMatcher
+import `in`.melo.data.addons.AddonResolver
+import `in`.melo.data.addons.AddonUris
+import `in`.melo.data.addons.ResolvedStream
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.io.File
@@ -72,14 +86,18 @@ object DownloadCenter {
             loaded = true
         }
         val executor = Executors.newFixedThreadPool(2)
-        // Every track is kept as its YouTube Music file. Those have no length before they are opened:
+        // Tracks are kept as their YouTube Music file, or as an add-on's file. YouTube Music files have no length before they are opened:
         // the chain writes them whole. Earlier Spotify HLS requests only ever need removing, which a
         // progressive downloader does by key; the sweep then releases their segments.
         val youtubeWriter = CacheDataSource.Factory().setCache(cache(application)).setCacheKeyFactory(AudioCache.keys)
             .setUpstreamDataSourceFactory(CacheDataSource.Factory().setCache(AudioCache.cache(application)).setCacheKeyFactory(AudioCache.keys)
                 .setCacheWriteDataSinkFactory(null).setUpstreamDataSourceFactory(YouTubeDataSource.Factory(application)))
+        // An add-on's file is fetched from its host as it is, under a key of its own.
+        val addonWriter = CacheDataSource.Factory().setCache(cache(application))
+            .setUpstreamDataSourceFactory(OkHttpDataSource.Factory(AddonClient.client))
         val downloaders = DownloaderFactory { request ->
-            ProgressiveDownloader(MediaItem.Builder().setUri(request.uri).setCustomCacheKey(request.customCacheKey).build(), youtubeWriter, executor)
+            val writer = if (isAddonFileKey(request.customCacheKey)) addonWriter else youtubeWriter
+            ProgressiveDownloader(MediaItem.Builder().setUri(request.uri).setCustomCacheKey(request.customCacheKey).build(), writer, executor)
         }
         DownloadManager(application, DefaultDownloadIndex(AudioCache.database(application)), downloaders).also { created ->
             manager = created
@@ -97,7 +115,8 @@ object DownloadCenter {
                         val request = cursor.download.request
                         // Spotify HLS files from the native-engine builds can no longer play:
                         // drop them, and their collections queue them again from YouTube Music.
-                        if (request.id !in kept || request.uri.scheme != YouTubeUris.SCHEME) orphaned.add(request.id)
+                        val known = request.uri.scheme == YouTubeUris.SCHEME || isAddonFileKey(request.customCacheKey)
+                        if (request.id !in kept || !known) orphaned.add(request.id)
                     } }
                     orphaned.forEach(downloadManager::removeDownload)
                     save(); publish()
@@ -137,11 +156,15 @@ object DownloadCenter {
         current.downloadIndex.getDownloads().use { cursor -> while (cursor.moveToNext()) {
             val download = cursor.download
             if (download.state == Download.STATE_REMOVING) continue
+            // The key it was written under (a capped file has its own) and the file the index knows.
+            val written = download.request.customCacheKey
+            val indexed = index.record(download.request.id)?.file?.hex?.let(AudioCache::key)
             // A live download whose file is unknown could share any key: keep everything.
-            val hex = index.record(download.request.id)?.file?.hex ?: run { mutableBytes.value = store.cacheSpace; return }
-            live += AudioCache.key(hex)
+            if (written == null && indexed == null) { mutableBytes.value = store.cacheSpace; return }
+            written?.let(live::add)
+            indexed?.let(live::add)
         } }
-        store.keys.filter { AudioCache.isAudioKey(it) && it !in live }.forEach(store::removeResource)
+        store.keys.filter { (AudioCache.isAudioKey(it) || isAddonFileKey(it)) && it !in live }.forEach(store::removeResource)
         mutableBytes.value = store.cacheSpace
     }
 
@@ -226,10 +249,23 @@ object DownloadCenter {
         val context = checkNotNull(app)
         try {
             withContext(Dispatchers.IO) { AudioIndex.get(context).describe(track, played = false) }
-            // YouTube Music tracks and Spotify tracks are both kept as their YouTube Music file.
-            val uri = checkNotNull(YouTubeUris.of(track))
-            val request = DownloadRequest.Builder(track.id, uri).setCustomCacheKey(YouTubeUris.cacheKey(track.id))
-                .setData(encodePins(listOf(track)).toByteArray()).build()
+            // YouTube Music tracks and Spotify tracks are both kept as their YouTube Music file, at
+            // the download quality of the connection it is fetched on. A capped file has a key of
+            // its own, which playback reads back from the request. At Lossless, an add-on that
+            // allows downloads and holds the recording supplies the file instead.
+            val settings = `in`.melo.data.preferences.SettingsStore.get(context).settings.value
+            val quality = `in`.melo.data.AudioQuality.currentDownload(context, settings)
+            val addonFile = addonFileFor(context, track, quality == `in`.melo.data.AudioQuality.LOSSLESS && settings.directSourceStream)
+            val request = if (addonFile != null) {
+                DownloadRequest.Builder(track.id, android.net.Uri.parse(addonFile.stream.url))
+                    .setCustomCacheKey(addonFileKey(addonFile.addonId, track.id))
+                    .setData(encodePins(listOf(track)).toByteArray()).build()
+            } else {
+                val ceiling = quality.ceiling
+                val uri = YouTubeUris.withCeiling(checkNotNull(YouTubeUris.of(track)), ceiling)
+                DownloadRequest.Builder(track.id, uri).setCustomCacheKey(YouTubeUris.cacheKey(track.id, ceiling))
+                    .setData(encodePins(listOf(track)).toByteArray()).build()
+            }
             // A user can cancel a collection while it is being prepared.
             if (records.values.any { record -> record.tracks.any { it.id == track.id } }) {
                 current.addDownload(request)
@@ -240,6 +276,27 @@ object DownloadCenter {
         catch (_: Exception) {
             if (NetworkMonitor.online.value) { failed.add(track.id); failures.remove(track.id)?.invoke() }
         }
+    }
+
+    /**
+     * The add-on file a download keeps, or null for the YouTube Music file. A row picked from an
+     * add-on has no other source, so it fails when its add-on keeps to playback.
+     */
+    private suspend fun addonFileFor(context: Context, track: Music, lossless: Boolean): ResolvedStream? {
+        AddonResolver.init(context)
+        AddonUris.split(track.id)?.let { (addonId, rowId) ->
+            return checkNotNull(withContext(Dispatchers.IO) { AddonResolver.streamRow(addonId, rowId, forDownload = true) })
+        }
+        if (!lossless) return null
+        val target = AddonMatcher.Target(
+            title = track.title,
+            artist = track.subtitle,
+            durationSec = (track.durationMs / 1000).takeIf { it > 0 },
+            album = track.album.ifBlank { null },
+        )
+        return runCatching { withContext(Dispatchers.IO) { AddonResolver.directStream(track.id, target, forDownload = true) } }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()
     }
 
     internal fun hasWork(): Boolean = records.values.any { collection -> collection.tracks.any { track ->
@@ -274,6 +331,11 @@ object DownloadCenter {
     }
     fun sizeBytes(context: Context): Long = cache(context).cacheSpace
     private const val SWEEP_DELAY_MS = 500L
+
+    /** Where an add-on's file is kept: by add-on and track, apart from every YouTube Music file. */
+    private const val ADDON_FILE_KEY = "addonfile:"
+    internal fun addonFileKey(addonId: String, trackId: String) = "$ADDON_FILE_KEY$addonId:$trackId"
+    internal fun isAddonFileKey(key: String?) = key?.startsWith(ADDON_FILE_KEY) == true
 }
 
 /** Owns even the preparation phase, so leaving the activity never abandons a batch. */

@@ -1,4 +1,14 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.screens
+
+import androidx.compose.ui.draw.drawWithContent
 
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.graphicsLayer
@@ -127,7 +137,7 @@ internal const val SPEED_DIAL_MAX_PAGES = 3
 /** The page's 16dp gutters, 8dp between tiles, 10dp corners. */
 private val SPEED_DIAL_GAP = 8.dp
 private val SPEED_DIAL_EDGE = 16.dp
-private val SPEED_DIAL_SHAPE = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+private val SPEED_DIAL_SHAPE = androidx.compose.foundation.shape.RoundedCornerShape(MeloLayout.CornerControl)
 /** A short page shrinks the square tiles, to no less than this much of a third of the width. */
 private const val SPEED_DIAL_MIN_SCALE = 0.8f
 /** The page dots' row under the grid: 10dp over a 16dp row. */
@@ -307,6 +317,13 @@ internal fun HomeSpeedDial(
     val entering = remember(loading || slots.isEmpty()) { !loading && slots.isNotEmpty() && !reducedMotion && !dialEnteredThisLaunch }
     if (!loading && slots.isNotEmpty()) SideEffect { dialEnteredThisLaunch = true }
 
+    // Landscape lays a page's tiles out in more columns and fewer rows (12 as 6 by 2, 9 in one
+    // row), so they keep a usable size in the little height there is. The order stays the same.
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    // Wide with no title text, the heading's buttons sit in the margin beside the grid.
+    val headingBesideGrid = wide && pageHeight != null && !sharedPagerHeader && (title == null || !showTitleText) &&
+        showHeading && (onReorderPins != null || onCustomize != null)
     val columnModifier = modifier.fillMaxWidth().then(
         if (pageHeight != null) Modifier.height(pageHeight) else Modifier.padding(bottom = 24.dp),
     )
@@ -331,7 +348,9 @@ internal fun HomeSpeedDial(
                 }
             }
         } else {
-            if (showHeading && (title != null || onReorderPins != null || onCustomize != null)) {
+            if (headingBesideGrid) {
+                // Drawn over the grid's top corner below.
+            } else if (showHeading && (title != null || onReorderPins != null || onCustomize != null)) {
                 HomeSpeedDialHeading(
                     title = title.takeIf { showTitleText },
                     onReorderPins = onReorderPins,
@@ -352,19 +371,22 @@ internal fun HomeSpeedDial(
         // them, centred, with the dots right under the grid. The page's room leaves the mini
         // player's place whether or not a song is on, so a song starting never reshapes the tiles.
         val fillsPage = pageHeight != null
+        val gridRows = if (!wide) safeRows else if (pageSize % 2 == 0) 2 else 1
+        val gridColumns = pageSize / gridRows
         if (loading || slots.isNotEmpty()) BoxWithConstraints(
             Modifier.fillMaxWidth().then(if (fillsPage) Modifier.weight(1f) else Modifier),
         ) {
             val contentWidth = maxWidth - SPEED_DIAL_EDGE * 2
-            val full = (contentWidth - SPEED_DIAL_GAP * (SPEED_DIAL_COLUMNS - 1)) / SPEED_DIAL_COLUMNS
+            val full = (contentWidth - SPEED_DIAL_GAP * (gridColumns - 1)) / gridColumns
             val dotsHeight = if (pageCount > 1) SPEED_DIAL_DOTS_HEIGHT else 0.dp
             val hintUnderDots = fillsPage && onScrollToFeed != null
             val hintHeight = if (hintUnderDots) SPEED_DIAL_HINT_HEIGHT else 0.dp
             val room = if (fillsPage) maxHeight - dotsHeight - hintHeight else maxGridHeight
-            val fit = room?.let { (it - SPEED_DIAL_GAP * (safeRows - 1)) / safeRows }
-            val side = fit?.let { minOf(full, maxOf(it, full * SPEED_DIAL_MIN_SCALE)) } ?: full
-            val gridHeight = side * safeRows + SPEED_DIAL_GAP * (safeRows - 1)
-            val sideInset = ((contentWidth - side * SPEED_DIAL_COLUMNS - SPEED_DIAL_GAP * (SPEED_DIAL_COLUMNS - 1)) / 2).coerceAtLeast(0.dp)
+            val fit = room?.let { (it - SPEED_DIAL_GAP * (gridRows - 1)) / gridRows }
+            // Wide, the tiles take the height there is: the floor would push the rows off the page.
+            val side = fit?.let { minOf(full, if (wide) it.coerceAtLeast(0.dp) else maxOf(it, full * SPEED_DIAL_MIN_SCALE)) } ?: full
+            val gridHeight = side * gridRows + SPEED_DIAL_GAP * (gridRows - 1)
+            val sideInset = ((contentWidth - side * gridColumns - SPEED_DIAL_GAP * (gridColumns - 1)) / 2).coerceAtLeast(0.dp)
             val tile = Modifier.size(side).dialTileOutset()
             Column(Modifier.fillMaxWidth()) {
                 HorizontalPager(
@@ -380,13 +402,13 @@ internal fun HomeSpeedDial(
                         modifier = Modifier.fillMaxSize().padding(horizontal = sideInset),
                         verticalArrangement = Arrangement.spacedBy(SPEED_DIAL_GAP),
                     ) {
-                        repeat(safeRows) { rowIndex ->
+                        repeat(gridRows) { rowIndex ->
                             Row(
                                 modifier = Modifier.dialEntrance(entering && page == 0, rowIndex),
                                 horizontalArrangement = Arrangement.spacedBy(SPEED_DIAL_GAP),
                             ) {
-                                repeat(SPEED_DIAL_COLUMNS) { columnIndex ->
-                                    val slot = pageSlots[rowIndex * SPEED_DIAL_COLUMNS + columnIndex]
+                                repeat(gridColumns) { columnIndex ->
+                                    val slot = pageSlots[rowIndex * gridColumns + columnIndex]
                                     when {
                                         loading -> HomeSkeletonTile(tile)
                                         slot >= 0 -> {
@@ -429,6 +451,14 @@ internal fun HomeSpeedDial(
                 if (pageCount > 1) SpeedDialDots(pagerState.currentPage, pageCount)
                 if (hintUnderDots) SpeedDialMoreHint(onScrollToFeed!!, Modifier.align(Alignment.CenterHorizontally))
             }
+            if (headingBesideGrid) {
+                HomeSpeedDialHeading(
+                    title = null,
+                    onReorderPins = onReorderPins,
+                    onCustomize = onCustomize,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
+            }
         }
         if (!loading && entries.isEmpty() && title != null) {
             Text(
@@ -456,7 +486,7 @@ private fun SpeedDialMoreHint(onClick: () -> Unit, modifier: Modifier = Modifier
         modifier
             .padding(top = 4.dp)
             .size(width = 56.dp, height = 22.dp)
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(MeloLayout.CornerControl))
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -653,6 +683,9 @@ internal fun HomeCategoryChips(
     selected: YouTubeHomeChip?,
     onClick: (YouTubeHomeChip) -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = MeloLayout.PageGutter),
+    /** Fades the row out at both ends, for a row that sits between other things. */
+    fadeEdges: Boolean = false,
 ) {
     val rowState = rememberLazyListState()
     val haptics = LocalHapticFeedback.current
@@ -663,15 +696,31 @@ internal fun HomeCategoryChips(
     LazyRow(
         state = rowState,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = MeloLayout.PageGutter),
+        contentPadding = contentPadding,
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().then(if (fadeEdges) Modifier.chipRowFade() else Modifier),
     ) {
         items(chips, key = YouTubeHomeChip::params) { chip ->
             `in`.melo.presentation.components.MeloChip(chip.title, chip.params == selected?.params, { onClick(chip) }, onWash = true)
         }
     }
 }
+
+/** The chip row's ends fade to nothing over [CHIP_ROW_FADE]. */
+private fun Modifier.chipRowFade(): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val fade = (CHIP_ROW_FADE.toPx() / size.width).coerceIn(0f, 0.5f)
+        drawRect(
+            brush = Brush.horizontalGradient(
+                0f to Color.Transparent, fade to Color.Black, 1f - fade to Color.Black, 1f to Color.Transparent,
+            ),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+        )
+    }
+
+private val CHIP_ROW_FADE = 16.dp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

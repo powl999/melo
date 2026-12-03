@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.screens
 
 import `in`.melo.presentation.icons.MeloIcons
@@ -173,8 +181,6 @@ fun SearchResultAlbumItem(
         playContentDescription = stringResource(R.string.common_play_album),
         onClick = onOpenClick,
         onPlayClick = onPlayClick,
-        playContainerColor = MaterialTheme.colorScheme.secondary.copy(alpha = MeloAlpha.Secondary),
-        playContentColor = MaterialTheme.colorScheme.onSecondary,
         isSelected = isSelected,
         selectionIndex = selectionIndex,
         isSelectionMode = isSelectionMode,
@@ -207,8 +213,6 @@ fun SearchResultArtistItem(
         artist = true,
         fallbackPainter = if (imageUrl == null) meloPainter(R.drawable.rounded_artist_24) else null,
         fallbackContentDescription = if (imageUrl == null) stringResource(R.string.common_artist) else null,
-        playContainerColor = MaterialTheme.colorScheme.tertiary.copy(alpha = MeloAlpha.Secondary),
-        playContentColor = MaterialTheme.colorScheme.onTertiary,
         onLongClick = onLongPress,
     )
 }

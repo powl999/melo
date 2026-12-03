@@ -1,14 +1,20 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data
 
 import `in`.melo.data.youtube.MatchQuery
 import `in`.melo.data.youtube.TrackMatcher
 import `in`.melo.data.youtube.YTM_TRACK_PREFIX
-import `in`.melo.data.youtube.audioFormats
 import `in`.melo.data.youtube.findContinuation
 import `in`.melo.data.youtube.mergeVideoUploads
 import `in`.melo.data.youtube.parseTrackRows
 import `in`.melo.data.youtube.playlistTitle
-import `in`.melo.data.youtube.preferredOrder
 import `in`.melo.data.youtube.youTubePlaylistId
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -191,21 +197,6 @@ class MultiServiceTest {
         val response = JSONObject().put("contents", JSONObject().put("musicResponsiveHeaderRenderer", JSONObject()
             .put("title", JSONObject().put("runs", org.json.JSONArray().put(JSONObject().put("text", "Popular Music Videos"))))))
         assertEquals("Popular Music Videos", playlistTitle(response))
-    }
-
-    @Test fun audioFormatsPreferKnownLengthsAndBitrate() {
-        val response = JSONObject().put("streamingData", JSONObject().put("adaptiveFormats", org.json.JSONArray()
-            .put(JSONObject().put("itag", 137).put("mimeType", "video/mp4").put("url", "v"))
-            .put(JSONObject().put("itag", 140).put("mimeType", "audio/mp4; codecs=\"mp4a.40.2\"").put("bitrate", 131080).put("contentLength", "5186561").put("url", "a"))
-            .put(JSONObject().put("itag", 251).put("mimeType", "audio/webm; codecs=\"opus\"").put("bitrate", 157657).put("contentLength", "5316281").put("url", "b"))
-            .put(JSONObject().put("itag", 999).put("mimeType", "audio/webm").put("bitrate", 999999).put("signatureCipher", "s=x&url=y"))))
-        val formats = audioFormats(response)
-        assertEquals(listOf(140, 251, 999), formats.map { it.itag })
-        assertEquals(listOf(251, 140, 999), preferredOrder(formats).map { it.itag })
-        // Under a cap the best format that fits comes first; with none fitting, the smallest does.
-        assertEquals(listOf(140, 251, 999), preferredOrder(formats, ceiling = 136_000).map { it.itag })
-        assertEquals(listOf(140, 251, 999), preferredOrder(formats, ceiling = 72_000).map { it.itag })
-        assertNotNull(formats.last().signatureCipher)
     }
 
     @Test fun videoUploadsJoinOnlyFromKnownArtists() {

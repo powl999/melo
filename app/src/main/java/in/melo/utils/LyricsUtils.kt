@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.utils
 
 import android.os.Build
@@ -67,6 +75,7 @@ object LyricsUtils {
     private val LRC_WORD_TAG_REGEX = Regex("<\\d{2}:\\d{2}[.:]\\d{2,3}>")
     private val LRC_WORD_SPLIT_REGEX = Regex("(?=<\\d{2}:\\d{2}[.:]\\d{2,3}>)")
     private val LRC_TIMESTAMP_TAG_REGEX = Regex("\\[\\d{1,2}:\\d{2}(?:[.:]\\d{1,3})?]")
+    private val UNTIMED_HEADER_REGEX = Regex("^lyrics\\s*[:：]?$", RegexOption.IGNORE_CASE)
     private val TRANSLATION_CREDIT_REGEX = Regex("^\\s*by\\s*[:：].+", RegexOption.IGNORE_CASE)
     private val LRC_METADATA_PATTERN = Pattern.compile("^\\[[a-zA-Z]+:.*]$")
 
@@ -219,6 +228,14 @@ object LyricsUtils {
                     plainLines.add(stripped)
                 }
             }
+        }
+
+        // Every line stamped with one moment is untimed text dressed as LRC: shown as synced it
+        // never moves, and pairing would take every other line for a translation.
+        if (isSynced && syncedLines.size > 2 && syncedLines.all { it.time == syncedLines.first().time }) {
+            val text = syncedLines.flatMap { it.line.lines() }.map(String::trim)
+                .filter { it.isNotEmpty() && !UNTIMED_HEADER_REGEX.matches(it) }
+            return Lyrics(synced = emptyList(), plain = plainLines + text)
         }
 
         return if (isSynced && syncedLines.isNotEmpty()) {

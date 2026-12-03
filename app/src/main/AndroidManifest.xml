@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Fork: Melo's own screens on Android Auto (in.melo.auto.car). -->
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
     <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />
@@ -9,6 +10,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -22,8 +24,14 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <!-- Bit-perfect output: Android 14's mixer attributes need it to claim the mixer for a USB DAC.
+         A normal permission, granted at install. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
+    <!-- Voice requests such as "play X on Melo" reach the media session's search, not an activity. -->
     <application
+        tools:ignore="MissingIntentFilterForMediaSearch"
         android:name=".MeloApplication"
         android:allowBackup="false"
         android:localeConfig="@xml/locales_config"
@@ -37,6 +45,11 @@
         <meta-data android:name="google_analytics_automatic_screen_reporting_enabled" android:value="false" />
         <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
         <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
+        <!-- Cover art for Android Auto and Automotive, which read only content:// artwork. -->
+        <provider
+            android:name=".playback.CarArtworkProvider"
+            android:authorities="${applicationId}.carart"
+            android:exported="true" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updates"
@@ -151,5 +164,31 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <!--
+          Home-screen widgets. Square and wide are one widget at two starting sizes; the 4×1 is a
+          capsule of its own. Not exported: the system delivers APPWIDGET_UPDATE to providers
+          regardless, and the buttons are this app's own PendingIntents.
+        -->
+        <receiver android:name=".widget.MediaWidgetSquare" android:exported="false" android:label="@string/widget_square_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_media_square" />
+        </receiver>
+        <receiver android:name=".widget.MediaWidgetWide" android:exported="false" android:label="@string/widget_wide_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_media_wide" />
+        </receiver>
+        <receiver android:name=".widget.MediaWidgetPill" android:exported="false" android:label="@string/widget_pill_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_media_pill" />
+        </receiver>
+        <receiver android:name=".widget.MediaWidgetActions" android:exported="false" />
+        <!-- Quick Settings tile: plays or pauses the last queue. -->
+        <service android:name=".widget.PlaybackTile" android:exported="true" android:icon="@drawable/ic_stat_melo"
+            android:label="@string/app_name" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
     </application>
 </manifest>

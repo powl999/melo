@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import `in`.melo.presentation.icons.MeloIcons
@@ -22,7 +30,7 @@ fun CollectionDownloadButton(ui: PlayerViewModel, item: Music) {
     val progress = collections[item.id]
     val complete = progress?.isComplete == true
     val requested = progress != null || item.id in preparations
-    FilledTonalIconButton(
+    MeloTonalIconButton(
         onClick = { ui.toggleDownloadItem(item) },
         colors = if (complete) IconButtonDefaults.filledTonalIconButtonColors(
             containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -40,7 +48,7 @@ fun CollectionDownloadProgress(ui: PlayerViewModel, item: Music) {
     if (item.id in preparations) {
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2)) {
             Text(stringResource(R.string.download_preparing), style = MaterialTheme.typography.labelMedium)
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            MeloProgressBar(modifier = Modifier.fillMaxWidth())
         }
         return
     }
@@ -50,7 +58,7 @@ fun CollectionDownloadProgress(ui: PlayerViewModel, item: Music) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2)) {
         Text(downloadProgressText(context, progress.percent, progress.completed, progress.total, progress.remainingSeconds),
             style = MaterialTheme.typography.labelMedium)
-        LinearProgressIndicator(progress = { progress.percent / 100f }, modifier = Modifier.fillMaxWidth())
+        MeloProgressBar(progress = { progress.percent / 100f }, modifier = Modifier.fillMaxWidth())
         if (progress.paused) Text(stringResource(R.string.download_waiting_network), style = MaterialTheme.typography.bodySmall)
         if (progress.failed) MeloButton(
             text = stringResource(R.string.download_retry_needed),

@@ -1,5 +1,21 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
+import `in`.melo.data.canvas.CanvasArtwork
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -63,6 +79,10 @@ fun AlbumCarouselSection(
     coverMix: Boolean = false,
     /** Each cover fills the carousel's height, cropped, rather than staying square. */
     fillHeight: Boolean = false,
+    /** The playing song's looping clip, drawn over its cover once its first frame is up. */
+    canvas: CanvasArtwork? = null,
+    /** Whether that clip runs; it holds its frame while the music is paused or the player is closed. */
+    canvasPlaying: () -> Boolean = { false },
 ) {
     if (queue.isEmpty()) return
 
@@ -267,6 +287,24 @@ fun AlbumCarouselSection(
                     )
                     val incoming = mixTarget?.takeIf { it != index && isFocusedItem && mixQueue === queue }
                         ?.let { queue.getOrNull(it) }
+                    if (canvas != null && isFocusedItem && incoming == null && song.id == currentSong?.id) {
+                        key(canvas.url) {
+                            var rendered by remember { mutableStateOf(false) }
+                            // Out of the way while the covers slide, so a swipe shows the next sleeve.
+                            val visible = rendered && !carouselState.pagerState.isScrollInProgress
+                            val clipAlpha by animateFloatAsState(
+                                targetValue = if (visible) 1f else 0f,
+                                animationSpec = tween(CANVAS_FADE_MS),
+                                label = "canvasAlpha",
+                            )
+                            CanvasClipPlayer(
+                                clip = canvas,
+                                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = clipAlpha },
+                                playing = canvasPlaying,
+                                onFirstFrame = { rendered = true },
+                            )
+                        }
+                    }
                     if (incoming != null) {
                         key(mixPattern) {
                             OptimizedAlbumArt(
@@ -288,6 +326,9 @@ fun AlbumCarouselSection(
         )
     }
 }
+
+/** How long a clip takes to come in over its cover, or to give way to it. */
+private const val CANVAS_FADE_MS = 450
 
 private fun resolveCurrentQueueIndex(
     currentSong: Song?,

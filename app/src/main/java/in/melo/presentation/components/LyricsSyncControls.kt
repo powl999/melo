@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import androidx.compose.foundation.background
@@ -10,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -102,7 +109,7 @@ private fun androidx.compose.foundation.layout.RowScope.SyncButton(
     contentColor: Color,
     enabled: Boolean = true,
 ) {
-    FilledTonalButton(
+    MeloFilledButton(
         onClick = onClick,
         modifier = Modifier
             .weight(weight)

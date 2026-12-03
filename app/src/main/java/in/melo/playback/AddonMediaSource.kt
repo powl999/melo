@@ -1,5 +1,14 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.playback
 
+import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.util.Log
@@ -9,6 +18,9 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.drm.DrmSessionManager
@@ -43,8 +55,13 @@ internal object AddonPlayback {
  * the track's YouTube audio. Protected content is refused: no DRM session exists.
  */
 @UnstableApi
-internal class AddonStreamSources {
-    private val http = OkHttpDataSource.Factory(AddonClient.client)
+internal class AddonStreamSources(context: Context) {
+    // Through a shared cache, so a copy proved by a silent player is already on the device when the
+    // real one switches to it: the switch then costs a decoder start rather than a new download.
+    private val http = CacheDataSource.Factory()
+        .setCache(AddonAudioCache.cache(context))
+        .setUpstreamDataSourceFactory(OkHttpDataSource.Factory(AddonClient.client))
+        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     private val noDrm = { _: MediaItem -> DrmSessionManager.DRM_UNSUPPORTED }
     private var policy: LoadErrorHandlingPolicy? = null
 
@@ -61,7 +78,7 @@ internal class AddonStreamSources {
                     StreamTransport.File -> null
                 },
             )
-            // Each answer is its own file: a shared key would mix it with the YouTube copy.
+            // Each answer is its own file, keyed by its address: a shared key would mix it with the YouTube copy.
             .setCustomCacheKey(null)
             .build()
         val factory: MediaSource.Factory = when (transport) {
@@ -72,6 +89,19 @@ internal class AddonStreamSources {
         factory.setDrmSessionManagerProvider(noDrm)
         policy?.let(factory::setLoadErrorHandlingPolicy)
         return factory.createMediaSource(item)
+    }
+}
+
+/** Add-on audio heard lately, kept apart from the recent-audio cache and cleared by the system when space runs low. */
+@UnstableApi
+internal object AddonAudioCache {
+    private const val LIMIT_BYTES = 300L * 1024 * 1024
+    private var cache: SimpleCache? = null
+
+    @Synchronized fun cache(context: Context): SimpleCache = cache ?: run {
+        val app = context.applicationContext
+        SimpleCache(java.io.File(app.cacheDir, "addon-audio"), LeastRecentlyUsedCacheEvictor(LIMIT_BYTES), AudioCache.database(app))
+            .also { cache = it }
     }
 }
 

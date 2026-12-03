@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 // The catalogue requests, the anonymous visitor identity and the stream resolution follow Resona
 // (https://github.com/code-saksham-hash/Resona, MIT, Copyright (c) 2026 Code.Saksham), adapted to OkHttp and org.json.
 package `in`.melo.data.youtube
@@ -34,16 +42,12 @@ class YouTubeFailure(message: String, val status: String? = null) : IOException(
 data class YouTubePage(val tracks: List<Music>, val next: String? = null)
 data class YouTubePlaylist(val id: String, val title: String, val imageUrl: String?, val tracks: List<Music>)
 
-/** One audio format of a video, as the player endpoint describes it. */
-internal data class YouTubeFormat(
-    val itag: Int, val url: String?, val signatureCipher: String?, val mimeType: String,
-    val bitrate: Long, val contentLength: Long, val sampleRate: Int,
-)
-
 /** A resolved address: valid for a few hours, and only with the user agent of the client that obtained it. */
 internal data class YouTubeStream(
     val videoId: String, val url: String, val userAgent: String, val client: String,
     val contentLength: Long, val mimeType: String, val bitrate: Long, val sampleRate: Int, val expiresAtMs: Long,
+    /** Request headers the media fetch has to carry besides the user agent. */
+    val headers: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -60,9 +64,6 @@ object YouTubeMusic {
         }
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true).build()
-    private val streams = HashMap<String, YouTubeStream>()
-    private var playerJs: Pair<String, String>? = null
-    private val decipher by lazy { YouTubeDecipher(checkNotNull(app)) }
 
     fun init(context: Context) { if (app == null) app = context.applicationContext }
 
@@ -78,8 +79,7 @@ object YouTubeMusic {
         ))
     }
 
-    internal fun catalogueLanguage(): String = app?.resources?.configuration?.locales?.get(0)?.language
-        ?.takeIf(String::isNotBlank) ?: "en"
+    internal fun catalogueLanguage(): String = catalogueLanguageFor(app?.resources?.configuration?.locales?.get(0)?.language)
 
     private val preferences get() = app?.getSharedPreferences("youtube_music", Context.MODE_PRIVATE)
     @Volatile private var visitor: String? = null
@@ -222,7 +222,7 @@ object YouTubeMusic {
         visitorData?.let { client.put("visitorData", it) }
         body.put("context", JSONObject().put("client", client))
         val request = Request.Builder()
-            .url("https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false&key=$MUSIC_API_KEY")
+            .url("https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false&key=${YouTubeClientKeys.WEB_REMIX}")
             .header("Origin", "https://music.youtube.com").header("Referer", "https://music.youtube.com/")
             .header("User-Agent", BROWSER_AGENT).header("X-Goog-Api-Format-Version", "1")
             .apply { visitorData?.let { header("X-Goog-Visitor-Id", it) } }
@@ -237,6 +237,8 @@ object YouTubeMusic {
             val headersMs = android.os.SystemClock.elapsedRealtime() - started
             if (!response.isSuccessful) {
                 android.util.Log.d("MeloSearch", "ytm $endpoint ${response.code} after ${headersMs}ms")
+                if (response.code == 400) `in`.melo.data.CrashReporting.malformedRequest("youtube-music", endpoint,
+                    runCatching { JSONObject(response.body?.string().orEmpty()).optJSONObject("error")?.optString("message")?.take(120) }.getOrNull())
                 throw YouTubeFailure("YouTube Music answered ${response.code}.", response.code.toString())
             }
             val json = JSONObject(response.body?.string().orEmpty())
@@ -247,131 +249,37 @@ object YouTubeMusic {
 
     // Streams ------------------------------------------------------------------------------------
 
-    @Synchronized internal fun cachedStream(videoId: String): YouTubeStream? =
-        streams[videoId]?.takeIf { it.expiresAtMs > System.currentTimeMillis() + STREAM_MARGIN_MS }
+    /** Whether a complete Google session is connected for the clients that carry it. */
+    internal val signedIn: Boolean get() = YouTubeAccount.current()?.sapisid != null
 
-    @Synchronized internal fun forgetStream(videoId: String) {
-        streams.keys.removeAll { it == videoId || it.startsWith("$videoId$CAPPED") }
-    }
+    /** Whether the user said their account has Premium. */
+    internal val premiumAudioOn: Boolean
+        get() = app?.let { SettingsStore.get(it).settings.value.youtubePremiumAudio } == true
 
-    /**
-     * Resolves the best audio-only format, or with a [ceiling] the best one at or under it, trying
-     * each client until one hands back a usable address.
-     */
-    internal fun stream(videoId: String, excluded: Set<String> = emptySet(), ceiling: Long? = null): YouTubeStream {
-        val memo = if (ceiling == null) videoId else "$videoId$CAPPED$ceiling"
-        if (excluded.isEmpty()) synchronized(this) {
-            streams[memo]?.takeIf { it.expiresAtMs > System.currentTimeMillis() + STREAM_MARGIN_MS }
-        }?.let { return it }
-        val clients = YouTubeClient.entries.filterNot { it.clientName in excluded }
-        if (clients.isEmpty()) throw YouTubeFailure("No client could open this track.", "ALL_CLIENTS_EXCLUDED")
-        val initial = visitorData
-        val (response, client) = try {
-            playerWithFallback(videoId, clients)
-        } catch (failure: YouTubeFailure) {
-            // A gated first pass usually hands back a fresh identity: retry the chain once with it.
-            val fresh = visitorData?.takeIf { it != initial } ?: mintVisitor()?.takeIf { it != initial } ?: throw failure
-            visitor = fresh
-            playerWithFallback(videoId, clients)
-        }
-        val formats = audioFormats(response)
-        if (formats.isEmpty()) throw YouTubeFailure("No audio format is available.", "NO_AUDIO_FORMAT")
-        response.optJSONObject("playerConfig")?.optJSONObject("audioConfig")?.let { audio ->
-            if (audio.has("loudnessDb")) `in`.melo.playback.TrackLoudness.rememberYouTube(videoId, audio.optDouble("loudnessDb").toFloat())
-        }
-        val js = if (formats.any { it.url == null }) runCatching { playerScript(videoId) }.getOrNull() else null
-        var last: Exception? = null
-        for (format in preferredOrder(formats, ceiling)) {
-            try {
-                val url = format.url ?: decipher.playableUrl(format, js)
-                val expires = url.toHttpUrlOrNull()?.queryParameter("expire")?.toLongOrNull()?.times(1000)
-                    ?: (System.currentTimeMillis() + DEFAULT_LIFETIME_MS)
-                val resolved = YouTubeStream(videoId, url, client.userAgent, client.clientName, format.contentLength,
-                    format.mimeType, format.bitrate, format.sampleRate, expires)
-                synchronized(this) { streams[memo] = resolved }
-                return resolved
-            } catch (failure: Exception) { last = failure }
-        }
-        // This client's formats could not be unlocked (a changed player script, usually): the next
-        // client in the chain may hand back plain addresses instead.
-        if (clients.size > 1) {
-            Log.w("YouTubeMusic", "${client.clientName} formats unusable (${last?.javaClass?.simpleName}); trying the next client")
-            return stream(videoId, excluded + client.clientName, ceiling)
-        }
-        throw (last as? YouTubeFailure) ?: YouTubeFailure("No audio format could be opened.", "NO_AUDIO_FORMAT")
-    }
+    /** Whether this track has opened only with the account before, so it is asked that way first. */
+    internal fun needsAccount(videoId: String): Boolean =
+        preferences?.getStringSet(KEY_ACCOUNT_TRACKS, null)?.contains(videoId) == true
 
-    /** After the CDN refused an address, the anonymous identity that obtained it is the likely cause. */
-    internal fun renewIdentity() {
-        visitor = null
-        preferences?.edit { remove(KEY_VISITOR) }
-        mintVisitor()?.let { token -> visitor = token; preferences?.edit { putString(KEY_VISITOR, token) } }
-    }
-
-    private fun playerWithFallback(videoId: String, clients: List<YouTubeClient>): Pair<JSONObject, YouTubeClient> {
-        var status = "UNKNOWN"
-        var reason = "No client answered."
-        var timestamp: Int? = null
-        var timestampLoaded = false
-        for (client in clients) {
-            if (client.sendsSignatureTimestamp && !timestampLoaded) {
-                timestampLoaded = true
-                timestamp = runCatching { signatureTimestamp(playerScript(videoId)) }.getOrNull()
-            }
-            val response = try { player(videoId, client, timestamp) } catch (failure: IOException) {
-                reason = failure.message ?: reason; continue
-            }
-            learnVisitor(response)
-            val playability = response.optJSONObject("playabilityStatus")
-            val current = playability?.optString("status").orEmpty()
-            val playable = audioFormats(response).any { it.url != null || it.signatureCipher != null }
-            if (current == "OK" && playable) return response to client
-            status = current.ifBlank { "UNKNOWN" }
-            reason = if (current == "OK") "This client needs a proof-of-origin token." else playability?.optString("reason").orEmpty().ifBlank { reason }
-        }
-        throw YouTubeFailure(reason, status)
-    }
-
-    private fun player(videoId: String, client: YouTubeClient, timestamp: Int?): JSONObject {
-        val visitor = visitorData
-        val request = Request.Builder().url(client.playerUrl)
-            .header("User-Agent", client.userAgent)
-            .header("X-YouTube-Client-Name", client.clientNumber)
-            .header("X-YouTube-Client-Version", client.clientVersion)
-            .header("Origin", "https://www.youtube.com").header("Referer", "https://www.youtube.com/")
-            .apply { visitor?.let { header("X-Goog-Visitor-Id", it) } }
-            .post(client.playerBody(videoId, timestamp, visitor).toRequestBody(JSON))
-            .build()
-        http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw YouTubeFailure("The player endpoint answered ${response.code}.", response.code.toString())
-            return JSONObject(response.body?.string().orEmpty())
+    /** Remembers a track the ordinary ask could not open but the account could. */
+    internal fun rememberNeedsAccount(videoId: String) {
+        val prefs = preferences ?: return
+        synchronized(this) {
+            val known = prefs.getStringSet(KEY_ACCOUNT_TRACKS, null).orEmpty()
+            if (videoId in known) return
+            prefs.edit { putStringSet(KEY_ACCOUNT_TRACKS, (known.toList().takeLast(MAX_ACCOUNT_TRACKS - 1) + videoId).toSet()) }
         }
     }
 
-    private fun playerScript(videoId: String): String {
-        val html = http.newCall(Request.Builder().url("https://www.youtube.com/watch?v=$videoId")
-            .header("User-Agent", BROWSER_AGENT).build()).execute().use { it.body?.string().orEmpty() }
-        Regex(""""VISITOR_DATA":"([^"]+)"""").find(html)?.groupValues?.get(1)?.let { token ->
-            visitor = token; preferences?.edit { putString(KEY_VISITOR, token) }
-        }
-        val path = Regex(""""jsUrl"\s*:\s*"(/s/player/[a-f0-9]+/[^"]+base\.js)"""").find(html)?.groupValues?.get(1)
-            ?: Regex("""(/s/player/[a-f0-9]+/player_ias\.vflset/[^"]+base\.js)""").find(html)?.groupValues?.get(1)
-            ?: throw YouTubeFailure("The player script address was not found.")
-        synchronized(this) { playerJs?.takeIf { it.first == path }?.let { return it.second } }
-        val script = http.newCall(Request.Builder().url("https://www.youtube.com$path").header("User-Agent", BROWSER_AGENT).build())
-            .execute().use { it.body?.string().orEmpty() }
-        synchronized(this) { playerJs = path to script }
-        return script
+    /** The anonymous visitor identity, minted on first need. */
+    internal fun ensureVisitorData(): String? = visitorData ?: synchronized(this) {
+        visitorData ?: mintVisitor()?.also { token -> visitor = token; preferences?.edit { putString(KEY_VISITOR, token) } }
     }
-
-    private fun signatureTimestamp(script: String): Int? =
-        Regex("""(?:signatureTimestamp|sts)\s*[=:]\s*(\d{5,6})""").find(script)?.groupValues?.get(1)?.toIntOrNull()
 
     private fun mintVisitor(): String? = runCatching {
         val body = JSONObject().put("context", JSONObject().put("client", JSONObject()
-            .put("clientName", "WEB").put("clientVersion", YouTubeClient.WEB.clientVersion).put("hl", "en").put("gl", "US")))
+            .put("clientName", "WEB").put("clientVersion", WEB_CLIENT_VERSION).put("hl", "en").put("gl", "US")))
         http.newCall(Request.Builder().url("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false")
-            .header("User-Agent", YouTubeClient.WEB.userAgent).post(body.toString().toRequestBody(JSON)).build())
+            .header("User-Agent", BROWSER_AGENT).post(body.toString().toRequestBody(JSON)).build())
             .execute().use { response ->
                 JSONObject(response.body?.string().orEmpty()).optJSONObject("responseContext")?.optString("visitorData")
                     ?.let { URLDecoder.decode(it, "UTF-8") }?.takeIf(String::isNotBlank)
@@ -379,16 +287,16 @@ object YouTubeMusic {
     }.getOrNull()
 
     private const val KEY_VISITOR = "visitor"
+    private const val KEY_ACCOUNT_TRACKS = "account_tracks"
+    private const val MAX_ACCOUNT_TRACKS = 500
+    private const val WEB_CLIENT_VERSION = "2.20260114.08.00"
     private const val MIN_BLOCK_MS = 15_000L
     private const val MAX_BLOCK_MS = 120_000L
     private const val MAX_BLOCK_WAIT_MS = 5_000L
-    private const val MUSIC_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
     internal const val MUSIC_CLIENT_VERSION = "1.20250101.01.00"
     private const val SONGS_FILTER = "EgWKAQIIAWoKEAoQAxAEEAkQBQ%3D%3D"
     private const val VIDEOS_FILTER = "EgWKAQIQAWoKEAoQAxAEEAkQBQ%3D%3D"
     internal const val BROWSER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    private const val STREAM_MARGIN_MS = 10 * 60 * 1000L
-    private const val DEFAULT_LIFETIME_MS = 5 * 60 * 60 * 1000L
     private const val MAX_PLAYLIST_TRACKS = 5000
     private const val MAX_QUEUE_PAGES = 20
     private val JSON = "application/json".toMediaType()
@@ -532,32 +440,6 @@ internal fun playlistImage(response: JSONObject): String? {
     return image
 }
 
-internal fun audioFormats(response: JSONObject): List<YouTubeFormat> {
-    val data = response.optJSONObject("streamingData") ?: return emptyList()
-    return listOfNotNull(data.optJSONArray("adaptiveFormats"), data.optJSONArray("formats")).flatMap { array ->
-        (0 until array.length()).mapNotNull { array.optJSONObject(it) }
-    }.filter { it.optString("mimeType").startsWith("audio/") }.map { format ->
-        YouTubeFormat(
-            itag = format.optInt("itag"), url = format.optString("url").takeIf(String::isNotBlank),
-            signatureCipher = format.optString("signatureCipher").takeIf(String::isNotBlank) ?: format.optString("cipher").takeIf(String::isNotBlank),
-            mimeType = format.optString("mimeType"), bitrate = format.optLong("bitrate"),
-            contentLength = format.optString("contentLength").toLongOrNull() ?: -1,
-            sampleRate = format.optString("audioSampleRate").toIntOrNull() ?: 0,
-        )
-    }
-}
-
-/** Highest bitrate first; formats with a known length come first, since the player can then seek and cache them. */
-internal fun preferredOrder(formats: List<YouTubeFormat>, ceiling: Long? = null): List<YouTubeFormat> {
-    val best = formats.sortedWith(compareByDescending<YouTubeFormat> { it.contentLength > 0 }.thenByDescending { it.bitrate })
-    if (ceiling == null) return best
-    // Under a cap: the best format that fits, then the rest from the smallest up.
-    val (fits, over) = best.partition { it.bitrate in 1..ceiling }
-    return fits + over.sortedBy { it.bitrate }
-}
-
-private const val CAPPED = "|"
-
 private val PARENTHETICAL = Regex("""[(\[][^)\]]*[)\]]""")
 private val NON_ALPHANUMERIC = Regex("""[^\p{L}\p{N}]+""")
 internal fun String.matchingKey(): String = lowercase().replace(PARENTHETICAL, " ").replace(NON_ALPHANUMERIC, " ").trim()
@@ -594,7 +476,34 @@ fun youTubePlaylistId(input: String): String? {
     return text.removePrefix("VL").takeIf { Regex("^(PL|OLAK5uy_|RD|LM|UU|FL)[A-Za-z0-9_-]{8,}$").matches(it) }
 }
 
-/** Chooses the first usable device region; saved manual country overrides are never consulted. */
+/**
+ * Chooses the first device region YouTube Music serves; saved manual country overrides are never
+ * consulted. YouTube answers 400 to every request that names any other region, so a SIM or network
+ * from one of those (often reached through a VPN) falls through to the next clue.
+ */
 internal fun deviceCatalogueCountry(candidates: List<String?>): String = candidates.firstNotNullOfOrNull { value ->
-    value?.trim()?.uppercase(Locale.ROOT)?.takeIf { code -> code.length == 2 && code.all { it in 'A'..'Z' } }
+    value?.trim()?.uppercase(Locale.ROOT)?.takeIf { it in YOUTUBE_REGIONS }
 } ?: AppSettings.YOUTUBE_COUNTRY_IN
+
+/** The interface language YouTube Music takes for [language], or English: any other code is answered with 400. */
+internal fun catalogueLanguageFor(language: String?): String =
+    language?.trim()?.lowercase(Locale.ROOT)?.takeIf { it in YOUTUBE_LANGUAGES } ?: "en"
+
+/** The regions YouTube Music accepts as `gl`. */
+private val YOUTUBE_REGIONS = setOf(
+    "AE", "AM", "AR", "AT", "AU", "AZ", "BA", "BD", "BE", "BG", "BH", "BO", "BR", "BY", "CA", "CH", "CL", "CO", "CR",
+    "CY", "CZ", "DE", "DK", "DO", "DZ", "EC", "EE", "EG", "ES", "FI", "FR", "GB", "GE", "GH", "GR", "GT", "HK", "HN",
+    "HR", "HU", "ID", "IE", "IL", "IN", "IQ", "IS", "IT", "JM", "JO", "JP", "KE", "KH", "KR", "KW", "KZ", "LA", "LB",
+    "LI", "LK", "LT", "LU", "LV", "LY", "MA", "MD", "ME", "MK", "MT", "MX", "MY", "NG", "NI", "NL", "NO", "NP", "NZ",
+    "OM", "PA", "PE", "PG", "PH", "PK", "PL", "PR", "PT", "PY", "QA", "RO", "RS", "RU", "SA", "SE", "SG", "SI", "SK",
+    "SN", "SV", "TH", "TN", "TR", "TW", "TZ", "UA", "UG", "US", "UY", "VE", "VN", "YE", "ZA", "ZW",
+)
+
+/** The base languages YouTube Music accepts as `hl` (Android's legacy "in" and "iw" included). */
+private val YOUTUBE_LANGUAGES = setOf(
+    "af", "am", "ar", "as", "az", "be", "bg", "bn", "bs", "ca", "cs", "da", "de", "el", "en", "es", "et", "eu", "fa",
+    "fi", "fil", "fr", "gl", "gu", "he", "hi", "hr", "hu", "hy", "id", "in", "is", "it", "iw", "ja", "ka", "kk", "km",
+    "kn", "ko", "ky", "lo", "lt", "lv", "mk", "ml", "mn", "mr", "ms", "my", "nb", "ne", "nl", "no", "or", "pa", "pl",
+    "pt", "ro", "ru", "si", "sk", "sl", "sq", "sr", "sv", "sw", "ta", "te", "th", "tl", "tr", "uk", "ur", "uz", "vi",
+    "zh", "zu",
+)

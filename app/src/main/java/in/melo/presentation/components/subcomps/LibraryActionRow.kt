@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components.subcomps
 
 import `in`.melo.ui.glass.pressSink
@@ -35,17 +43,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.TooltipAnchorPosition
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -69,6 +69,8 @@ import `in`.melo.ui.theme.GoogleSansRounded
 import java.io.File
 import androidx.compose.ui.res.stringResource
 import `in`.melo.ui.theme.MeloLayout
+import `in`.melo.presentation.components.MeloTonalIconButton
+import `in`.melo.presentation.components.MeloFilledButton
 
 val defaultShape = MeloLayout.PanelShape // Fallback shape
 val genHeight = 42.dp
@@ -135,7 +137,7 @@ fun LibraryActionRow(
                     val buttonContentColor = MaterialTheme.colorScheme.onPrimary
                     
                     val dent = rememberPressDent()
-                    FilledTonalButton(
+                    MeloFilledButton(
                         onClick = onMainActionClick,
                         interactionSource = dent.interactions,
                         shape = RoundedCornerShape(
@@ -146,7 +148,6 @@ fun LibraryActionRow(
                             containerColor = buttonContainerColor,
                             contentColor = buttonContentColor
                         ),
-                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = MeloLayout.Space3),
                         modifier = Modifier.height(genHeight).pressSink(dent)
                     ) {
@@ -203,7 +204,7 @@ fun LibraryActionRow(
                         Row(modifier = Modifier.height(genHeight), verticalAlignment = Alignment.CenterVertically) {
                             Spacer(modifier = Modifier.width(8.dp))
 
-                            FilledTonalButton(
+                            MeloFilledButton(
                                 onClick = onImportM3uClick,
                                 shape = RoundedCornerShape(
                                     topStart = importButtonStartCorner,
@@ -212,10 +213,6 @@ fun LibraryActionRow(
                                     bottomEnd = 26.dp
                                 ),
                                 colors = `in`.melo.presentation.components.meloTonalButtonColors(),
-                                elevation = ButtonDefaults.buttonElevation(
-                                    defaultElevation = 0.dp,
-                                    pressedElevation = 0.dp
-                                ),
                                 contentPadding = PaddingValues(
                                     horizontal = MeloLayout.Space4,
                                     vertical = MeloLayout.Space3
@@ -287,7 +284,7 @@ fun LibraryActionRow(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (showSearchButton) {
-                    FilledTonalIconButton(
+                    MeloTonalIconButton(
                         onClick = onSearchClick,
                         colors = `in`.melo.presentation.components.meloTonalIconColors(),
                         shape = CircleShape,
@@ -306,7 +303,7 @@ fun LibraryActionRow(
                     enter = slideInHorizontally(initialOffsetX = { it / 2 }) + fadeIn(),
                     exit = slideOutHorizontally(targetOffsetX = { it / 2 }) + fadeOut()
                 ) {
-                    FilledTonalIconButton(
+                    MeloTonalIconButton(
                         onClick = onLocateClick,
                         colors = `in`.melo.presentation.components.meloTonalIconColors(),
                         shape = RoundedCornerShape(
@@ -329,7 +326,7 @@ fun LibraryActionRow(
                 Spacer(modifier = Modifier.width(gapBetweenFilterAndSort))
 
                 // Sort Button: only where the tab has something to sort by.
-                if (showSortButton) FilledTonalIconButton(
+                if (showSortButton) MeloTonalIconButton(
                     onClick = onSortClick,
                     colors = `in`.melo.presentation.components.meloTonalIconColors(),
                     shape = RoundedCornerShape(

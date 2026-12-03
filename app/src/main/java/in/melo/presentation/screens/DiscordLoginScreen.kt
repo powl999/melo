@@ -1,5 +1,14 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.screens
 
+import `in`.melo.presentation.components.MeloTopBar
 import android.annotation.SuppressLint
 import android.util.Log
 import android.view.View
@@ -21,8 +30,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -125,16 +132,11 @@ fun DiscordLoginScreen(model: MeloModel, navController: NavHostController) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                ),
+            MeloTopBar(
+                containerColor = MaterialTheme.colorScheme.background,
                 title = { Text(stringResource(R.string.discord_sign_in_title)) },
                 navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(MeloIcons.Close, stringResource(R.string.action_cancel))
-                    }
+                    `in`.melo.presentation.components.MeloIconButton(icon = MeloIcons.Close, contentDescription = stringResource(R.string.action_cancel), onClick = { navController.popBackStack() })
                 },
             )
         },

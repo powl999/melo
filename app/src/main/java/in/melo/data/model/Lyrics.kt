@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data.model
 
 
@@ -11,7 +19,9 @@ package `in`.melo.data.model
 data class Lyrics(
     val plain: List<String>? = null,
     val synced: List<SyncedLine>? = null,
-    val areFromRemote: Boolean = false
+    val areFromRemote: Boolean = false,
+    /** Translations of [plain], index for index; null where a line has none. */
+    val plainTranslations: List<String?>? = null,
 )
 
 data class SyncedLine(

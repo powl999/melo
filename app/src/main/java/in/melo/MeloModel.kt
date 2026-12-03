@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo
 
 import android.app.Application
@@ -39,7 +47,6 @@ import `in`.melo.data.source
 import `in`.melo.data.isPodcastSearchContainer
 import `in`.melo.data.PinnedStore
 import `in`.melo.data.SpotifyAccount
-import `in`.melo.data.spotifyAttribute
 import `in`.melo.presentation.viewmodel.PlayerViewModel
 import `in`.melo.data.SpotifyCatalog
 import `in`.melo.data.SpotifyPlaylists
@@ -79,11 +86,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -198,7 +208,7 @@ private fun decodeYouTubeHomeFeed(raw: String?): YouTubeHomeFeedCache? = runCatc
             val item = rows.optJSONObject(itemIndex) ?: return@mapNotNull null
             val kind = MusicKind.entries.firstOrNull { it.name == item.optString("kind") } ?: return@mapNotNull null
             Music(
-                id = item.optString("id"), title = item.optString("title"), subtitle = item.optString("subtitle"),
+                id = item.optString("id"), title = item.optString("title"), subtitle = `in`.melo.data.mendSavedSubtitle(item.optString("subtitle"), kind),
                 kind = kind, imageUrl = item.optString("image").takeIf(String::isNotBlank),
                 durationMs = item.optInt("duration"), album = item.optString("album"), note = item.optString("note"),
             ).takeIf { it.id.isNotBlank() && it.title.isNotBlank() }
@@ -238,6 +248,24 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
     val listeningHistory = `in`.melo.data.ListeningHistoryStore(app)
     val localPlaylists = localPlaylistStore.playlists
     fun refreshLocalTracks() { viewModelScope.launch { mutableLocalTracks.value = localLibrary.load() } }
+
+    /**
+     * How much each of [items] has been listened to on this device, for sorting the library by it.
+     * A collection's tracks come from what it carries, an open page, or the copy saved on disk.
+     */
+    suspend fun libraryListening(items: List<Music>): Map<String, `in`.melo.data.Listening> = withContext(Dispatchers.IO) {
+        if (listeningHistory.entries.value.isEmpty()) listeningHistory.load()
+        val open = mutableDetails.value
+        `in`.melo.data.listeningOf(items, listeningHistory.entries.value) { item ->
+            if (item.kind == MusicKind.Track || item.kind == MusicKind.Artist) emptySet()
+            else {
+                val known = item.tracks.ifEmpty {
+                    (open[item.id]?.content ?: runCatching { store.loadDetail(item.id) }.getOrNull())?.tracks?.map(Music::id).orEmpty()
+                }
+                known.toSet()
+            }
+        }
+    }
     val pinnedStoreForBackup get() = pinnedStore
     private val preferences = app.getSharedPreferences("music_library", 0)
     private val mutableSpotifyAccountProfile = MutableStateFlow<SpotifyUserProfile?>(null)
@@ -290,6 +318,10 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
     private val detailJobs = mutableMapOf<String, Job>()
     private val pendingMutations = mutableSetOf<String>()
     private val store = CatalogStore(app)
+    /** One save at a time, and only the newest waiting one: a large library takes a while to write. */
+    private val librarySaves = Channel<HomeLibrary>(Channel.CONFLATED).also { saves ->
+        viewModelScope.launch(Dispatchers.IO) { for (content in saves) store.saveLibrary(content) }
+    }
     internal val catalogStore get() = store
     /** Likes the library read does not show yet. Main thread only. */
     private val favoriteChanges = LinkedHashMap<String, FavoriteChange>()
@@ -379,6 +411,9 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
     // YouTube Music account ----------------------------------------------------------------------
 
     val youTubeAccount = YouTubeAccount.info
+    /** Every Google account kept on this device, and which one is in use. */
+    val youTubeAccounts = YouTubeAccount.accounts
+    val youTubeActiveAccount = YouTubeAccount.activeId
     private val mutableYouTubePlaylists = MutableStateFlow(decodePins(preferences.getString(KEY_YOUTUBE_PLAYLISTS, null)))
     /** The Google account's YouTube Music playlists, as last read; kept on the device between starts. */
     val youTubePlaylists = mutableYouTubePlaylists.asStateFlow()
@@ -410,11 +445,36 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         return info
     }
 
-    /** Forgets the Google account on this device. Its playlists stay on YouTube Music. */
+    /** Puts another kept Google account in use, then reads its library and its podcasts. */
+    fun switchGoogle(id: String) {
+        if (id == YouTubeAccount.activeId.value) { refreshYouTubeLibrary(); return }
+        youTubeJob?.cancel()
+        forgetYouTubeLibrary()
+        if (!YouTubeAccount.switchTo(id)) return
+        refreshYouTubeLibrary()
+        loadPodcastFeed(force = true)
+    }
+
+    /** Forgets a Google account that is not in use. Its playlists stay on YouTube Music. */
+    fun forgetGoogle(id: String) {
+        if (id == YouTubeAccount.activeId.value) disconnectGoogle() else YouTubeAccount.forget(id)
+    }
+
+    /**
+     * Signs the Google account in use out of this device. Its playlists stay on YouTube Music.
+     * Another kept account, if any, takes its place.
+     */
     fun disconnectGoogle() {
         youTubeJob?.cancel()
         YouTubeAccount.clear()
         runCatching { android.webkit.CookieManager.getInstance().apply { removeAllCookies(null); flush() } }
+        forgetYouTubeLibrary()
+        if (YouTubeAccount.signedIn) refreshYouTubeLibrary()
+        loadPodcastFeed(force = true)
+    }
+
+    /** What was read with the previous account does not stay on screen or on the device. */
+    private fun forgetYouTubeLibrary() {
         val ids = mutableYouTubePlaylists.value.map(Music::id).toSet()
         ids.forEach { detailJobs.remove(it)?.cancel() }
         mutableYouTubePlaylists.value = emptyList()
@@ -424,7 +484,6 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         mutableDetails.update { it - ids }
         // Pages read with the account (private playlists included) do not stay on the device.
         viewModelScope.launch(Dispatchers.IO) { ids.forEach(store::removeDetail) }
-        loadPodcastFeed(force = true)
     }
 
     private fun youTubeAccountLost(failure: YouTubeAuthRequired) {
@@ -554,7 +613,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
                 `in`.melo.data.diagnostics.DiagnosticLog.record("youtube-page", "${item.kind.name.lowercase()} ${failure.javaClass.simpleName} \"${failure.message}\"")
-                mutableDetails.update { it + (item.id to if (known != null) DetailUi(known) else DetailUi(error = readable(failure))) }
+                mutableDetails.update { it + (item.id to if (known != null) DetailUi(known) else DetailUi(error = readable(failure, YOUTUBE))) }
             }
         }
     }
@@ -651,6 +710,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
 
     /** Keep the Podcasts tab warm and show its last matching feed before a network refresh finishes. */
     fun loadPodcastFeed(force: Boolean = false) {
+        if (!ui.settings.value.podcastsEnabled) return
         val identity = podcastListenerKey()
         val region = YouTubeMusic.contentRegion()
         if (identity != podcastFeedIdentity || region != podcastFeedRegion) {
@@ -761,12 +821,24 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
     val conversion = mutableConversion.asStateFlow()
 
     init {
+        `in`.melo.playback.AutoBridge.tracksOf = { item -> tracksOf(item) }
+        `in`.melo.playback.AutoBridge.isFavorite = { id -> id in savedIds.value || youTubeLikes.value.any { it.id == id } }
+        `in`.melo.playback.AutoBridge.toggleFavorite = { item -> toggleFavorite(item) }
+        `in`.melo.playback.AutoBridge.shuffle = { player.shuffle() }
+        `in`.melo.playback.AutoBridge.startRadio = { startRadioHere() }
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(savedIds, youTubeLikes, player.state.map { it.shuffle }.distinctUntilChanged()) { _, _, _ -> }
+                .collect { `in`.melo.playback.AutoBridge.changed() }
+        }
+        viewModelScope.launch {
+            `in`.melo.playback.PlaybackSkips.skips.collect { skip -> mutableMessage.value = `in`.melo.playback.PlaybackSkips.message(app, skip) }
+        }
         if (mutableGuest.value) installLibrary(emptyLibrary(), false)
         `in`.melo.data.addons.AddonResolver.init(app)
         viewModelScope.launch {
-            `in`.melo.data.addons.AddonStore.get(app).addons.collect { list ->
-                mutableDiscovery.update { it.copy(addonsEnabled = list.any { addon -> addon.enabled }) }
-            }
+            kotlinx.coroutines.flow.combine(`in`.melo.data.addons.AddonStore.get(app).addons, ui.settings) { list, s ->
+                list.any { addon -> addon.enabled } || s.jioSaavn
+            }.collect { on -> mutableDiscovery.update { it.copy(addonsEnabled = on) } }
         }
         viewModelScope.launch {
             localPlaylistStore.playlists.collect { playlists ->
@@ -833,7 +905,8 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleFavorite(item: Music) {
-        if (item.kind == MusicKind.Track && item.isYouTubeTrack) { toggleYouTubeLike(item); return }
+        // YouTube Music likes and files on the device are kept on the device.
+        if (item.kind == MusicKind.Track && (item.isYouTubeTrack || item.isLocalTrack)) { toggleYouTubeLike(item); return }
         if (item.isLocalTrack || item.isLocalPlaylist || item.source != `in`.melo.data.MusicSource.Spotify || item.id.startsWith("ytm:")) return
         if (item.kind != MusicKind.Track && item.kind != MusicKind.Album && item.kind != MusicKind.Artist) {
             mutableMessage.value = "This item cannot be changed in your favorites."
@@ -850,7 +923,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
 
     private fun toggleYouTubeLike(item: Music) {
         val liked = youTubeLikes.value.none { it.id == item.id }
-        val next = if (liked) listOf(item.copy(mediaUri = null)) + youTubeLikes.value else youTubeLikes.value.filterNot { it.id == item.id }
+        val next = if (liked) listOf(if (item.isLocalTrack) item else item.copy(mediaUri = null)) + youTubeLikes.value else youTubeLikes.value.filterNot { it.id == item.id }
         youTubeLikes.value = next
         preferences.edit { putString(KEY_YOUTUBE_LIKES, encodePins(next)) }
         val current = mutableLibrary.value
@@ -872,10 +945,11 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
     /** The liked songs with the YouTube Music likes on top, replacing those an earlier merge put there. */
     private fun withYouTubeLikes(library: HomeLibrary): HomeLibrary {
         val likes = youTubeLikes.value
-        val spotifyUris = library.savedTrackUris.filterNot { it.startsWith(YTM_TRACK_PREFIX) }
+        val kept = likes.mapTo(HashSet(), Music::id)
+        val spotifyUris = library.savedTrackUris.filterNot { it.startsWith(YTM_TRACK_PREFIX) || it in kept }
         val removed = library.savedTrackUris.size - spotifyUris.size
         return library.copy(
-            savedTracks = likes + library.savedTracks.filterNot { it.isYouTubeTrack },
+            savedTracks = likes + library.savedTracks.filterNot { it.isYouTubeTrack || it.id in kept },
             savedTrackUris = likes.map(Music::id) + spotifyUris,
             savedTrackCount = (library.savedTrackCount - removed).coerceAtLeast(0) + likes.size,
             savedTracksLoaded = (library.savedTracksLoaded - removed).coerceAtLeast(0) + likes.size,
@@ -960,8 +1034,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
     private fun saveLibrary() {
-        val content = mutableLibrary.value.content ?: return
-        viewModelScope.launch(Dispatchers.IO) { store.saveLibrary(content) }
+        mutableLibrary.value.content?.let(librarySaves::trySend)
     }
     /** Fetches, page by page, the metadata of liked songs this device does not have yet. */
     private suspend fun completeSavedTracks(source: SpotifyLibrary) {
@@ -1115,7 +1188,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
             return
         }
         if (item.id == LIKED_SONGS && catalog == null) {
-            // Without a Spotify account the liked songs are the YouTube Music likes kept on the device.
+            // Without a Spotify account the liked songs are the likes kept on the device.
             val saved = mutableLibrary.value.content ?: return
             mutableDetails.update { it + (item.id to DetailUi(CatalogDetail(item, saved.savedTracks, total = saved.savedTrackCount))) }
             return
@@ -1381,8 +1454,8 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
                         it.copy(
                             loadingCategories = false,
                             personalizedLoading = false,
-                            error = readable(failure),
-                            personalizedError = readable(failure),
+                            error = readable(failure, YOUTUBE),
+                            personalizedError = readable(failure, YOUTUBE),
                         )
                     }
                 }
@@ -1436,7 +1509,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
                 throw cancelled
             } catch (failure: Exception) {
                 if (identity == recommendationListenerKey() && mutableYouTubeHome.value.selected?.params == chip.params) {
-                    mutableYouTubeHome.update { it.copy(loading = false, error = readable(failure)) }
+                    mutableYouTubeHome.update { it.copy(loading = false, error = readable(failure, YOUTUBE)) }
                 }
             }
         }
@@ -1535,7 +1608,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
                 throw cancelled
             } catch (failure: Exception) {
                 if (identity == recommendationListenerKey() && mutableYouTubeHome.value.selected?.params == chip.params) {
-                    mutableYouTubeHome.update { it.copy(loadingMore = false, error = readable(failure)) }
+                    mutableYouTubeHome.update { it.copy(loadingMore = false, error = readable(failure, YOUTUBE)) }
                 }
             }
         }
@@ -1575,7 +1648,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
                 throw cancelled
             } catch (failure: Exception) {
                 if (identity == recommendationListenerKey()) {
-                    mutableYouTubeHome.update { it.copy(personalizedLoadingMore = false, personalizedError = readable(failure)) }
+                    mutableYouTubeHome.update { it.copy(personalizedLoadingMore = false, personalizedError = readable(failure, YOUTUBE)) }
                 }
             }
         }
@@ -1667,7 +1740,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
                 throw cancelled
             } catch (failure: Exception) {
                 if (requestRegion == exploreRegion) mutableYouTubeExplore.update {
-                    it.copy(loading = false, error = if (it.sections.isEmpty()) readable(failure) else null)
+                    it.copy(loading = false, error = if (it.sections.isEmpty()) readable(failure, YOUTUBE) else null)
                 }
             }
         }
@@ -1746,7 +1819,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                mutableYouTubeExplore.update { it.copy(loadingCategory = false, categoryError = readable(failure)) }
+                mutableYouTubeExplore.update { it.copy(loadingCategory = false, categoryError = readable(failure, YOUTUBE)) }
             }
         }
     }
@@ -1968,7 +2041,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
             } catch (auth: YouTubeAuthRequired) {
                 youTubeAccountLost(auth)
             } catch (failure: Exception) {
-                mutableMessage.value = readable(failure)
+                mutableMessage.value = readable(failure, YOUTUBE)
             }
         }
     }
@@ -1991,15 +2064,29 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The car's "Start radio": the songs after the current one become its radio. */
+    fun startRadioHere() {
+        val seed = player.state.value.track ?: return
+        if (seed.isLocalTrack || !online.value) return
+        upNextJob?.cancel()
+        upNextJob = viewModelScope.launch {
+            try {
+                player.replaceUpNext(seed.id, upNext(seed))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { }
+        }
+    }
+
     /** The tracks that follow [seed] when nothing else was chosen: its radio, without the seed itself. */
     private suspend fun upNext(seed: Music): List<Music> {
         if (seed.source == `in`.melo.data.MusicSource.YouTubeMusic ||
             (seed.source == `in`.melo.data.MusicSource.Spotify && catalog == null)) {
             val videoId = seed.youTubeVideoId ?: withContext(Dispatchers.IO) {
-                `in`.melo.data.youtube.TrackMatcher.resolve(`in`.melo.data.youtube.MatchQuery(
+                runCatching { `in`.melo.data.youtube.TrackMatcher.resolve(`in`.melo.data.youtube.MatchQuery(
                     key = seed.id, title = seed.title, artists = seed.subtitle,
                     durationMs = seed.durationMs, album = seed.album,
-                ))
+                )) }.getOrNull()
             } ?: return emptyList()
             return withContext(Dispatchers.IO) {
                 YouTubeMusic.watchQueue("RDAMVM$videoId", videoId, limit = 50)
@@ -2121,7 +2208,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
             } catch (auth: YouTubeAuthRequired) {
                 youTubeAccountLost(auth)
             } catch (failure: Exception) {
-                mutableMessage.value = readable(failure)
+                mutableMessage.value = readable(failure, YOUTUBE)
             } finally {
                 mutableRadioRefreshInProgress.value = false
             }
@@ -2151,7 +2238,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    mutableMessage.value = readable(failure)
+                    mutableMessage.value = readable(failure, YOUTUBE)
                 }
             }
             return
@@ -2181,9 +2268,9 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         if (track.source == `in`.melo.data.MusicSource.Spotify && catalog != null) return detailForActions(track)?.related.orEmpty()
         if (!online.value) return emptyList()
         val videoId = track.youTubeVideoId ?: withContext(Dispatchers.IO) {
-            `in`.melo.data.youtube.TrackMatcher.resolve(`in`.melo.data.youtube.MatchQuery(
+            runCatching { `in`.melo.data.youtube.TrackMatcher.resolve(`in`.melo.data.youtube.MatchQuery(
                 key = track.id, title = track.title, artists = track.subtitle, durationMs = track.durationMs, album = track.album,
-            ))
+            )) }.getOrNull()
         } ?: return emptyList()
         val found = withContext(Dispatchers.IO) { `in`.melo.data.youtube.YouTubePages.relations(videoId, track.title, track.subtitle) }
             ?: return emptyList()
@@ -2278,11 +2365,6 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** Downloads follow the account's own right to keep music offline. */
-    suspend fun offlineAllowed(): Boolean {
-        val session = SpotifyAccount.require(getApplication())
-        val offline = spotifyAttribute(transport, session, "offline")
-        return offline == null && spotifyAttribute(transport, session, "type") == "premium" || offline == "true" || offline == "1"
-    }
     fun lyricsSource(): SpotifyLyricsSource? = lyrics
     fun showMessage(text: String) { mutableMessage.value = text }
     suspend fun tracksOf(item: Music): List<Music> { return when {
@@ -2294,7 +2376,17 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         item.id.startsWith(YTM_PLAYLIST_PREFIX) -> youTubeTracks(item)
         item.isLocalTrack || item.kind == MusicKind.Track -> withLocalFiles(listOf(item))
         else -> {
-            val known = detailForActions(item) ?: return emptyList()
+            val stored = detailForActions(item) ?: return emptyList()
+            // A YouTube Music artist page stored before releases filled its tracks is read again.
+            val known = if (stored.tracks.isEmpty() && online.value && item.id.startsWith(YTM_ARTIST_PREFIX)) {
+                runCatching { withContext(Dispatchers.IO) { `in`.melo.data.youtube.YouTubePages.artist(item.id.removePrefix(YTM_ARTIST_PREFIX)) } }
+                    .onFailure { if (it is CancellationException) throw it }.getOrNull()
+                    ?.takeIf { it.tracks.isNotEmpty() }
+                    ?.also { fresh ->
+                        mutableDetails.update { it + (item.id to DetailUi(fresh)) }
+                        withContext(Dispatchers.IO) { store.saveDetail(item.id, fresh) }
+                    } ?: stored
+            } else stored
             withLocalFiles(if (known.nextPage == null || !online.value) known.tracks
             else {
                 val source = catalog ?: return withLocalFiles(known.tracks)
@@ -2307,7 +2399,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
     }
     }
     /** Without a Spotify account, Spotify tracks play through their YouTube Music match. */
-    fun play(queue: List<Music>, index: Int = 0) {
+    fun play(queue: List<Music>, index: Int = 0, positionMs: Long = 0) {
         upNextJob?.cancel()
         upNextJob = null
         radioRefreshJob?.cancel()
@@ -2320,7 +2412,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         if (selected != null && selected.isLocalTrack && selected.mediaUri == null) {
             mutableMessage.value = app.getString(`in`.melo.R.string.local_file_missing, selected.title); return
         }
-        player.play(tracks, index)
+        player.play(tracks, index, positionMs)
     }
 
     /** Local file references with the device file they point to, when there is one. */
@@ -2389,7 +2481,11 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         album = row.album,
         quality = listOfNotNull(
             row.format.ifBlank { null }?.uppercase(),
-            when { row.isHiRes -> "Hi-Res"; row.isLossless -> "Lossless"; else -> null },
+            when {
+                row.isHiRes -> "Hi-Res"
+                row.isLossless -> "Lossless"
+                else -> row.audioQuality.takeIf { it.contains("kbps", ignoreCase = true) }
+            },
         ).joinToString(" · "),
     )
 
@@ -2719,13 +2815,20 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
     fun clearDiagnostics() = `in`.melo.data.diagnostics.DiagnosticLog.clear()
 
     override fun onCleared() {
+        `in`.melo.playback.AutoBridge.tracksOf = null
+        `in`.melo.playback.AutoBridge.isFavorite = null
+        `in`.melo.playback.AutoBridge.toggleFavorite = null
+        `in`.melo.playback.AutoBridge.shuffle = null
+        `in`.melo.playback.AutoBridge.startRadio = null
         spotifyPlaylists.close()
         player.close()
     }
-    private fun readable(failure: Exception): String = when (failure) {
+    /** [service] names where a plain network failure happened, so a YouTube Music page never blames Spotify. */
+    private fun readable(failure: Exception, service: String = "Spotify"): String = when (failure) {
         is SpotifyFailure -> failure.message ?: "Spotify is unavailable. Try again."
+        is YouTubeFailure -> failure.message ?: "YouTube Music is unavailable. Try again."
         is InvalidProtocolBufferException -> "The Spotify response could not be read."
-        is IOException -> "The connection to Spotify was interrupted. Try again."
+        is IOException -> "The connection to $service was interrupted. Try again."
         else -> "This operation could not be completed. Try again."
     }
     /** Tracks to add to a playlist, from one source; nothing is kept in the search history. */
@@ -2962,6 +3065,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         private const val KEY_PENDING_LIKES = "pending_likes"
         private const val KEY_SPOTIFY_PROFILE = "spotify_account_profile"
         private const val KEY_YOUTUBE_LIKES = "youtube_likes"
+        private const val YOUTUBE = "YouTube Music"
         private const val KEY_PLAYLIST_COVERS = "playlist_covers"
         private const val KEY_HOME_RECOMMENDATIONS = "home_recommendations"
         private const val KEY_HOME_CATEGORY_CHIPS = "home_category_chips"

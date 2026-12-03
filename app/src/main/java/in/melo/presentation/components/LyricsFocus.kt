@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import androidx.compose.animation.core.AnimationSpec
@@ -81,6 +89,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.min
+import `in`.melo.ui.theme.MeloLayout
+import `in`.melo.ui.theme.MeloTextSize
 
 /*
  * The synced lyrics as a focused stack: the line being sung is lit word by word by a soft-edged
@@ -561,7 +571,7 @@ private fun FocusedLyricRow(
         else -> Alignment.Start
     }
     val subStyle = remember(style) {
-        style.copy(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
+        style.copy(fontSize = MeloTextSize.Heading, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
     }
 
     Column(
@@ -573,7 +583,7 @@ private fun FocusedLyricRow(
                 transformOrigin = TransformOrigin(pivotX, 0.5f)
             }
             .then(if (blurPx > 0.05f) Modifier.blur(blurPx.dp, BlurredEdgeTreatment.Unbounded) else Modifier)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(MeloLayout.CornerControl))
             .then(if (pickFill > 0f) Modifier.background(ink.copy(alpha = 0.14f * pickFill)) else Modifier)
             .combinedClickable(
                 interactionSource = interaction,

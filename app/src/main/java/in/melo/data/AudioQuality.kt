@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data
 
 import android.content.Context
@@ -37,12 +45,25 @@ enum class AudioQuality(val key: String) {
         fun of(key: String, default: AudioQuality): AudioQuality = entries.firstOrNull { it.key == key } ?: default
 
         /** The rung that applies on the connection in use now. */
-        fun current(context: Context, settings: AppSettings): AudioQuality {
-            val metered = runCatching {
-                context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered
-            }.getOrNull() ?: false
-            return if (metered) of(settings.streamingQualityMobile, MobileDefault)
+        fun current(context: Context, settings: AppSettings): AudioQuality =
+            if (metered(context)) of(settings.streamingQualityMobile, MobileDefault)
             else of(settings.streamingQualityWifi, WifiDefault)
-        }
+
+        /**
+         * Downloads keep the YouTube Music file. At Lossless, with Direct Source Stream on, they keep
+         * an add-on's file instead when an add-on that allows downloads holds the recording.
+         */
+        val DownloadRungs = listOf(LOW, NORMAL, HIGH, LOSSLESS)
+        val DownloadDefault = HIGH
+
+        fun ofDownload(key: String): AudioQuality = of(key, DownloadDefault)
+
+        /** The rung a download fetched now is kept at, from the connection in use. */
+        fun currentDownload(context: Context, settings: AppSettings): AudioQuality =
+            ofDownload(if (metered(context)) settings.downloadQualityMobile else settings.downloadQualityWifi)
+
+        private fun metered(context: Context): Boolean = runCatching {
+            context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered
+        }.getOrNull() ?: false
     }
 }

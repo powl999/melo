@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 @file:Suppress("LocalContextGetResourceValueCall") // A language change recreates the activity.
 
 package `in`.melo.presentation.screens
@@ -24,7 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,6 +63,7 @@ import `in`.melo.presentation.components.MeloButtonStyle
 import `in`.melo.presentation.components.MeloCard
 import androidx.compose.ui.res.stringResource
 import `in`.melo.ui.theme.MeloLayout
+import `in`.melo.presentation.components.MeloTextField
 
 @Composable
 fun AccountScreen(model: MeloModel, account: AccountUi) {
@@ -146,7 +154,7 @@ private fun SignInForm(account: AccountUi, model: MeloModel, googleFailed: Boole
                         Modifier.padding(top = MeloLayout.Space4, bottom = MeloLayout.Space2),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    MeloTextField(
                         value = code,
                         onValueChange = { value -> code = value.filter { it in '0'..'9' }.take(codeLength) },
                         label = { Text(ctx.getString(R.string.code_label)) },
@@ -176,7 +184,7 @@ private fun SignInForm(account: AccountUi, model: MeloModel, googleFailed: Boole
                 }
                 else -> {
                     Spacer(Modifier.height(MeloLayout.Space4))
-                    OutlinedTextField(
+                    MeloTextField(
                         value = username,
                         onValueChange = { username = it },
                         label = { Text(if (passwordMode) ctx.getString(R.string.login_user) else ctx.getString(R.string.login_email)) },
@@ -188,7 +196,7 @@ private fun SignInForm(account: AccountUi, model: MeloModel, googleFailed: Boole
                             contentType = ContentType.Username + ContentType.EmailAddress
                         },
                     )
-                    if (passwordMode) OutlinedTextField(
+                    if (passwordMode) MeloTextField(
                         value = password,
                         onValueChange = { password = it },
                         label = { Text(ctx.getString(R.string.login_password)) },

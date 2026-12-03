@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data.repository
 
 import androidx.annotation.StringRes
@@ -194,7 +202,19 @@ internal object LyricsMatching {
      * where the service put them, since they are what joins syllables into words.
      */
     fun lyricsPlusToLrc(body: String): String? {
-        val lines = runCatching { JSONObject(body).optJSONArray("lyrics") }.getOrNull() ?: return null
+        val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        val lines = json.optJSONArray("lyrics") ?: return null
+        // Untimed lyrics ("None", every line at 0) are plain text: stamped, they would all
+        // land on one moment and pass for synced lyrics that never move.
+        val untimed = json.optString("type").equals("None", ignoreCase = true) ||
+            (0 until lines.length()).all { (lines.optJSONObject(it)?.optLong("time") ?: 0L) == 0L }
+        if (untimed) {
+            return (0 until lines.length())
+                .mapNotNull { lines.optJSONObject(it)?.optString("text")?.replace('\n', ' ')?.trim() }
+                .filter { it.isNotEmpty() && !UNTIMED_HEADER.matches(it) }
+                .joinToString("\n")
+                .takeIf { it.isNotBlank() }
+        }
         val out = buildString {
             for (index in 0 until lines.length()) {
                 val line = lines.optJSONObject(index) ?: continue
@@ -216,6 +236,8 @@ internal object LyricsMatching {
         return out.takeIf { it.isNotBlank() }
     }
 
+    /** The "Lyrics :" heading some untimed documents open with. */
+    private val UNTIMED_HEADER = Regex("^lyrics\\s*[:：]?$", RegexOption.IGNORE_CASE)
     private val STAMPED = Regex("^\\[\\d{2}:\\d{2}[.:]\\d{2,3}](.*)$")
     private val CREDIT = Regex("^[^:：]{1,24}[:：].+")
 

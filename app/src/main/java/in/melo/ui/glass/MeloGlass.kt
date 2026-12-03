@@ -1,4 +1,12 @@
 /*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
+/*
  * The app's surface material: Glass, Frost or Solid.
  *
  * Built on the vendored Kyant0/backdrop in `in`.melo.ui.glass.backdrop: one

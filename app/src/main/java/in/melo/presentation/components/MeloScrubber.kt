@@ -1,4 +1,12 @@
 /*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
+/*
  * Licensed under GPL-3.0; see LICENSE.
  */
 package `in`.melo.presentation.components
@@ -39,6 +47,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
@@ -53,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import `in`.melo.data.preferences.AppSettings
+import `in`.melo.data.settings.TransitionWindow
 import `in`.melo.presentation.components.player.ProgressAccents
 import `in`.melo.presentation.utils.LocalReducedMotion
 import `in`.melo.ui.theme.MeloMotion
@@ -77,6 +89,10 @@ import kotlin.math.roundToInt
  * runs from the song's [accents] into white with a soft light trailing the playhead, or
  * waves of those colours rising out of the played part. Glow and Wave move only while
  * [isPlaying], and stand still under reduced motion.
+ *
+ * With AutoMix, [transitionWindow] marks where the next transition is planned as a brighter,
+ * feathered stretch of the unplayed bar, and [mixPulse] takes the whole bar over while a
+ * blend runs, breathing on its beat.
  */
 @Composable
 fun MeloScrubber(
@@ -97,6 +113,18 @@ fun MeloScrubber(
     style: String = AppSettings.PROGRESS_PLAIN,
     isPlaying: Boolean = false,
     accents: ProgressAccents? = null,
+    /**
+     * Span of the track, as fractions of its duration, that the next AutoMix transition is
+     * planned to occupy. Drawn as a brighter stretch of the unplayed bar so the mix is visible
+     * before it arrives.
+     */
+    transitionWindow: TransitionWindow? = null,
+    /**
+     * The AutoMix blend's beat pulse — see [rememberMixPulse]. While a blend runs the fill
+     * covers the whole bar, through both the outgoing and the incoming song, and breathes with
+     * the blend's beat. A finger on the bar always shows the finger.
+     */
+    mixPulse: MixPulse? = null,
 ) {
     val latestOnValueChange by rememberUpdatedState(onValueChange)
     val latestOnValueCommit by rememberUpdatedState(onValueCommit)
@@ -108,6 +136,22 @@ fun MeloScrubber(
     val wave = style == AppSettings.PROGRESS_WAVE && accents != null
     val styleMotion = rememberStyleMotion(glow, wave, touching, isPlaying, !reduceMotion)
     val wavePath = remember { Path() }
+
+    // Hidden under a finger: the planner is still describing where the transition *would* be,
+    // and a marker under a moving finger reads as a drag target. The window fades in when it is
+    // first known and out when it goes, and the last one is kept drawn for the fade-out.
+    val window = transitionWindow?.takeIf { !touching && it.end > it.start }
+    var shownWindow by remember { mutableStateOf(window) }
+    LaunchedEffect(window) {
+        if (window != null) shownWindow = window
+    }
+    val windowAlpha by animateFloatAsState(
+        targetValue = if (window != null) 1f else 0f,
+        animationSpec = tween(durationMillis = WindowFadeMs, easing = FastOutSlowInEasing),
+        label = "transitionWindowAlpha",
+    )
+    // Halfway between the two track colours: visible against unplayed, invisible under played.
+    val markerColor = activeTrackColor.copy(alpha = activeTrackColor.alpha * 0.5f)
 
     val target = remember { derivedStateOf { value().coerceIn(0f, 1f) } }
     val step = semanticsProgressStep.coerceIn(0.005f, 0.25f)
@@ -209,28 +253,43 @@ fun MeloScrubber(
         if (!isVisible) return@Canvas
         val inset = trackEdgePadding.toPx().coerceIn(0f, size.width / 2f)
         val width = (size.width - inset * 2f).coerceAtLeast(0f)
-        val position = rendered.floatValue.coerceIn(0f, 1f)
+        // While a blend runs the whole bar is the fill, outgoing song and incoming alike, and it
+        // is the fill's opacity that carries the mix: brightest on each beat, easing down
+        // between them over the unplayed track colour.
+        val cover = if (touching) 0f else mixPulse?.cover ?: 0f
+        val base = rendered.floatValue.coerceIn(0f, 1f)
+        val position = base + (1f - base) * cover
+        val mark = shownWindow?.takeIf { windowAlpha > 0f }
         if (glow || wave) {
+            // The styles' own colours carry the pulse as one layer's opacity.
+            val layerAlpha = if (touching) 1f else mixPulse?.alpha(1f, restShare = StylePulseRest) ?: 1f
+            if (layerAlpha < 1f) drawIntoCanvas {
+                it.saveLayer(Rect(Offset.Zero, size), Paint().apply { alpha = layerAlpha })
+            }
             // Drawn left to right from the track's start, mirrored for right-to-left.
             translate(left = inset) {
                 scale(scaleX = if (rtl) -1f else 1f, scaleY = 1f, pivot = Offset(width / 2f, size.height / 2f)) {
-                    if (glow) drawGlow(width, position, styleMotion, accents!!, inactiveTrackColor)
-                    else drawWaveStyle(width, position, swell, styleMotion, accents!!, activeTrackColor, inactiveTrackColor, wavePath)
+                    if (glow) drawGlow(width, position, styleMotion, accents!!, inactiveTrackColor, mark, windowAlpha, markerColor)
+                    else drawWaveStyle(width, position, swell, styleMotion, accents!!, activeTrackColor, inactiveTrackColor, wavePath, mark, windowAlpha, markerColor)
                 }
             }
+            if (layerAlpha < 1f) drawIntoCanvas { it.restore() }
             return@Canvas
         }
         val height = trackHeight.toPx() + (activeTrackHeight.toPx() - trackHeight.toPx()) * swell
         val top = (size.height - height) / 2f
         val radius = CornerRadius(height / 2f)
         drawRoundRect(inactiveTrackColor, Offset(inset, top), Size(width, height), radius)
+        mark?.let { drawTransitionWindow(it, windowAlpha, markerColor, inset, width, top, height, mirrored = rtl) }
         val filled = width * position
         if (filled > 0f) {
             // The fill is the whole rounded track cut off at the position, so its leading
             // end stays square and a sliver of progress never turns into a dot.
             val left = if (rtl) inset + width - filled else inset
+            val fill = if (touching) activeTrackColor
+            else mixPulse?.let { activeTrackColor.copy(alpha = it.alpha(activeTrackColor.alpha)) } ?: activeTrackColor
             clipRect(left = left, right = left + filled) {
-                drawRoundRect(activeTrackColor, Offset(inset, top), Size(width, height), radius)
+                drawRoundRect(fill, Offset(inset, top), Size(width, height), radius)
             }
         }
     }
@@ -306,13 +365,23 @@ private fun rememberStyleMotion(glow: Boolean, wave: Boolean, touching: Boolean,
  * The Glow style: a solid pill whose played part runs from a pale tint of the song's
  * accent into white at the playhead, under a soft cone of light trailing back from it.
  */
-private fun DrawScope.drawGlow(width: Float, position: Float, motion: StyleMotion, accents: ProgressAccents, inactive: Color) {
+private fun DrawScope.drawGlow(
+    width: Float,
+    position: Float,
+    motion: StyleMotion,
+    accents: ProgressAccents,
+    inactive: Color,
+    window: TransitionWindow?,
+    windowAlpha: Float,
+    markerColor: Color,
+) {
     val held = motion.held.value
     val line = GlowLineIdle.toPx() + (GlowLineActive.toPx() - GlowLineIdle.toPx()) * held
     val cy = size.height / 2f
     val top = cy - line / 2f
     val radius = CornerRadius(line / 2f)
     drawRoundRect(inactive.copy(alpha = inactive.alpha * 0.65f), Offset(0f, top), Size(width, line), radius)
+    window?.let { drawTransitionWindow(it, windowAlpha, markerColor, 0f, width, top, line, mirrored = false) }
     val played = (width * position).coerceAtLeast(line).coerceAtMost(width)
     if (position <= 0f || played <= 0f) return
 
@@ -392,12 +461,16 @@ private fun DrawScope.drawWaveStyle(
     active: Color,
     inactive: Color,
     path: Path,
+    window: TransitionWindow?,
+    windowAlpha: Float,
+    markerColor: Color,
 ) {
     val line = WaveLine.toPx() + (WaveLineActive.toPx() - WaveLine.toPx()) * touch
     val cy = size.height / 2f
     val top = cy - line / 2f
     val radius = CornerRadius(line / 2f)
     drawRoundRect(inactive, Offset(0f, top), Size(width, line), radius)
+    window?.let { drawTransitionWindow(it, windowAlpha, markerColor, 0f, width, top, line, mirrored = false) }
     val played = width * position
     if (played > 0f) {
         clipRect(right = played) { drawRoundRect(active, Offset(0f, top), Size(width, line), radius) }
@@ -442,6 +515,69 @@ private fun DrawScope.drawWaveStyle(
     drawCircle(Color.White, WaveThumbRadius.toPx() * bead, center)
     drawCircle(accents.accent, WaveThumbCore.toPx() * bead, center)
 }
+
+/**
+ * The next AutoMix transition, between the two track colours and drawn *under* the played fill:
+ * once the playhead reaches the window the transition is no longer upcoming, and the ordinary
+ * progress colour taking it over is what says so.
+ *
+ * Feathered at both ends rather than drawn as a capsule of its own: a blend has no hard edge in
+ * time, so the marker shouldn't either. It is painted across the bar's own capsule, so its ends
+ * dissolve into the track instead of sitting on it as a second pill.
+ */
+private fun DrawScope.drawTransitionWindow(
+    window: TransitionWindow,
+    alpha: Float,
+    color: Color,
+    left: Float,
+    width: Float,
+    top: Float,
+    height: Float,
+    mirrored: Boolean,
+) {
+    val start = window.start.coerceIn(0f, 1f)
+    val end = window.end.coerceIn(0f, 1f)
+    val from = left + width * (if (mirrored) 1f - end else start)
+    val to = left + width * (if (mirrored) 1f - start else end)
+    val span = to - from
+    if (span <= 0f) return
+    val feather = (span * WindowFeatherShare)
+        .coerceIn(WindowFeatherMin.toPx(), WindowFeatherMax.toPx())
+        .coerceAtMost(span / 2f)
+    val f = feather / span
+    val full = color.alpha * alpha
+    // Smoothstep down each feather: no slope break where the ramp meets the flat middle, so
+    // there is no line for the eye to catch at either end.
+    val ramp = (0..WindowFeatherSteps).map { step ->
+        val t = step / WindowFeatherSteps.toFloat()
+        t to color.copy(alpha = full * t * t * (3f - 2f * t))
+    }
+    val stops = ramp.map { (t, c) -> f * t to c } + ramp.reversed().map { (t, c) -> 1f - f * t to c }
+    drawRoundRect(
+        brush = Brush.horizontalGradient(colorStops = stops.toTypedArray(), startX = from, endX = to),
+        topLeft = Offset(left, top),
+        size = Size(width, height),
+        cornerRadius = CornerRadius(height / 2f),
+    )
+}
+
+/** Share of the AutoMix window each feathered end takes, before the limits below. */
+private const val WindowFeatherShare = 0.4f
+
+/** Shortest feather, so a narrow window still dissolves rather than ends. */
+private val WindowFeatherMin = 6.dp
+
+/** Longest feather, so a long blend still reads as a stretch rather than a smudge. */
+private val WindowFeatherMax = 40.dp
+
+/** Gradient stops per feather; enough that the smoothstep has no visible facets. */
+private const val WindowFeatherSteps = 6
+
+/** How long the AutoMix window takes to fade in or out. */
+private const val WindowFadeMs = 500
+
+/** Glow and Wave pulse as a whole layer, track included, so their rest stays well lit. */
+private const val StylePulseRest = 0.45f
 
 private class WaveLayer(
     val tone: Int,

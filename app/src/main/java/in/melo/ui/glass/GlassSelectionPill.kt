@@ -1,4 +1,12 @@
 /*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
+/*
  * The selection pill's motion — the travel spring, the held lift, the
  * acceleration squash and the glass-to-flat hand-off, with their constants —
  * is ported from liquid_glass_easy's LiquidGlassAnimatedNavBar and

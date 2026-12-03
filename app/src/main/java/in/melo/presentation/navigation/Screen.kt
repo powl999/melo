@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.navigation
 
 import androidx.compose.runtime.Immutable
@@ -12,6 +20,10 @@ sealed class Screen(val route: String) {
     object Podcasts : Screen("podcasts")
     object PodcastDetail : Screen("podcast_detail/{browseId}") {
         fun createRoute(browseId: String) = "podcast_detail/${URLEncoder.encode(browseId, "UTF-8")}"
+    }
+    object Audiobooks : Screen("audiobooks")
+    object AudiobookDetail : Screen("audiobook/{bookId}") {
+        fun createRoute(bookId: String) = "audiobook/${URLEncoder.encode(bookId, "UTF-8")}"
     }
     object Settings : Screen("settings")
     object Equalizer : Screen("equalizer")

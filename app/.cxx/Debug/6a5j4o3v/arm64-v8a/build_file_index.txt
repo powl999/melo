@@ -1,0 +1,2 @@
+/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/oboe-src/CMakeLists.txt
+/home/paulk/claude/melo/app/src/main/cpp/CMakeLists.txt

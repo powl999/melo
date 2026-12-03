@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.viewmodel
 
 import android.content.Context
@@ -305,6 +313,25 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
                 }
             }
         }
+        // The home-screen widgets: Like and Shuffle act here, and show what the player shows.
+        `in`.melo.widget.WidgetBridge.toggleLike = ::toggleFavorite
+        `in`.melo.widget.WidgetBridge.toggleShuffle = ::toggleShuffle
+        scope.launch {
+            kotlinx.coroutines.flow.combine(model.player.state, isCurrentSongFavorite) { playback, liked ->
+                val track = playback.track
+                val canLike = track != null && track.kind == MusicKind.Track &&
+                    (track.isLocalTrack || track.id.startsWith(`in`.melo.data.youtube.YTM_TRACK_PREFIX) || track.id.startsWith("spotify:track:"))
+                listOf(track?.id, liked, canLike, playback.shuffle)
+            }.distinctUntilChanged().collect { (id, liked, canLike, shuffle) ->
+                `in`.melo.widget.WidgetBridge.publishApp(context, id as String?, liked as Boolean, canLike as Boolean, shuffle as Boolean)
+            }
+        }
+        scope.launch {
+            `in`.melo.widget.PlayerDeepLink.requested.collect { open ->
+                if (open && model.player.state.value.track != null) expandPlayerSheet()
+                if (open) `in`.melo.widget.PlayerDeepLink.requested.value = false
+            }
+        }
         scope.launch {
             stablePlayerState.map { it.currentSong }.distinctUntilChanged { a, b -> a?.id == b?.id }.collect { song ->
                 mutableSlice.value = FullPlayerSlice()
@@ -351,10 +378,7 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
     fun cycleRepeatMode() = model.player.repeat()
 
     fun toggleFavorite() { stablePlayerState.value.currentSong?.let(::toggleFavoriteSpecificSong) }
-    fun toggleFavoriteSpecificSong(song: Song) {
-        if (song.isLocal) sendToast(context.getString(R.string.local_no_favorite))
-        else model.toggleFavorite(song.toMusic())
-    }
+    fun toggleFavoriteSpecificSong(song: Song) = model.toggleFavorite(song.toMusic())
 
     /** Adds whatever [item] holds to a local playlist, which accepts Spotify and local tracks alike. */
     fun addToLocalPlaylist(playlistId: String, item: Music) = withTracks(item) { tracks ->
@@ -562,19 +586,17 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
     private val mutableDownloadPreparations = MutableStateFlow<Set<String>>(emptySet())
     val downloadPreparations = mutableDownloadPreparations.asStateFlow()
 
-    /** Keeps the Spotify tracks of [item] on this device, stored as delivered: encrypted. */
+    /**
+     * Keeps the tracks of [item] on this device. Spotify and YouTube Music tracks alike are saved
+     * as their YouTube Music file, so no Spotify account setting decides it.
+     */
     fun downloadItem(item: Music) {
         if (item.id in downloadJobs) return
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
-                val all = model.tracksOf(item).filterNot(Music::isLocalTrack)
-                if (all.isEmpty()) { sendToast(context.getString(R.string.no_tracks_for, item.title)); return@launch }
-                // Spotify keeps its own files only for accounts allowed to; YouTube Music files are always kept.
-                val throughSpotify = `in`.melo.data.SpotifyAccount.signedIn && all.any { it.id.startsWith("spotify:track:") }
-                val allowed = !throughSpotify || model.offlineAllowed()
+                val tracks = model.tracksOf(item).filterNot(Music::isLocalTrack)
+                if (tracks.isEmpty()) { sendToast(context.getString(R.string.no_tracks_for, item.title)); return@launch }
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                val tracks = if (allowed) all else all.filter { it.source == `in`.melo.data.MusicSource.YouTubeMusic }
-                if (tracks.isEmpty()) { sendToast(context.getString(R.string.download_not_allowed)); return@launch }
                 DownloadCenter.enqueue(context, item, tracks) {
                     sendToast(context.getString(R.string.download_failed, item.title))
                 }

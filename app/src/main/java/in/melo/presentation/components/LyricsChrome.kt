@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import `in`.melo.presentation.components.player.LyricsHeaderArtCorner
@@ -26,7 +34,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,6 +73,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
 import kotlin.math.roundToLong
+import `in`.melo.ui.theme.MeloLayout
+import `in`.melo.ui.theme.MeloTextSize
 
 // The lyrics screen's chrome: the now-playing header along the top, and the
 // scrubber, transport and mode switch along the bottom. Drawn in one ink over
@@ -111,7 +120,7 @@ internal fun LyricsHeader(
             }
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(MeloLayout.CornerRow))
                     .clickable(
                         onClickLabel = stringResource(R.string.lyrics_return_to_player),
                         role = Role.Button,
@@ -134,7 +143,7 @@ internal fun LyricsHeader(
                     Text(
                         text = shown.title,
                         color = ink,
-                        fontSize = 17.sp,
+                        fontSize = MeloTextSize.Title,
                         lineHeight = 21.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -145,7 +154,7 @@ internal fun LyricsHeader(
                         Text(
                             text = shown.displayArtist,
                             color = ink.copy(alpha = 0.62f),
-                            fontSize = 15.sp,
+                            fontSize = MeloTextSize.Emphasis,
                             lineHeight = 19.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -245,7 +254,12 @@ internal fun LyricsScrubber(
     onSeekTo: (Long) -> Unit,
     onSeekPreviewChange: (Long?) -> Unit,
     modifier: Modifier = Modifier,
+    style: String = `in`.melo.data.preferences.AppSettings.PROGRESS_PLAIN,
+    artworkUrl: String? = null,
 ) {
+    // The cover is only read for the bar's colours when a style uses them.
+    val accents = if (style == `in`.melo.data.preferences.AppSettings.PROGRESS_PLAIN) null
+        else `in`.melo.presentation.components.player.rememberProgressAccents(artworkUrl)
     val haptics = LocalHapticFeedback.current
     val position by playbackPositionFlow.collectAsStateWithLifecycle()
     val liveFraction = if (totalDuration > 0) (position.toFloat() / totalDuration).coerceIn(0f, 1f) else 0f
@@ -290,9 +304,11 @@ internal fun LyricsScrubber(
                 onSeekPreviewChange(null)
                 onSeekTo((f * totalDuration).roundToLong())
             },
-            activeTrackColor = ink.copy(alpha = 0.9f),
-            inactiveTrackColor = ink.copy(alpha = 0.22f),
+            activeTrackColor = ink.copy(alpha = 0.92f),
+            inactiveTrackColor = ink.copy(alpha = 0.26f),
             isPlaying = isPlaying,
+            style = style,
+            accents = accents,
             semanticsLabel = stringResource(R.string.lyrics_playback_position),
             modifier = Modifier
                 .fillMaxWidth()
@@ -303,7 +319,7 @@ internal fun LyricsScrubber(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             val timeStyle = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 12.sp,
+                fontSize = MeloTextSize.Caption,
                 fontWeight = FontWeight.Medium,
                 fontFeatureSettings = "tnum",
             )
@@ -332,6 +348,7 @@ internal fun LyricsTransport(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val rhythm = `in`.melo.presentation.utils.rememberHaptics()
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
@@ -341,7 +358,7 @@ internal fun LyricsTransport(
             ink = ink,
             size = 60.dp,
             contentDescription = stringResource(R.string.melo_previous),
-            onClick = onPrevious,
+            onClick = { rhythm.play(`in`.melo.presentation.utils.Haptic.SkipPrevious); onPrevious() },
         ) {
             Icon(MeloIcons.SkipPrevious, contentDescription = null, tint = ink, modifier = Modifier.size(30.dp))
         }
@@ -349,15 +366,9 @@ internal fun LyricsTransport(
             ink = ink,
             size = 76.dp,
             contentDescription = stringResource(if (showPause) R.string.melo_pause else R.string.common_play),
-            onClick = onPlayPause,
+            onClick = { rhythm.play(if (showPause) `in`.melo.presentation.utils.Haptic.Pause else `in`.melo.presentation.utils.Haptic.Resume); onPlayPause() },
         ) {
-            if (isBuffering) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(30.dp),
-                    color = ink,
-                    strokeWidth = 3.dp,
-                )
-            } else {
+            BufferingGlyph(buffering = isBuffering, color = ink, ringSize = 62.dp) {
                 AnimatedContent(
                     targetState = showPause,
                     transitionSpec = {
@@ -379,7 +390,7 @@ internal fun LyricsTransport(
             ink = ink,
             size = 60.dp,
             contentDescription = stringResource(R.string.melo_next),
-            onClick = onNext,
+            onClick = { rhythm.play(`in`.melo.presentation.utils.Haptic.SkipNext); onNext() },
         ) {
             Icon(MeloIcons.SkipNext, contentDescription = null, tint = ink, modifier = Modifier.size(30.dp))
         }

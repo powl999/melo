@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import androidx.compose.ui.unit.sp
@@ -44,6 +52,7 @@ import `in`.melo.ui.theme.MeloMotion
 import `in`.melo.ui.theme.controlFill
 import `in`.melo.ui.theme.label
 import `in`.melo.ui.theme.secondaryLabel
+import `in`.melo.ui.theme.MeloTextSize
 
 /*
  * The three pieces of type that frame every page: the large title at its top, the
@@ -265,7 +274,7 @@ private fun WashChip(label: String, selected: Boolean, onClick: () -> Unit, modi
             Text(
                 text = label,
                 color = if (enabled) ink else ink.copy(alpha = 0.38f),
-                fontSize = 15.sp,
+                fontSize = MeloTextSize.Emphasis,
                 fontWeight = FontWeight.W600,
                 maxLines = 1,
             )
@@ -273,7 +282,7 @@ private fun WashChip(label: String, selected: Boolean, onClick: () -> Unit, modi
     }
 }
 
-private val WashChipShape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+private val WashChipShape = androidx.compose.foundation.shape.RoundedCornerShape(MeloLayout.CornerCard)
 private const val WashChipFill = 0.86f
 private const val WashChipFillMs = 240
 private const val WashChipPressScale = 0.88f

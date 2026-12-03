@@ -1,5 +1,15 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.screens
 
+import `in`.melo.presentation.components.MeloPullToRefreshBox
+import `in`.melo.presentation.components.MeloSpinner
 import `in`.melo.presentation.icons.MeloIcons
 import `in`.melo.ui.theme.MeloAlpha
 import androidx.compose.animation.animateColorAsState
@@ -36,8 +46,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Button
-import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.drawBehind
@@ -47,17 +55,11 @@ import `in`.melo.presentation.components.MeloChip
 import `in`.melo.presentation.components.barMaterialColor
 import `in`.melo.ui.theme.separator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -96,6 +98,7 @@ import `in`.melo.data.Music
 import `in`.melo.data.model.LibraryTabId
 import `in`.melo.data.model.Song
 import `in`.melo.data.model.SortOption
+import `in`.melo.data.Listening
 import `in`.melo.data.model.toAlbum
 import `in`.melo.data.model.toArtist
 import `in`.melo.data.model.toPlaylist
@@ -132,25 +135,42 @@ import `in`.melo.ui.theme.MeloLayout
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
+import `in`.melo.presentation.components.MeloTextField
 
 private val accountTabs = listOf(LibraryTabId.PLAYLISTS, LibraryTabId.LIKED, LibraryTabId.ALBUMS, LibraryTabId.ARTISTS, LibraryTabId.LOCAL, LibraryTabId.DOWNLOADS)
 /** Without a Spotify account there are no liked songs, saved albums or followed artists. */
 private val guestTabs = listOf(LibraryTabId.PLAYLISTS, LibraryTabId.LOCAL, LibraryTabId.DOWNLOADS)
 
+/** The first option of a tab is what it opens with until another is chosen. */
 private fun sortOptions(tab: LibraryTabId): List<SortOption> = when (tab) {
-    LibraryTabId.PLAYLISTS -> listOf(SortOption.SongDefaultOrder, SortOption.PlaylistNameAZ, SortOption.PlaylistNameZA)
+    // What is listened to most comes first; anything never played keeps its usual place below.
+    LibraryTabId.PLAYLISTS -> listOf(
+        SortOption.MostPlayed, SortOption.RecentlyPlayed, SortOption.SongDefaultOrder,
+        SortOption.PlaylistNameAZ, SortOption.PlaylistNameZA,
+    )
     LibraryTabId.ALBUMS -> listOf(
+        SortOption.MostPlayed, SortOption.RecentlyPlayed,
         SortOption.SongDefaultOrder, SortOption.AlbumTitleAZ, SortOption.AlbumTitleZA,
         SortOption.AlbumArtist, SortOption.AlbumArtistDesc,
         SortOption.AlbumReleaseYear, SortOption.AlbumReleaseYearAsc,
     )
-    LibraryTabId.ARTISTS -> listOf(SortOption.SongDefaultOrder, SortOption.ArtistNameAZ, SortOption.ArtistNameZA)
+    LibraryTabId.ARTISTS -> listOf(
+        SortOption.MostPlayed, SortOption.RecentlyPlayed, SortOption.SongDefaultOrder,
+        SortOption.ArtistNameAZ, SortOption.ArtistNameZA,
+    )
     // Saved tracks are paged from Spotify: sorting would only reorder what is already loaded.
     LibraryTabId.LIKED, LibraryTabId.DOWNLOADS -> emptyList()
-    LibraryTabId.LOCAL -> listOf(SortOption.SongTitleAZ, SortOption.SongTitleZA, SortOption.SongArtist, SortOption.SongArtistDesc, SortOption.SongAlbum, SortOption.SongAlbumDesc, SortOption.SongDuration, SortOption.SongDurationAsc)
+    // Newest file first, so a song just downloaded is at the top, ready to play.
+    LibraryTabId.LOCAL -> listOf(SortOption.SongDateAdded, SortOption.SongDateAddedAsc, SortOption.MostPlayed, SortOption.RecentlyPlayed, SortOption.SongTitleAZ, SortOption.SongTitleZA, SortOption.SongArtist, SortOption.SongArtistDesc, SortOption.SongAlbum, SortOption.SongAlbumDesc, SortOption.SongDuration, SortOption.SongDurationAsc)
 }
 
-private fun List<Music>.sortedFor(option: SortOption): List<Music> = when (option) {
+private fun List<Music>.sortedFor(option: SortOption, listening: Map<String, Listening>): List<Music> = when (option) {
+    SortOption.MostPlayed -> sortedWith(
+        compareByDescending<Music> { listening[it.id]?.plays ?: 0 }.thenByDescending { listening[it.id]?.lastPlayed ?: 0L },
+    )
+    SortOption.RecentlyPlayed -> sortedByDescending { listening[it.id]?.lastPlayed ?: 0L }
+    SortOption.SongDateAdded -> sortedByDescending { it.addedAt }
+    SortOption.SongDateAddedAsc -> sortedBy { it.addedAt }
     SortOption.PlaylistNameAZ, SortOption.AlbumTitleAZ, SortOption.ArtistNameAZ -> sortedBy { it.title.lowercase() }
     SortOption.PlaylistNameZA, SortOption.AlbumTitleZA, SortOption.ArtistNameZA -> sortedByDescending { it.title.lowercase() }
     SortOption.AlbumArtist -> sortedBy { it.subtitle.lowercase() }
@@ -167,6 +187,8 @@ private fun List<Music>.sortedFor(option: SortOption): List<Music> = when (optio
     SortOption.SongDurationAsc -> sortedBy { it.durationMs }
     else -> this
 }
+
+private const val LIBRARY_SORT_PREFERENCES = "library_sort"
 
 private fun Music.matchesLibrarySearch(query: String): Boolean =
     query.isBlank() || matchesWords(query, title, subtitle, album)
@@ -211,7 +233,12 @@ fun LibraryScreen(model: MeloModel, navController: NavHostController, paddingVal
         searchKeyboard?.hide()
     }
     var importing by remember { mutableStateOf(false) }
-    var sortKeys by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
+    // Each tab's sort is kept between launches, as iOS keeps a library's sort.
+    val sortContext = androidx.compose.ui.platform.LocalContext.current
+    val sortPreferences = remember { sortContext.getSharedPreferences(LIBRARY_SORT_PREFERENCES, android.content.Context.MODE_PRIVATE) }
+    var sortKeys by remember {
+        mutableStateOf(sortPreferences.all.mapNotNull { (tab, key) -> (key as? String)?.let { tab to it } }.toMap())
+    }
     var albumsAsList by rememberSaveable { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
     var creatingPlaylist by remember { mutableStateOf(false) }
@@ -235,21 +262,30 @@ fun LibraryScreen(model: MeloModel, navController: NavHostController, paddingVal
 
     val options = remember(currentTab) { sortOptions(currentTab) }
     val selectedSort = options.firstOrNull { it.storageKey == sortKeys[currentTab.storageKey] } ?: options.firstOrNull()
-    fun sortOf(tab: LibraryTabId): SortOption =
-        sortOptions(tab).firstOrNull { it.storageKey == sortKeys[tab.storageKey] } ?: SortOption.SongDefaultOrder
+    fun sortOf(tab: LibraryTabId): SortOption = sortOptions(tab).let { tabOptions ->
+        tabOptions.firstOrNull { it.storageKey == sortKeys[tab.storageKey] } ?: tabOptions.firstOrNull() ?: SortOption.SongDefaultOrder
+    }
+    val history by model.listeningHistory.entries.collectAsStateWithLifecycle()
+    var listening by remember { mutableStateOf(emptyMap<String, Listening>()) }
+    LaunchedEffect(localPlaylists, youTubePlaylists, content?.playlists, content?.albums, content?.artists, localTracks, history.size, history.firstOrNull()?.playedAt) {
+        listening = model.libraryListening(
+            localPlaylists.map { it.asMusic() } + youTubePlaylists + content?.playlists.orEmpty() +
+                content?.albums.orEmpty() + content?.artists.orEmpty() + localTracks,
+        )
+    }
 
-    val filteredPlaylists = remember(localPlaylists, youTubePlaylists, content?.playlists, searchQuery, sortKeys) {
+    val filteredPlaylists = remember(localPlaylists, youTubePlaylists, content?.playlists, searchQuery, sortKeys, listening) {
         (localPlaylists.map { it.asMusic() } + youTubePlaylists + content?.playlists.orEmpty())
-            .sortedFor(sortOf(LibraryTabId.PLAYLISTS)).matchingLibrarySearch(searchQuery)
+            .sortedFor(sortOf(LibraryTabId.PLAYLISTS), listening).matchingLibrarySearch(searchQuery)
     }
-    val filteredAlbums = remember(content?.albums, searchQuery, sortKeys) {
-        content?.albums.orEmpty().sortedFor(sortOf(LibraryTabId.ALBUMS)).matchingLibrarySearch(searchQuery)
+    val filteredAlbums = remember(content?.albums, searchQuery, sortKeys, listening) {
+        content?.albums.orEmpty().sortedFor(sortOf(LibraryTabId.ALBUMS), listening).matchingLibrarySearch(searchQuery)
     }
-    val filteredArtists = remember(content?.artists, searchQuery, sortKeys) {
-        content?.artists.orEmpty().sortedFor(sortOf(LibraryTabId.ARTISTS)).matchingLibrarySearch(searchQuery)
+    val filteredArtists = remember(content?.artists, searchQuery, sortKeys, listening) {
+        content?.artists.orEmpty().sortedFor(sortOf(LibraryTabId.ARTISTS), listening).matchingLibrarySearch(searchQuery)
     }
-    val filteredLocalTracks = remember(localTracks, searchQuery, sortKeys) {
-        localTracks.sortedFor(sortOf(LibraryTabId.LOCAL)).matchingLibrarySearch(searchQuery)
+    val filteredLocalTracks = remember(localTracks, searchQuery, sortKeys, listening) {
+        localTracks.sortedFor(sortOf(LibraryTabId.LOCAL), listening).matchingLibrarySearch(searchQuery)
     }
     val filteredLikedTracks = remember(content?.savedTracks, searchQuery) {
         content?.savedTracks.orEmpty().matchingLibrarySearch(searchQuery)
@@ -377,7 +413,7 @@ fun LibraryScreen(model: MeloModel, navController: NavHostController, paddingVal
                             )
                         }
                         if (librarySearchOpen) {
-                            OutlinedTextField(
+                            MeloTextField(
                                 value = librarySearchQuery,
                                 onValueChange = { librarySearchQuery = it },
                                 modifier = Modifier.fillMaxWidth()
@@ -408,7 +444,7 @@ fun LibraryScreen(model: MeloModel, navController: NavHostController, paddingVal
                             )
                         }
                         val bottomPadding = paddingValues.calculateBottomPadding() + MiniPlayerHeight + 24.dp
-                        PullToRefreshBox(
+                        MeloPullToRefreshBox(
                             isRefreshing = (library.loading || youTubeLoading) && content != null,
                             onRefresh = model::refreshLibrary,
                             modifier = Modifier.fillMaxSize(),
@@ -455,14 +491,15 @@ fun LibraryScreen(model: MeloModel, navController: NavHostController, paddingVal
                                               else navController.navigateToTopLevelSafely(Screen.Search.route) },
                                             Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
                                         )
-                                    } else when (tab) {
+                                    } else androidx.compose.runtime.key(sortOf(tab).storageKey) { when (tab) {
+                                        // Keyed on the sort: a new sort starts the list from its top.
                                         LibraryTabId.PLAYLISTS -> PlaylistsTab(filteredPlaylists, bottomPadding, open, pin)
                                         LibraryTabId.LIKED -> LikedTab(model, ui, navController, content, bottomPadding, searchQuery)
                                         LibraryTabId.ALBUMS -> AlbumsTab(filteredAlbums, albumsAsList, ui, bottomPadding, open, pin)
                                         LibraryTabId.ARTISTS -> ArtistsTab(filteredArtists, bottomPadding, open, pin)
                                         LibraryTabId.DOWNLOADS -> DownloadsTab(ui, navController, downloadsTitle, bottomPadding, filteredDownloadCollections, searchQuery)
                                         LibraryTabId.LOCAL -> LocalTab(model, ui, navController, filteredLocalTracks, localTitle, bottomPadding, searchQuery)
-                                    }
+                                    } }
                                 }
                             }
                         }
@@ -486,7 +523,10 @@ fun LibraryScreen(model: MeloModel, navController: NavHostController, paddingVal
             options = options,
             selectedOption = selectedSort,
             onDismiss = { showSortSheet = false },
-            onOptionSelected = { option -> sortKeys = sortKeys + (currentTab.storageKey to option.storageKey) },
+            onOptionSelected = { option ->
+                sortKeys = sortKeys + (currentTab.storageKey to option.storageKey)
+                sortPreferences.edit().putString(currentTab.storageKey, option.storageKey).apply()
+            },
             showViewToggle = currentTab == LibraryTabId.ALBUMS,
             viewSectionTitle = stringResource(R.string.view_section),
             viewToggleLabel = stringResource(R.string.view_as_list),
@@ -593,7 +633,7 @@ private fun LikedTab(
             }
     }
     if (searchQuery.isNotBlank() && songs.isEmpty() && content.savedTracksLoaded < content.savedTrackUris.size) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { MeloSpinner() }
     } else {
         LazyColumn(
             state = listState,

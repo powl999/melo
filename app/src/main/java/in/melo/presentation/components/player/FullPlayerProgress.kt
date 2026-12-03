@@ -1,5 +1,18 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components.player
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.graphicsLayer
+import `in`.melo.R
 import `in`.melo.data.preferences.AppSettings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -87,8 +100,9 @@ internal fun FullPlayerProgressSection(
         expansionFractionProvider = expansionFractionProvider,
         isPlayingProvider = isPlayingProvider,
         currentSheetState = currentSheetState,
-        activeTrackColor = progressActiveColor,
-        inactiveTrackColor = playerOnBaseColor.copy(alpha = 0.2f),
+        // The bar wears the player's ink, at the weights the times and controls around it use.
+        activeTrackColor = progressActiveColor.copy(alpha = 0.92f),
+        inactiveTrackColor = playerOnBaseColor.copy(alpha = 0.26f),
         thumbColor = progressActiveColor,
         timeTextColor = playerOnBaseColor,
         allowRealtimeUpdates = allowRealtimeUpdates,
@@ -200,6 +214,15 @@ internal fun PlayerProgressBarSection(
     }
 
     val interactionSource = remember { MutableInteractionSource() }
+    // Held as a State and read only in draw: the blend republishes every fade tick, and
+    // collecting it by value here would recompose the bar and its labels for a change only the
+    // canvas needs. One clock for the bar and the "Mixing" label, so they breathe on one beat.
+    val mixBlend = `in`.melo.data.settings.MixSettings.smartMixBlend.collectAsStateWithLifecycle()
+    val mixPulse = `in`.melo.presentation.components.rememberMixPulse(
+        { mixBlend.value },
+        enabled = !`in`.melo.presentation.utils.LocalReducedMotion.current,
+    )
+    val transitionWindow by `in`.melo.data.settings.MixSettings.smartTransitionWindow.collectAsStateWithLifecycle()
     val shouldAnimateWavyProgress by remember(shouldRunRealtimeUpdates, isPlayingProvider) {
         derivedStateOf { shouldRunRealtimeUpdates && isPlayingProvider() }
     }
@@ -290,6 +313,8 @@ internal fun PlayerProgressBarSection(
                     trackEdgePadding = progressSectionHorizontalInset,
                     style = progressStyle,
                     accents = progressAccents,
+                    transitionWindow = transitionWindow,
+                    mixPulse = mixPulse,
                 )
             }
 
@@ -303,6 +328,7 @@ internal fun PlayerProgressBarSection(
                 qualityUpgrading = qualityUpgrading,
                 horizontalTrackInset = progressSectionHorizontalInset,
                 onAudioMetaClick = onAudioMetaClick,
+                mixPulse = mixPulse,
             )
         }
     }
@@ -322,6 +348,8 @@ internal fun EfficientSlider(
     trackEdgePadding: Dp,
     style: String = AppSettings.PROGRESS_PLAIN,
     accents: ProgressAccents? = null,
+    transitionWindow: `in`.melo.data.settings.TransitionWindow? = null,
+    mixPulse: `in`.melo.presentation.components.MixPulse? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val currentOnValueChange = rememberUpdatedState(onValueChange)
@@ -353,6 +381,8 @@ internal fun EfficientSlider(
         style = style,
         isPlaying = isPlaying,
         accents = accents,
+        transitionWindow = transitionWindow,
+        mixPulse = mixPulse,
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp, horizontal = 0.dp)
@@ -369,6 +399,7 @@ internal fun EfficientTimeLabels(
     horizontalTrackInset: Dp,
     qualityUpgrading: Boolean = false,
     onAudioMetaClick: (() -> Unit)? = null,
+    mixPulse: `in`.melo.presentation.components.MixPulse? = null,
 ) {
     val coarsePositionMs by remember(isVisible, positionState) {
         derivedStateOf {
@@ -409,12 +440,50 @@ internal fun EfficientTimeLabels(
             )
         }
 
-        PlaybackQualityBadge(
-            format = audioMetaLabel,
-            upgrading = qualityUpgrading,
-            ink = textColor,
-            onClick = onAudioMetaClick,
-            modifier = Modifier.align(Alignment.Center).padding(horizontal = 58.dp),
-        )
+        // Cross-faded with "Mixing" for as long as a blend holds the bar.
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 58.dp)
+                .graphicsLayer { alpha = 1f - (mixPulse?.cover ?: 0f) },
+        ) {
+            PlaybackQualityBadge(
+                format = audioMetaLabel,
+                upgrading = qualityUpgrading,
+                ink = textColor,
+                onClick = onAudioMetaClick,
+            )
+        }
+        val mixingShown by remember(mixPulse) { derivedStateOf { (mixPulse?.cover ?: 0f) > 0f } }
+        if (mixingShown && mixPulse != null) {
+            MixingLabel(textColor, mixPulse, Modifier.align(Alignment.Center))
+        }
     }
+}
+
+/** Opacity of "Mixing" between beats, as a share of its own: it reads as a label throughout. */
+private const val MIXING_LABEL_REST = 0.5f
+
+/**
+ * "Mixing", in the quality badge's place while an AutoMix blend runs, breathing on the same beat
+ * as the bar above it. Its opacity is read in a graphics layer, so the pulse redraws the label
+ * every frame without recomposing it. Plain text that takes taps: it opens the overview.
+ */
+@Composable
+private fun MixingLabel(ink: Color, pulse: `in`.melo.presentation.components.MixPulse, modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.mixing),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Medium,
+        color = ink,
+        modifier = modifier
+            .clickable(
+                indication = null,
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+            ) { MixViewRequest.open = true }
+            .graphicsLayer {
+                alpha = pulse.cover * pulse.alpha(1f, restShare = MIXING_LABEL_REST)
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+            },
+    )
 }

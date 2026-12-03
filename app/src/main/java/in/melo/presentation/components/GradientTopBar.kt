@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import `in`.melo.data.TourTarget
@@ -36,6 +44,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -152,6 +164,7 @@ fun HomeGradientTopBar(
     onSettingsClick: () -> Unit,
     homeDialSettingsContent: (@Composable () -> Unit)? = null,
     onReorderPinsClick: (() -> Unit)? = null,
+    onCustomizeForYouClick: (() -> Unit)? = null,
     onHistoryClick: () -> Unit,
     profileImageUrl: String? = null,
     profileName: String? = null,
@@ -170,13 +183,24 @@ fun HomeGradientTopBar(
     title: String? = null,
     /** Shows Melo's M as the page title instead of [title], which is then read out by screen readers. */
     markAsTitle: Boolean = false,
+    /** Drawn in the room between the title and the actions capsule (Home's mood chips in landscape). */
+    centerContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
     var dialSettingsExpanded by remember { mutableStateOf(false) }
     val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     MeloStatusBarStyle(color = colors.background)
-    Box(Modifier.fillMaxWidth()) {
+    // Where the title ends and how wide the capsule is, so [centerContent] fills the room between.
+    var barStartPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var titleEndPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var capsuleWidthPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    Box(
+        Modifier.fillMaxWidth().then(
+            if (centerContent != null) Modifier.onGloballyPositioned { barStartPx = it.positionInRoot().x }
+            else Modifier
+        )
+    ) {
         val topBarContainerColor = if (transparentContainer) Color.Transparent else colors.background
         TopAppBar(
             title = {
@@ -189,7 +213,10 @@ fun HomeGradientTopBar(
                         scaleX = s
                         scaleY = s
                         transformOrigin = TransformOrigin(0f, 0.5f)
-                    },
+                    }.then(
+                        if (centerContent != null) Modifier.onGloballyPositioned { titleEndPx = it.boundsInRoot().right }
+                        else Modifier
+                    ),
                 ) {
                     if (title != null) {
                         // A large page title, as every tab has; the logo only appears to show a refresh.
@@ -241,8 +268,23 @@ fun HomeGradientTopBar(
                 scrolledContainerColor = topBarContainerColor,
             ),
         )
+        if (centerContent != null && titleEndPx > 0f && capsuleWidthPx > 0) {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val start by androidx.compose.animation.core.animateDpAsState(
+                with(density) { (titleEndPx - barStartPx).coerceAtLeast(0f).toDp() } + 8.dp,
+                label = "centerContentStart",
+            )
+            Box(
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(y = statusBarInset / 2)
+                    .fillMaxWidth()
+                    .padding(start = start, end = with(density) { capsuleWidthPx.toDp() } + 8.dp),
+            ) { centerContent() }
+        }
         MeloTopActionsCapsule(
             modifier = Modifier.align(Alignment.CenterEnd).offset(y = statusBarInset / 2).zIndex(1f)
+                .then(if (centerContent != null) Modifier.onSizeChanged { capsuleWidthPx = it.width } else Modifier)
                 .padding(end = 16.dp),
         ) {
             // While a newer Melo is waiting, its arrow takes the history button's place and brings
@@ -311,6 +353,12 @@ fun HomeGradientTopBar(
             content = homeDialSettingsContent,
             onDismiss = { dialSettingsExpanded = false },
             onReorderPinsClick = onReorderPinsClick?.let { callback ->
+                {
+                    dialSettingsExpanded = false
+                    callback()
+                }
+            },
+            onCustomizeForYouClick = onCustomizeForYouClick?.let { callback ->
                 {
                     dialSettingsExpanded = false
                     callback()
@@ -386,6 +434,7 @@ private fun HomeDialSettingsOverlay(
     content: @Composable () -> Unit,
     onDismiss: () -> Unit,
     onReorderPinsClick: (() -> Unit)?,
+    onCustomizeForYouClick: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     Dialog(
@@ -438,11 +487,20 @@ private fun HomeDialSettingsOverlay(
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
                     ) {
                         content()
-                        if (onReorderPinsClick != null) {
+                        if (onReorderPinsClick != null || onCustomizeForYouClick != null) {
                             HorizontalDivider(
                                 Modifier.padding(horizontal = 16.dp, vertical = MeloLayout.Space1),
                                 color = colors.onSurface.copy(alpha = MeloAlpha.Divider),
                             )
+                        }
+                        if (onCustomizeForYouClick != null) {
+                            OverlayPanelAction(
+                                label = stringResource(R.string.for_you_customize),
+                                icon = { Icon(MeloIcons.Tune, contentDescription = null) },
+                                onClick = onCustomizeForYouClick,
+                            )
+                        }
+                        if (onReorderPinsClick != null) {
                             OverlayPanelAction(
                                 label = stringResource(R.string.home_dial_reorder_pins),
                                 icon = { Icon(MeloIcons.SwapVert, contentDescription = null) },

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostics_title">Informe de diagnóstico</string>
+    <string name="diagnostics_subtitle">Errores recientes, para adjuntar a un informe de error</string>
+    <string name="diagnostics_description">El informe enumera las versiones de la app y de Android, las prestaciones de tu plan de Spotify, los tamaños de la biblioteca y los errores recientes. No contiene nombre de usuario, correo electrónico, contraseña, token ni ID de canciones o playlists. Reproduce el problema y luego comparte el informe.</string>
+    <string name="diagnostics_send_title">Compartir el informe</string>
+    <string name="diagnostics_send_subtitle">Pégalo en una incidencia de GitHub o en un mensaje</string>
+    <string name="diagnostics_share_action">Compartir</string>
+    <string name="diagnostics_copy_action">Copiar</string>
+    <string name="diagnostics_copied">Informe copiado</string>
+    <string name="diagnostics_clear_title">Borrar errores recientes</string>
+    <string name="diagnostics_clear_subtitle">Empieza con una lista vacía antes de reproducir un problema</string>
+    <string name="diagnostics_clear_action">Borrar</string>
+    <string name="diagnostics_loading">Preparando el informe…</string>
+</resources>

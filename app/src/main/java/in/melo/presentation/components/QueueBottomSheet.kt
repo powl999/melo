@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import `in`.melo.ui.glass.MeloAlertDialog
@@ -51,7 +59,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Checkbox
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -59,26 +66,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.FloatingToolbarExitDirection
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MediumExtendedFloatingActionButton
-import androidx.compose.material3.MediumFloatingActionButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -158,11 +153,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.material3.Button
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MediumTopAppBar
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -955,8 +946,8 @@ fun QueueBottomSheet(
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = fabSpacing + navigationBarHeight)
-                        .height(70.dp)
+                        .padding(bottom = (if (isLandscapeQueue()) 8.dp else fabSpacing) + navigationBarHeight)
+                        .height(if (isLandscapeQueue()) 58.dp else 70.dp)
                         .then(directSheetDragModifier),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
@@ -1240,16 +1231,17 @@ private fun QueueHeaderSection(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val compact = isLandscapeQueue()
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = topPadding, bottom = 12.dp)
+            .padding(top = topPadding, bottom = if (compact) 4.dp else 12.dp)
     ) {
         Box(
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
-                .padding(top = MeloLayout.Space1, bottom = MeloLayout.Space4)
+                .padding(top = MeloLayout.Space1, bottom = if (compact) MeloLayout.Space2 else MeloLayout.Space4)
                 .width(42.dp)
                 .height(4.dp)
                 .clip(CircleShape)
@@ -1269,7 +1261,8 @@ private fun QueueHeaderSection(
                 isRefreshingRecommendations = isRefreshingRecommendations,
                 onRefreshRecommendations = onRefreshRecommendations,
                 modifier = Modifier.fillMaxWidth(),
-                onLocateCurrentSong = onLocateCurrentSong
+                onLocateCurrentSong = onLocateCurrentSong,
+                compact = compact,
             )
         }
     }
@@ -1283,10 +1276,88 @@ private fun QueueHeader(
     isRefreshingRecommendations: Boolean,
     onRefreshRecommendations: () -> Unit,
     modifier: Modifier = Modifier,
-    onLocateCurrentSong: () -> Unit = {}
+    onLocateCurrentSong: () -> Unit = {},
+    compact: Boolean = false,
 ) {
     val view = LocalView.current
     val appHapticsConfig = LocalAppHapticsConfig.current
+
+    val title: @Composable () -> Unit = {
+        Text(
+            modifier = Modifier.clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() }
+            ) {
+                performAppCompatHapticFeedback(
+                    view,
+                    appHapticsConfig,
+                    HapticFeedbackConstantsCompat.GESTURE_START
+                )
+                onLocateCurrentSong()
+            },
+            text = stringResource(R.string.queue_next_up_label),
+            style = (if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge).copy(
+                fontFamily = GoogleSansRounded,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+    val count: @Composable () -> Unit = {
+        Text(
+            text = when {
+                queueCount <= 0 -> stringResource(R.string.queue_tracks_empty)
+                else -> pluralStringResource(
+                    R.plurals.queue_tracks_lined_up,
+                    queueCount,
+                    queueCount
+                )
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+    val refresh: @Composable (Modifier) -> Unit = { buttonModifier ->
+        val refreshLabel = stringResource(R.string.queue_cd_refresh_recommendations)
+        MeloTonalIconButton(
+            onClick = onRefreshRecommendations,
+            enabled = !isRefreshingRecommendations,
+            colors = meloTonalIconColors(),
+            modifier = buttonModifier
+                .semantics { contentDescription = refreshLabel }
+        ) {
+            if (isRefreshingRecommendations) {
+                MeloSpinner(modifier = Modifier.size(20.dp))
+            } else {
+                Icon(
+                    imageVector = MeloIcons.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
+
+    if (compact) {
+        // One line, for the little height of landscape: the title and count, then the source and refresh.
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                title()
+                count()
+            }
+            QueueSourceBadge(queueSourceName = queueSourceName)
+            if (canRefreshRecommendations) refresh(Modifier.size(40.dp))
+        }
+        return
+    }
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -1297,37 +1368,8 @@ private fun QueueHeader(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                modifier = Modifier.clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() }
-                ) {
-                    performAppCompatHapticFeedback(
-                        view,
-                        appHapticsConfig,
-                        HapticFeedbackConstantsCompat.GESTURE_START
-                    )
-                    onLocateCurrentSong()
-                },
-                text = stringResource(R.string.queue_next_up_label),
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontFamily = GoogleSansRounded,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = when {
-                    queueCount <= 0 -> stringResource(R.string.queue_tracks_empty)
-                    else -> pluralStringResource(
-                        R.plurals.queue_tracks_lined_up,
-                        queueCount,
-                        queueCount
-                    )
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            title()
+            count()
             if (canRefreshRecommendations) {
                 QueueSourceBadge(
                     queueSourceName = queueSourceName,
@@ -1336,29 +1378,7 @@ private fun QueueHeader(
             }
         }
         if (canRefreshRecommendations) {
-            val refreshLabel = stringResource(R.string.queue_cd_refresh_recommendations)
-            FilledTonalIconButton(
-                onClick = onRefreshRecommendations,
-                enabled = !isRefreshingRecommendations,
-                colors = meloTonalIconColors(),
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(48.dp)
-                    .semantics { contentDescription = refreshLabel }
-            ) {
-                if (isRefreshingRecommendations) {
-                    androidx.compose.material3.CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Icon(
-                        imageVector = MeloIcons.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
+            refresh(Modifier.padding(top = 2.dp).size(48.dp))
         } else {
             QueueSourceBadge(
                 queueSourceName = queueSourceName,
@@ -1367,6 +1387,12 @@ private fun QueueHeader(
         }
     }
 }
+
+/** Landscape, where the queue's header and toolbar draw smaller to leave the rows room. */
+@Composable
+private fun isLandscapeQueue(): Boolean =
+    androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
 @Composable
 private fun QueueSourceBadge(
@@ -1429,7 +1455,7 @@ private fun QueueControlsToolbar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            FilledTonalIconButton(
+            MeloTonalIconButton(
                 onClick = onToggleShuffle,
                 colors = if (isShuffleOn) activeColors else inactiveColors,
                 modifier = Modifier.size(48.dp)
@@ -1440,7 +1466,7 @@ private fun QueueControlsToolbar(
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
-            FilledTonalIconButton(
+            MeloTonalIconButton(
                 onClick = onToggleRepeat,
                 colors = if (repeatMode != Player.REPEAT_MODE_OFF) activeColors else inactiveColors,
                 modifier = Modifier.size(48.dp)
@@ -1455,7 +1481,7 @@ private fun QueueControlsToolbar(
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
-            FilledTonalIconButton(
+            MeloTonalIconButton(
                 onClick = onTimerClick,
                 colors = if (isTimerActive.value) activeColors else inactiveColors,
                 modifier = Modifier.size(48.dp)
@@ -1537,7 +1563,7 @@ fun SaveQueueAsPlaylistSheet(
                 contentWindowInsets = WindowInsets.safeDrawing,
                 topBar = {
                     Column {
-                        MediumTopAppBar(
+                        MeloTopBar(
                             title = {
                                 Text(
                                     modifier = Modifier.padding(start = 4.dp),
@@ -1550,7 +1576,7 @@ fun SaveQueueAsPlaylistSheet(
                                 )
                             },
                             navigationIcon = {
-                                FilledTonalIconButton(
+                                MeloTonalIconButton(
                                     modifier = Modifier.padding(start = 8.dp),
                                     onClick = { onDismiss() },
                                     colors = meloTonalIconColors()
@@ -1613,10 +1639,7 @@ fun SaveQueueAsPlaylistSheet(
                                     }
                                 }
                             },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                scrolledContainerColor = MaterialTheme.colorScheme.surface
-                            )
+                            containerColor = MaterialTheme.colorScheme.surface,
                         )
                         Column(
                             modifier = Modifier
@@ -1625,7 +1648,7 @@ fun SaveQueueAsPlaylistSheet(
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            OutlinedTextField(
+                            MeloTextField(
                                 value = playlistName,
                                 onValueChange = { playlistName = it },
                                 label = { Text(stringResource(R.string.queue_save_as_playlist_name_label)) },
@@ -1633,17 +1656,9 @@ fun SaveQueueAsPlaylistSheet(
                                     .fillMaxWidth()
                                     .focusRequester(focusRequester),
                                 shape = MeloLayout.PanelShape,
-                                singleLine = true,
-                                colors = TextFieldDefaults.colors(
-                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                )
-                            )
+                                singleLine = true)
 
-                            OutlinedTextField(
+                            MeloTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
                                 placeholder = { Text(stringResource(R.string.queue_save_as_playlist_search_placeholder)) },
@@ -1665,15 +1680,7 @@ fun SaveQueueAsPlaylistSheet(
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = CircleShape,
-                                singleLine = true,
-                                colors = TextFieldDefaults.colors(
-                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                )
-                            )
+                                singleLine = true)
                         }
                         HorizontalDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = MeloAlpha.Disabled)
@@ -1809,7 +1816,7 @@ fun SaveQueueAsPlaylistSheet(
                                     .padding(horizontal = MeloLayout.Space3, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Checkbox(
+                                MeloCheckbox(
                                     checked = selectedSongIds[song.id] ?: false,
                                     onCheckedChange = { isChecked ->
                                         selectedSongIds[song.id] = isChecked
@@ -2081,7 +2088,7 @@ fun QueuePlaylistSongItem(
                     }
 
                     if (isFromPlaylist) {
-                        FilledIconButton(
+                        MeloFilledIconButton(
                             onClick = { onMoreOptionsClick(song) },
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = mvContainerColor,
@@ -2103,7 +2110,7 @@ fun QueuePlaylistSongItem(
                     }
 
                     AnimatedVisibility(visible = isRemoveButtonVisible && !enableSwipeToDismiss) {
-                        FilledIconButton(
+                        MeloFilledIconButton(
                             onClick = onRemoveClick,
                             colors = meloTonalIconColors(),
                             modifier = Modifier

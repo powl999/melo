@@ -1,4 +1,12 @@
 /*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
+/*
  * The selector for a handful of choices.
  *
  * Same thumb physics as the tab bar's pill.
@@ -70,6 +78,7 @@ import `in`.melo.ui.glass.backdrop.shadow.Shadow
 import `in`.melo.ui.glass.backdrop.shadow.ShadowElement
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import `in`.melo.ui.theme.MeloLayout
 
 /**
  * The app's selector for a handful of choices: the search sources, and the
@@ -436,7 +445,7 @@ private val SEGMENT_GAP = 2.dp
 private val THUMB_GROW = 6.dp
 
 private val THUMB_CORNER = 8.dp
-private val TrackShape = RoundedCornerShape(10.dp)
+private val TrackShape = RoundedCornerShape(MeloLayout.CornerControl)
 private val ThumbShape = RoundedCornerShape(THUMB_CORNER)
 
 /** The resting thumb's shadow: drawn around it only, never under its see-through fill. */

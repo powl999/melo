@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.playback
 
 import android.content.Context
@@ -82,7 +90,7 @@ internal object LastQueue {
             Music(
                 id = id,
                 title = optString("title"),
-                subtitle = optString("subtitle"),
+                subtitle = `in`.melo.data.mendSavedSubtitle(optString("subtitle"), MusicKind.Track),
                 kind = MusicKind.Track,
                 imageUrl = optString("image").takeIf(String::isNotBlank),
                 durationMs = optInt("duration"),

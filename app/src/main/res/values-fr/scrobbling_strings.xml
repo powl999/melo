@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scrobbling_title">Scrobbling</string>
+    <string name="scrobbling_subtitle">Last.fm, ListenBrainz, Libre.fm, Sonosphere</string>
+    <string name="scrobbling_services">Services</string>
+    <string name="scrobbling_services_footer">Les écoutes sont mises en file sur cet appareil et envoyées dès qu’une connexion est disponible : aucune n’est perdue hors ligne.</string>
+    <string name="scrobbling_pending">%1$d écoutes en attente d’envoi.</string>
+    <string name="scrobbling_not_connected">Non connecté</string>
+    <string name="scrobbling_connected_as">Connecté en tant que %1$s</string>
+    <string name="scrobbling_connect">Connecter</string>
+    <string name="scrobbling_disconnect">Déconnecter %1$s</string>
+    <string name="scrobbling_disconnect_message">Les écoutes pas encore envoyées à ce service seront supprimées.</string>
+    <string name="scrobbling_disconnect_confirm">Déconnecter</string>
+    <string name="scrobbling_rules">Quand une écoute compte</string>
+    <string name="scrobbling_rules_footer">Un titre compte une fois joué pendant la part choisie de sa durée ou le temps choisi, selon ce qui arrive en premier.</string>
+    <string name="scrobbling_min_duration">Ignorer les titres de moins de</string>
+    <string name="scrobbling_percent">Part du titre</string>
+    <string name="scrobbling_delay">Ou après</string>
+    <string name="scrobbling_seconds">%1$d s</string>
+    <string name="scrobbling_now_playing">Afficher l’écoute en cours</string>
+    <string name="scrobbling_now_playing_subtitle">Indiquer aux services ce qui joue dès le début</string>
+    <string name="scrobbling_primary_artist">Premier artiste seulement</string>
+    <string name="scrobbling_primary_artist_subtitle">N’envoyer que le premier artiste crédité d’une collaboration</string>
+    <string name="scrobbling_sign_in_title">Connecter %1$s</string>
+    <string name="scrobbling_username">Nom d’utilisateur</string>
+    <string name="scrobbling_password">Mot de passe</string>
+    <string name="scrobbling_token">Jeton utilisateur</string>
+    <string name="scrobbling_token_message">Collez votre jeton utilisateur ListenBrainz, disponible dans vos paramètres ListenBrainz. Il reste chiffré sur cet appareil.</string>
+    <string name="scrobbling_get_token">Obtenir mon jeton</string>
+    <string name="scrobbling_create_account">Créer un compte</string>
+    <string name="scrobbling_api_key">Clé d’API</string>
+    <string name="scrobbling_api_secret">Secret partagé</string>
+    <string name="scrobbling_key_needed">%1$s nécessite votre propre clé d’API. Créez-en une sur son site et collez-la ici.</string>
+    <string name="scrobbling_key_optional">Facultatif : utiliser votre propre clé d’API %1$s au lieu de celle de Melo.</string>
+    <string name="scrobbling_key_required">Une clé d’API et un secret partagé sont requis pour ce service.</string>
+    <string name="scrobbling_use_own_key">Utiliser ma propre clé d’API</string>
+    <string name="scrobbling_get_key">Obtenir une clé d’API</string>
+    <string name="scrobbling_sign_in">Se connecter</string>
+    <string name="scrobbling_signing_in">Connexion…</string>
+    <string name="scrobbling_sign_in_failed">Connexion impossible. Vérifiez vos identifiants et votre connexion.</string>
+    <string name="scrobbling_wrong_login">Nom d’utilisateur ou mot de passe incorrect.</string>
+</resources>

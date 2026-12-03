@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.navigation
 
 import androidx.compose.runtime.remember
@@ -15,6 +23,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import `in`.melo.MeloModel
 import `in`.melo.data.preferences.AppSettings
+import `in`.melo.data.preferences.startTab
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import `in`.melo.presentation.screens.AlbumDetailScreen
 import `in`.melo.presentation.screens.ArtistDetailScreen
 import `in`.melo.presentation.screens.HomeScreen
@@ -35,7 +46,7 @@ fun AppNavigation(
     onSearchBarActiveChange: (Boolean) -> Unit,
 ) {
     // The tab chosen in the settings applies at the next start, not while navigating.
-    val defaultTab = androidx.compose.runtime.remember { model.ui.settings.value.defaultTab }
+    val defaultTab = androidx.compose.runtime.remember { model.ui.settings.value.startTab() }
     val reducedMotion = rememberReducedMotion()
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -65,7 +76,20 @@ fun AppNavigation(
         composable(Screen.Explore.route) { YouTubeExploreScreen(model, navController, paddingValues) }
         composable(Screen.Search.route) { SearchScreen(model, navController, paddingValues, onSearchBarActiveChange) }
         composable(Screen.Library.route) { LibraryScreen(model, navController, paddingValues) }
-        composable(Screen.Podcasts.route) { `in`.melo.presentation.screens.PodcastsScreen(model, navController, paddingValues) }
+        composable(Screen.Podcasts.route) {
+            // With podcasts off, the tab is the audiobooks on their own.
+            val spoken by model.ui.settings.collectAsStateWithLifecycle()
+            if (spoken.podcastsEnabled) `in`.melo.presentation.screens.PodcastsScreen(model, navController, paddingValues)
+            else `in`.melo.presentation.screens.AudiobooksScreen(model, navController, asTab = true, tabPadding = paddingValues)
+        }
+        composable(Screen.Audiobooks.route) { `in`.melo.presentation.screens.AudiobooksScreen(model, navController) }
+        composable(
+            Screen.AudiobookDetail.route,
+            arguments = listOf(navArgument("bookId") { type = NavType.StringType }),
+        ) { entry ->
+            val bookId = URLDecoder.decode(entry.arguments?.getString("bookId").orEmpty(), "UTF-8")
+            `in`.melo.presentation.screens.AudiobookDetailScreen(model, navController, bookId)
+        }
         composable(Screen.Settings.route) { SettingsScreen(model, navController) }
         composable(Screen.History.route) { `in`.melo.presentation.screens.HistoryScreen(model, navController) }
         composable(Screen.GoogleSignIn.route) { `in`.melo.presentation.screens.GoogleSignInScreen(model, navController) }

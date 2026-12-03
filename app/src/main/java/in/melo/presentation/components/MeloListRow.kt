@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import `in`.melo.presentation.icons.MeloIcons
@@ -88,7 +96,11 @@ fun MeloListRow(
             .fillMaxWidth()
             .scale(selectionScale)
             .clip(MeloLayout.CardShape)
-            .border(selectionBorderWidth, MaterialTheme.colorScheme.primary, MeloLayout.CardShape)
+            // Only while it has a width: Compose draws a 0dp border as a 1px hairline.
+            .then(
+                if (selectionBorderWidth > 0.dp) Modifier.border(selectionBorderWidth, MaterialTheme.colorScheme.primary, MeloLayout.CardShape)
+                else Modifier
+            )
             .semantics { selected = isSelectionMode && isSelected }
             .combinedClickable(
                 interactionSource = interactionSource,

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_home">Accueil</string>
+    <string name="tv_explore">Explorer</string>
+    <string name="tv_library">Bibliothèque</string>
+    <string name="tv_now_playing">En cours</string>
+    <string name="tv_search">Rechercher</string>
+    <string name="tv_settings">Réglages</string>
+    <string name="tv_search_hint">Titres, artistes, albums, playlists</string>
+    <string name="tv_no_results">Aucun résultat</string>
+    <string name="tv_recently_played">Écoutés récemment</string>
+    <string name="tv_your_mixes">Vos mix</string>
+    <string name="tv_artists_for_you">Artistes pour vous</string>
+    <string name="tv_home_empty">Rien pour l’instant</string>
+    <string name="tv_offline">Vous êtes hors ligne</string>
+    <string name="tv_play">Lire</string>
+    <string name="tv_shuffle">Aléatoire</string>
+    <string name="tv_radio">Radio</string>
+    <string name="tv_like">J’aime</string>
+    <string name="tv_play_pause">Lecture ou pause</string>
+    <string name="tv_next">Suivant</string>
+    <string name="tv_previous">Précédent</string>
+    <string name="tv_repeat">Répéter</string>
+    <string name="tv_up_next">À suivre</string>
+    <string name="tv_songs">Titres</string>
+    <string name="tv_related">Dans le même style</string>
+    <string name="tv_playlists">Playlists</string>
+    <string name="tv_albums">Albums</string>
+    <string name="tv_artists">Artistes</string>
+    <string name="tv_library_empty">Votre bibliothèque est vide</string>
+    <string name="tv_library_empty_hint">Connectez-vous dans l’app mobile pour voir vos playlists ici.</string>
+    <string name="tv_loading_failed">Chargement impossible</string>
+    <string name="tv_settings_account">Compte</string>
+    <string name="tv_account_guest">Invité</string>
+    <string name="tv_settings_playback">Lecture</string>
+    <string name="tv_refresh_home">Actualiser l’accueil</string>
+    <string name="tv_settings_about">À propos</string>
+    <string name="tv_version">Version</string>
+    <string name="tv_check_updates">Rechercher des mises à jour</string>
+</resources>

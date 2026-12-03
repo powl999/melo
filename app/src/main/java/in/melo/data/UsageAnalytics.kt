@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data
 
 import android.content.Context
@@ -51,5 +59,5 @@ object UsageAnalytics {
     private fun safeCatalog(value: String): String = value.takeIf { it in CATALOGS } ?: "other"
 
     private val CATALOGS = setOf("spotify_catalog", "youtube_music", "local")
-    private val ERROR_CATEGORIES = setOf("network", "decoder", "authorization", "unavailable", "other")
+    private val ERROR_CATEGORIES = setOf("network", "decoder", "authorization", "unavailable", "blocked", "other")
 }

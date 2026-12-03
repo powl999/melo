@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.screens
 
 import `in`.melo.ui.glass.MeloAlertDialog
@@ -100,6 +108,88 @@ import `in`.melo.presentation.components.MeloButtonStyle
 import `in`.melo.presentation.components.MeloCard
 
 
+/**
+ * What the settings search looks for. Case and accents are ignored, so "theme" finds "Thème".
+ * Null outside a search, where every row shows.
+ */
+class SettingsFilter(query: String) {
+    private val needle = fold(query.trim())
+
+    fun matches(vararg texts: String?): Boolean = texts.any { it != null && fold(it).contains(needle) }
+
+    private companion object {
+        val marks = Regex("\\p{Mn}+")
+        fun fold(text: String) = marks.replace(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD), "").lowercase()
+    }
+}
+
+val LocalSettingsFilter = androidx.compose.runtime.staticCompositionLocalOf<SettingsFilter?> { null }
+
+/** Whether the search found the page or group around a row, which then shows whole. */
+private val LocalSettingsScopeMatched = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** Whether a row shows: always outside a search, else when it or the page or group around it matches. */
+@Composable
+fun settingsShown(vararg texts: String?): Boolean {
+    val filter = LocalSettingsFilter.current ?: return true
+    return LocalSettingsScopeMatched.current || filter.matches(*texts)
+}
+
+/** Custom settings content, shown in a search only when one of [keywords] or its page or group matches. */
+@Composable
+fun SettingsSearchable(vararg keywords: String?, content: @Composable () -> Unit) {
+    if (settingsShown(*keywords)) content()
+}
+
+/** Shows everything under [title] when the search finds that title. */
+@Composable
+internal fun SettingsMatchScope(title: String?, content: @Composable () -> Unit) {
+    val filter = LocalSettingsFilter.current
+    if (filter == null || title == null || LocalSettingsScopeMatched.current) content()
+    else androidx.compose.runtime.CompositionLocalProvider(LocalSettingsScopeMatched provides filter.matches(title)) { content() }
+}
+
+/** [header] over [content], or nothing at all when a search has left [content] empty. */
+@Composable
+internal fun SettingsHeaded(header: @Composable () -> Unit, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(contents = listOf(header, content)) { (headers, bodies), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val body = bodies.map { it.measure(loose) }
+        if (body.all { it.height == 0 }) return@Layout layout(constraints.minWidth, 0) {}
+        val head = headers.map { it.measure(loose) }
+        val all = head + body
+        val width = (all.maxOfOrNull { it.width } ?: 0).coerceAtLeast(constraints.minWidth)
+        layout(width, all.sumOf { it.height }) {
+            var y = 0
+            all.forEach { it.placeRelative(0, y); y += it.height }
+        }
+    }
+}
+
+/**
+ * A column that leaves out what a search has emptied, spacing only what shows, and draws
+ * [empty] when nothing does.
+ */
+@Composable
+internal fun SettingsStack(
+    spacing: androidx.compose.ui.unit.Dp,
+    empty: @Composable () -> Unit = {},
+    content: @Composable () -> Unit,
+) {
+    androidx.compose.ui.layout.Layout(contents = listOf(content, empty)) { (items, emptyItems), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        var shown = items.map { it.measure(loose) }.filter { it.height > 0 }
+        if (shown.isEmpty()) shown = emptyItems.map { it.measure(loose) }
+        val gap = spacing.roundToPx()
+        val height = shown.sumOf { it.height } + gap * (shown.size - 1).coerceAtLeast(0)
+        val width = (shown.maxOfOrNull { it.width } ?: 0).coerceAtLeast(constraints.minWidth)
+        layout(width, height) {
+            var y = 0
+            shown.forEach { it.placeRelative(0, y); y += it.height + gap }
+        }
+    }
+}
+
 /** Small grey heading over a settings group, inset to line up with the rows' text. */
 @Composable
 fun SettingsSection(
@@ -108,17 +198,26 @@ fun SettingsSection(
     footer: String? = null,
     content: @Composable () -> Unit,
 ) {
-    Column(modifier = Modifier.padding(top = if (title != null) MeloLayout.Space2 else 0.dp)) {
-        if (title != null) Text(
-            text = title.uppercase(),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.6.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = MeloLayout.PageGutter, bottom = MeloLayout.Space2),
-        )
-        `in`.melo.presentation.components.MeloGroupedList { content() }
-        if (footer != null) SettingsFootnote(footer, Modifier.padding(top = MeloLayout.Space1))
+    SettingsMatchScope(title) {
+        // In a search the note under a group shows only with the whole group.
+        val showFooter = footer != null && settingsShown()
+        SettingsHeaded(
+            header = {
+                if (title != null) Text(
+                    text = title.uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.6.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = MeloLayout.PageGutter, top = MeloLayout.Space2, bottom = MeloLayout.Space2),
+                )
+            },
+        ) {
+            Column {
+                `in`.melo.presentation.components.MeloGroupedList { content() }
+                if (showFooter) SettingsFootnote(footer!!, Modifier.padding(top = MeloLayout.Space1))
+            }
+        }
     }
 }
 
@@ -206,6 +305,7 @@ fun SettingsItem(
         onClick: () -> Unit,
         titleColor: Color = Color.Unspecified,
 ) {
+    if (!settingsShown(title, subtitle)) return
     MeloCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
         SettingsRow(
             title = title,
@@ -225,6 +325,7 @@ fun SwitchSettingItem(
         leadingIcon: @Composable (() -> Unit)? = null,
         enabled: Boolean = true,
 ) {
+    if (!settingsShown(title, subtitle)) return
     val view = LocalView.current
     val appHapticsConfig = LocalAppHapticsConfig.current
     val toggle = { newValue: Boolean ->
@@ -246,32 +347,92 @@ fun SwitchSettingItem(
             // The whole row flips the switch, as in a grouped list.
             modifier = Modifier.clickable(enabled = enabled) { toggle(!checked) },
         ) {
-            MeloSwitch(
-                checked = checked,
-                onCheckedChange = { toggle(it) },
-                enabled = enabled,
-                thumbContent = {
-                    AnimatedContent(
-                        targetState = checked,
-                        transitionSpec = { fadeIn(tween(100)) togetherWith fadeOut(tween(100)) },
-                        label = "switch_thumb_icon"
-                    ) { isChecked ->
-                        Icon(
-                            imageVector = if (isChecked) MeloIcons.Check else MeloIcons.Close,
-                            contentDescription = null,
-                            modifier = Modifier.size(SwitchDefaults.IconSize)
-                        )
-                    }
-                },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                    checkedTrackColor = MaterialTheme.colorScheme.primary,
-                    checkedIconColor = MaterialTheme.colorScheme.primary,
-                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurface,
-                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    uncheckedIconColor = MaterialTheme.colorScheme.surfaceVariant
+            SettingsSwitch(checked, enabled) { toggle(it) }
+        }
+    }
+}
+
+/** The switch a settings row ends with, a check or a cross in its thumb. */
+@Composable
+private fun SettingsSwitch(checked: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit) {
+    MeloSwitch(
+        checked = checked,
+        onCheckedChange = onToggle,
+        enabled = enabled,
+        thumbContent = {
+            AnimatedContent(
+                targetState = checked,
+                transitionSpec = { fadeIn(tween(100)) togetherWith fadeOut(tween(100)) },
+                label = "switch_thumb_icon"
+            ) { isChecked ->
+                Icon(
+                    imageVector = if (isChecked) MeloIcons.Check else MeloIcons.Close,
+                    contentDescription = null,
+                    modifier = Modifier.size(SwitchDefaults.IconSize)
                 )
-            )
+            }
+        },
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+            checkedTrackColor = MaterialTheme.colorScheme.primary,
+            checkedIconColor = MaterialTheme.colorScheme.primary,
+            uncheckedThumbColor = MaterialTheme.colorScheme.onSurface,
+            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+            uncheckedIconColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    )
+}
+
+/**
+ * A switch row that can also be moved up or down its list, as the tabs of the navigation bar
+ * are. [onMove] gets -1 for up and 1 for down; an end the row cannot move past has no arrow.
+ * [switchEnabled] off locks the switch alone, leaving the row bright and its arrows working.
+ */
+@Composable
+fun ReorderSwitchSettingItem(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMove: (Int) -> Unit,
+    moveUpDescription: String,
+    moveDownDescription: String,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    enabled: Boolean = true,
+    switchEnabled: Boolean = enabled,
+) {
+    if (!settingsShown(title, subtitle)) return
+    val view = LocalView.current
+    val appHapticsConfig = LocalAppHapticsConfig.current
+    val toggle = { newValue: Boolean ->
+        if (enabled && switchEnabled) {
+            performAppCompatHapticFeedback(view, appHapticsConfig, HapticFeedbackConstantsCompat.GESTURE_START)
+            onCheckedChange(newValue)
+        }
+    }
+    val move = { by: Int ->
+        performAppCompatHapticFeedback(view, appHapticsConfig, HapticFeedbackConstantsCompat.SEGMENT_TICK)
+        onMove(by)
+    }
+    Surface(color = Color.Transparent, modifier = Modifier.fillMaxWidth().meloPanel()) {
+        SettingsRow(
+            title = title,
+            subtitle = subtitle,
+            leadingIcon = leadingIcon,
+            enabled = enabled,
+            modifier = Modifier.clickable(enabled = enabled && switchEnabled) { toggle(!checked) },
+        ) {
+            androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { move(-1) }, enabled = canMoveUp) {
+                    Icon(MeloIcons.KeyboardArrowUp, moveUpDescription, Modifier.size(20.dp))
+                }
+                IconButton(onClick = { move(1) }, enabled = canMoveDown) {
+                    Icon(MeloIcons.KeyboardArrowDown, moveDownDescription, Modifier.size(20.dp))
+                }
+                SettingsSwitch(checked, enabled && switchEnabled) { toggle(it) }
+            }
         }
     }
 }
@@ -290,6 +451,7 @@ fun ThemeSelectorItem(
         onSelectionChanged: (String) -> Unit,
         leadingIcon: @Composable () -> Unit
 ) {
+    if (!settingsShown(label, description, *options.values.toTypedArray())) return
     var showSheet by remember { mutableStateOf(false) }
     val selectedOption = options[selectedKey] ?: selectedKey
 
@@ -404,6 +566,7 @@ fun SliderSettingsItem(
         valueText: (Float) -> String,
         enabled: Boolean = true,
 ) {
+    if (!settingsShown(label)) return
     Surface(
             color = Color.Transparent,
             modifier = Modifier.fillMaxWidth().meloPanel()
@@ -455,6 +618,7 @@ fun ActionSettingsItem(
     onSecondaryAction: (() -> Unit)? = null,
     enabled: Boolean = true
 ) {
+    if (!settingsShown(title, subtitle, primaryActionLabel, secondaryActionLabel)) return
     val twoActions = secondaryActionLabel != null && onSecondaryAction != null
     MeloCard(modifier = Modifier.fillMaxWidth()) {
         Column {
@@ -510,6 +674,7 @@ val SettingsDestructiveRed: Color
 /** A centred red row for actions that end something, such as signing out, set apart at the end of a page. */
 @Composable
 fun SettingsDestructiveRow(text: String, onClick: () -> Unit) {
+    if (!settingsShown(text)) return
     MeloCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
         Box(Modifier.fillMaxWidth().heightIn(min = SettingsRowMinHeight).padding(horizontal = MeloLayout.PageGutter), contentAlignment = Alignment.Center) {
             Text(text, style = MaterialTheme.typography.bodyLarge, color = SettingsDestructiveRed, textAlign = TextAlign.Center)
@@ -547,6 +712,7 @@ fun SettingsConfirmDialog(title: String, text: String, confirm: String, onConfir
 /** An account at the top of a page: a large round picture, the name and what it is, opening [onClick]. */
 @Composable
 fun SettingsAccountRow(title: String, subtitle: String, picture: @Composable () -> Unit, onClick: (() -> Unit)?, trailing: @Composable RowScope.() -> Unit = { SettingsChevron() }) {
+    if (!settingsShown(title, subtitle)) return
     MeloCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = MeloLayout.PageGutter, vertical = MeloLayout.Space3),

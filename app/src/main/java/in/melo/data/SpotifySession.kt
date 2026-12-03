@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data
 
 import android.content.Context
@@ -125,6 +133,8 @@ internal class SpotifySession(
 
     private fun restoreTokens() {
         val tokens = vault.loadTokens() ?: return
+        // Tokens kept by an earlier version of the app were issued to another client version.
+        if (tokens.optString("version") != SpotifyAndroid.VERSION) { userGrant = null; clientGrant = null; return }
         val toElapsed = SystemClock.elapsedRealtime() - System.currentTimeMillis()
         try {
             userGrant = LoginGrant(tokens.getString("access"), tokens.getLong("accessUntil") + toElapsed, null)
@@ -139,14 +149,16 @@ internal class SpotifySession(
         val client = clientGrant ?: return
         val toEpoch = System.currentTimeMillis() - SystemClock.elapsedRealtime()
         try {
-            vault.saveTokens(org.json.JSONObject().put("access", user.access).put("accessUntil", user.expiresAt + toEpoch)
+            vault.saveTokens(org.json.JSONObject().put("version", SpotifyAndroid.VERSION).put("access", user.access).put("accessUntil", user.expiresAt + toEpoch)
                 .put("client", client.token).put("clientUntil", client.validUntil + toEpoch)
                 .put("domains", org.json.JSONArray(client.domains)))
         } catch (_: java.security.GeneralSecurityException) { /* The next start renews them. */ }
     }
 
     suspend fun headers(host: String, rejected: Headers? = null): Headers = lock.withLock {
+        // A refusal can come from either token, so both are asked for again.
         if (rejected != null && userGrant?.access == rejected.user) userGrant = null
+        if (rejected != null && clientGrant?.token == rejected.client) clientGrant = null
         val client = client().forHost(host)
         val user = userGrant?.takeIf(LoginGrant::valid) ?: renew(
             stored ?: throw SpotifyAuthRequired("Sign in to your Spotify account again.")

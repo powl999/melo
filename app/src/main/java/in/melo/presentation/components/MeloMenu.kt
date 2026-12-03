@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import androidx.compose.foundation.background
@@ -22,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import `in`.melo.ui.glass.MeloMenuPopover
 import `in`.melo.ui.glass.meloMenuColors
 import `in`.melo.ui.theme.MeloLayout
+import `in`.melo.ui.theme.MeloTextSize
 
 /**
  * The pop-up menu behind every "more" button, drawn like an iOS menu: one rounded
@@ -63,7 +72,7 @@ fun MeloMenuItem(label: String, icon: @Composable () -> Unit, enabled: Boolean =
             label,
             modifier = Modifier.weight(1f),
             color = ink,
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-0.3).sp),
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = MeloTextSize.Title, lineHeight = 21.sp, letterSpacing = (-0.3).sp),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -83,5 +92,5 @@ fun MeloMenuDivider() {
     )
 }
 
-private val RowShape = RoundedCornerShape(14.dp)
+private val RowShape = RoundedCornerShape(MeloLayout.CornerRow)
 private val MenuRowHeight = 44.dp

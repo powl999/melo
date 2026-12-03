@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.ui.theme
 
 import androidx.compose.material3.Typography
@@ -72,6 +80,26 @@ val Typography = Typography(
     labelMedium = sans(13, 18, FontWeight.Medium),
     labelSmall = sans(11, 13, FontWeight.SemiBold, 0.1f),
 )
+
+/**
+ * Font sizes for text that sets its size apart from a [Typography] role, such as a style
+ * copied with a new size or text drawn into a share card. Each matches a role's size
+ * where one exists.
+ */
+object MeloTextSize {
+    val Badge = 11.sp
+    val BadgeLarge = 11.5.sp
+    val Caption = 12.sp
+    val CaptionLarge = 12.5.sp
+    val Label = 13.sp
+    val Body = 14.sp
+    val Emphasis = 15.sp
+    val BodyLarge = 16.sp
+    val Title = 17.sp
+    val Heading = 20.sp
+    val LyricLine = 30.sp
+    val Display = 34.sp
+}
 
 val ExpTitleTypography = Typography.copy(
     displayLarge = Typography.displayLarge,

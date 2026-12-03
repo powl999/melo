@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import `in`.melo.ui.glass.MeloAlertDialog
@@ -9,9 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,13 +75,13 @@ fun ImportPlaylistDialog(model: MeloModel, onDismiss: () -> Unit, onImported: (M
                     style = MeloButtonStyle.Outlined,
                 )
                 Text(stringResource(R.string.import_from_link), style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(
+                MeloTextField(
                     value = link, onValueChange = { link = it.trim() }, singleLine = true, enabled = !busy,
                     label = { Text(stringResource(R.string.import_link_label)) }, modifier = Modifier.fillMaxWidth(),
                 )
                 if (busy) {
                     Text(stringResource(R.string.import_running), style = MaterialTheme.typography.bodySmall)
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    MeloProgressBar(Modifier.fillMaxWidth())
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }

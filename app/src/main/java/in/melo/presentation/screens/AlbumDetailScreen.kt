@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.screens
 
 import `in`.melo.ui.glass.backdrop.backdrops.LayerBackdrop
@@ -24,12 +32,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -61,7 +65,6 @@ import androidx.media3.common.util.UnstableApi
 import coil.compose.AsyncImagePainter
 import coil.size.Size
 import androidx.compose.ui.res.stringResource
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.navigation.NavHostController
 import `in`.melo.MeloModel
 import `in`.melo.data.Music
@@ -78,6 +81,7 @@ import `in`.melo.R
 import `in`.melo.data.model.Song
 import `in`.melo.data.model.Album
 import `in`.melo.presentation.viewmodel.PlayerViewModel
+import `in`.melo.presentation.components.MeloSpinner
 
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -120,7 +124,7 @@ fun AlbumDetailScreen(
         }
         if (detail?.error != null) item { Text(detail.error, color = MaterialTheme.colorScheme.error) }
         if (songs.isEmpty() && detail?.loading != false) item {
-            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { ContainedLoadingIndicator() }
+            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { MeloSpinner() }
         }
         itemsIndexed(songs, key = { index, song -> "album:$index:${song.id}" }) { _, song ->
             val isCurrent = stablePlayerState.currentSong?.id == song.id

@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import android.graphics.Matrix
@@ -5,6 +13,9 @@ import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -24,8 +35,17 @@ import `in`.melo.data.canvas.CanvasArtwork
  */
 @OptIn(UnstableApi::class)
 @Composable
-internal fun CanvasClipPlayer(clip: CanvasArtwork, modifier: Modifier = Modifier) {
+internal fun CanvasClipPlayer(
+    clip: CanvasArtwork,
+    modifier: Modifier = Modifier,
+    /** Read as it changes: the clip holds its frame while this is false. */
+    playing: () -> Boolean = { true },
+    /** The first frame is on screen, so whatever is under the clip can be covered. */
+    onFirstFrame: () -> Unit = {},
+) {
     val context = LocalContext.current
+    val firstFrame = rememberUpdatedState(onFirstFrame)
+    val playingNow = rememberUpdatedState(playing)
     val urls = remember(clip) { listOfNotNull(clip.url, clip.fallbackUrl).distinct() }
     val player = remember(clip) {
         ExoPlayer.Builder(context).build().apply {
@@ -33,9 +53,12 @@ internal fun CanvasClipPlayer(clip: CanvasArtwork, modifier: Modifier = Modifier
             repeatMode = Player.REPEAT_MODE_ONE
             trackSelectionParameters = trackSelectionParameters.buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+                // Streamed clips come in several renditions: always the sharpest this screen can decode,
+                // not one picked from a bandwidth guess and left there for the loop.
+                .setForceHighestSupportedBitrate(true)
                 .build()
             setMediaItems(urls.map(MediaItem::fromUri))
-            playWhenReady = true
+            playWhenReady = playing()
             prepare()
         }
     }
@@ -49,11 +72,19 @@ internal fun CanvasClipPlayer(clip: CanvasArtwork, modifier: Modifier = Modifier
                 }
             }
         }
+        val frames = object : Player.Listener {
+            override fun onRenderedFirstFrame() = firstFrame.value()
+        }
         player.addListener(fallBack)
+        player.addListener(frames)
         onDispose {
             player.removeListener(fallBack)
+            player.removeListener(frames)
             player.release()
         }
+    }
+    LaunchedEffect(player) {
+        snapshotFlow { playingNow.value() }.collect { player.playWhenReady = it }
     }
     AndroidView(
         factory = { viewContext ->

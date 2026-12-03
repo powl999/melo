@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.screens
 
 import androidx.compose.ui.focus.focusRequester
@@ -15,13 +23,10 @@ import `in`.melo.data.preferences.DetailAction
 import `in`.melo.data.preferences.DetailPage
 import `in`.melo.presentation.utils.shareMusic
 import `in`.melo.presentation.utils.spotifyShareUrl
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,6 +72,8 @@ import `in`.melo.data.SpotifyAccount
 import `in`.melo.presentation.components.SpotifyPlaylistEditor
 import `in`.melo.utils.parseSongCount
 import `in`.melo.ui.theme.MeloLayout
+import `in`.melo.presentation.components.MeloProgressBar
+import `in`.melo.presentation.components.MeloSpinner
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -260,7 +267,7 @@ fun PlaylistDetailScreen(model: MeloModel, navController: NavHostController, pla
             `in`.melo.presentation.components.CollectionDownloadProgress(ui, current)
         }
         if (songs.isEmpty() && detail?.loading != false) item {
-            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { ContainedLoadingIndicator() }
+            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { MeloSpinner() }
         }
         if (detail?.error != null) item { Text(detail.error, color = MaterialTheme.colorScheme.error) }
                     // A playlist whose count is known but whose tracks did not come is not empty: say so and offer a retry.
@@ -315,7 +322,7 @@ fun PlaylistDetailScreen(model: MeloModel, navController: NavHostController, pla
                                 TextButton(onClick = { suggestionRevision++ }, enabled = online && !suggestionsLoading) { Text(stringResource(R.string.spotify_playlist_refresh)) }
                             }
                         }
-                        if (suggestionsLoading) item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(12.dp)) }
+                        if (suggestionsLoading) item { MeloProgressBar(Modifier.fillMaxWidth().padding(12.dp)) }
                         if (suggestionError != null) item { Text(suggestionError.orEmpty(), Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error) }
                         itemsIndexed(suggestions.take(5), key = { _, track -> "suggestion:${track.id}" }) { _, track ->
                             Row(Modifier.fillMaxWidth().padding(MeloLayout.Space3), verticalAlignment = Alignment.CenterVertically) {

@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.ui.theme
 
 import android.content.Context
@@ -61,6 +69,9 @@ private const val NEUTRAL_CHROMA = 8.0
  * Builds the palette from one seed colour, the same seed the player's colours come from
  * ([extractSeedColor]).
  */
+// Material Components marks its HCT colour space library-internal, but it is the same one
+// Material You builds its schemes from, and it is stable across releases.
+@android.annotation.SuppressLint("RestrictedApi")
 fun artworkPaletteFrom(seed: Color, dark: Boolean): ArtworkPalette {
     val hct = Hct.fromInt(seed.toArgb())
     val hue = hct.hue

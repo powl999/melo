@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostics_title">Diagnosebericht</string>
+    <string name="diagnostics_subtitle">Letzte Fehler, zum Anhängen an einen Fehlerbericht</string>
+    <string name="diagnostics_description">Der Bericht enthält die App- und Android-Versionen, die Berechtigungen deines Spotify-Tarifs, die Größe deiner Mediathek und aktuelle Fehler. Er enthält keinen Benutzernamen, keine E-Mail-Adresse, kein Passwort, keinen Token und keine Titel- oder Playlist-IDs. Reproduziere das Problem und teile dann den Bericht.</string>
+    <string name="diagnostics_send_title">Bericht teilen</string>
+    <string name="diagnostics_send_subtitle">In ein GitHub-Issue oder eine Nachricht einfügen</string>
+    <string name="diagnostics_share_action">Teilen</string>
+    <string name="diagnostics_copy_action">Kopieren</string>
+    <string name="diagnostics_copied">Bericht kopiert</string>
+    <string name="diagnostics_clear_title">Letzte Fehler löschen</string>
+    <string name="diagnostics_clear_subtitle">Mit einer leeren Liste starten, bevor ein Problem reproduziert wird</string>
+    <string name="diagnostics_clear_action">Löschen</string>
+    <string name="diagnostics_loading">Bericht wird erstellt…</string>
+</resources>

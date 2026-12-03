@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="widget_corner_radius">16dp</dimen>
+    <!-- The band the transport sits in, over the blurred foot of the cover. -->
+    <dimen name="widget_band_compact">66dp</dimen>
+    <dimen name="widget_band_wide">60dp</dimen>
+    <dimen name="widget_band_padding">8dp</dimen>
+    <dimen name="widget_button_compact">40dp</dimen>
+    <dimen name="widget_button_wide">44dp</dimen>
+    <dimen name="widget_glyph_compact">22dp</dimen>
+    <dimen name="widget_glyph_wide">24dp</dimen>
+    <!-- The 4×1 capsule. -->
+    <dimen name="widget_pill_height">78dp</dimen>
+    <dimen name="widget_pill_art">64dp</dimen>
+    <dimen name="widget_button_pill">38dp</dimen>
+</resources>

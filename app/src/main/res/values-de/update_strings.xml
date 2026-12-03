@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_settings_title">Nach Updates suchen</string>
+    <string name="update_checking">Suche nach Updates…</string>
+    <string name="update_available">Update verfügbar</string>
+    <string name="update_installed">Installierte Version: %1$s</string>
+    <string name="update_action">Aktualisieren</string>
+    <string name="update_later">Später</string>
+    <string name="update_close">Schließen</string>
+    <string name="update_cancel">Abbrechen</string>
+    <string name="update_retry">Erneut versuchen</string>
+    <string name="update_release_page">Release-Seite</string>
+    <string name="update_no_apk">Öffne die Release-Seite, um diese Version herunterzuladen.</string>
+    <string name="update_downloading">Update wird heruntergeladen</string>
+    <string name="update_downloaded">%1$s MB heruntergeladen</string>
+    <string name="update_ready">Bereit zur Installation</string>
+    <string name="update_install">Installieren</string>
+    <string name="update_install_description">Android wird dich bitten, das Update zu bestätigen. Falls nötig, erlaube Melo das Installieren von Apps und kehre hierher zurück, um fortzufahren.</string>
+    <string name="update_failed_title">Update nicht verfügbar</string>
+    <string name="update_check_failed">Es konnte nicht nach Updates gesucht werden. Versuche es erneut oder öffne die Release-Seite.</string>
+    <string name="update_download_failed">Das Update konnte nicht heruntergeladen oder überprüft werden. Versuche es erneut oder öffne die Release-Seite.</string>
+    <string name="update_current_title">Auf dem neuesten Stand</string>
+    <string name="update_current_description">Melo %1$s. Es ist keine neuere Version verfügbar.</string>
+    <string name="update_now">Jetzt aktualisieren</string>
+    <string name="update_not_today">Heute nicht</string>
+    <string name="update_eyebrow_new">Neue Version</string>
+    <string name="update_eyebrow_updated">Gerade aktualisiert</string>
+    <string name="update_you_have">Du hast %1$s</string>
+    <string name="update_you_have_size">Du hast %1$s · %2$s MB</string>
+    <string name="update_progress_of">%1$s von %2$s MB</string>
+    <string name="update_notes_subtitle">Das hat sich in dieser Version geändert.</string>
+    <string name="update_continue">Weiter</string>
+    <string name="community_invite_eyebrow">Community</string>
+    <string name="community_invite_title">Tritt der Melo-Community bei</string>
+    <string name="community_invite_message">Danke fürs Aktualisieren von Melo. Komm auf Discord, um Feedback zu teilen, Hilfe zu bekommen und auf dem Laufenden zu bleiben.</string>
+    <string name="community_invite_join">Discord beitreten</string>
+    <string name="community_invite_later">Vielleicht später</string>
+</resources>

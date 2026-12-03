@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import android.widget.Toast
@@ -38,6 +46,8 @@ import `in`.melo.R
 import `in`.melo.data.model.Song
 import `in`.melo.presentation.icons.MeloIcons
 import `in`.melo.presentation.components.player.playerDockGlass
+import `in`.melo.ui.theme.MeloLayout
+import `in`.melo.ui.theme.MeloTextSize
 
 /**
  * A line as the lyrics screen shows it, ready to be picked for a share card:
@@ -245,7 +255,7 @@ internal fun LyricsPickBar(
         modifier = modifier
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .fillMaxWidth()
-            .playerDockGlass(RoundedCornerShape(22.dp), dark)
+            .playerDockGlass(RoundedCornerShape(MeloLayout.CornerDock), dark)
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -290,7 +300,7 @@ internal fun ShareButton(
     else Color.White.copy(alpha = if (enabled) 0.9f else 0.4f)
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(MeloLayout.CornerTile))
             .background(background)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -301,7 +311,7 @@ internal fun ShareButton(
         Spacer(Modifier.width(9.dp))
         Text(
             text = label,
-            fontSize = 16.sp,
+            fontSize = MeloTextSize.BodyLarge,
             fontWeight = FontWeight.SemiBold,
             color = foreground,
             maxLines = 1,

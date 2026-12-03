@@ -1,0 +1,21 @@
+# ninja log v5
+0	14	1796283620769509959	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-mkdir	fac2178fae28e9fe
+0	14	1796283620769509959	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-mkdir	fac2178fae28e9fe
+14	4100	1796283624856582402	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-download	7a7a0c685211019c
+14	4100	1796283624856582402	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-download	7a7a0c685211019c
+4100	4103	1796283624859582455	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-update	a484acc848ef62e3
+4100	4103	1796283624859582455	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-update	a484acc848ef62e3
+4103	4107	1796283624862582508	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-patch	3e1b7ce719f809e
+4103	4107	1796283624862582508	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-patch	3e1b7ce719f809e
+4107	4110	1796283624865582561	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-configure	712d7fe224cd1bb9
+4107	4110	1796283624865582561	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-configure	712d7fe224cd1bb9
+4110	4113	1796283624868582615	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-build	1bc11cacf02030d1
+4110	4113	1796283624868582615	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-build	1bc11cacf02030d1
+4113	4116	1796283624871582668	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-install	52bf491a32540b63
+4113	4116	1796283624871582668	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-install	52bf491a32540b63
+4116	4119	1796283624874582721	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-test	389ad5a80a8149c5
+4116	4119	1796283624874582721	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-test	389ad5a80a8149c5
+4119	4123	1796283624879582810	CMakeFiles/oboe-populate-complete	7033c27ceb2c1e46
+4119	4123	1796283624879582810	oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-done	7033c27ceb2c1e46
+4119	4123	1796283624879582810	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/oboe-subbuild/CMakeFiles/oboe-populate-complete	7033c27ceb2c1e46
+4119	4123	1796283624879582810	/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/arm64-v8a/_deps/oboe-subbuild/oboe-populate-prefix/src/oboe-populate-stamp/oboe-populate-done	7033c27ceb2c1e46

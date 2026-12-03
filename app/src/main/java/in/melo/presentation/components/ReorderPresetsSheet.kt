@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import `in`.melo.ui.glass.MeloAlertDialog
@@ -35,10 +43,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -47,7 +53,6 @@ import androidx.compose.material3.MediumExtendedFloatingActionButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -175,10 +180,8 @@ fun ReorderPresetsSheet(
             ) {
                 Scaffold(
                     topBar = {
-                        CenterAlignedTopAppBar(
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            ),
+                        MeloTopBar(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             title = {
                                 Text(
                                     text = stringResource(R.string.equalizer_manage_presets_title),
@@ -190,7 +193,7 @@ fun ReorderPresetsSheet(
                                 )
                             },
                             navigationIcon = {
-                                FilledIconButton(
+                                MeloFilledIconButton(
                                     modifier = Modifier.padding(start = MeloLayout.Space2),
                                     onClick = onDismiss,
                                     colors = `in`.melo.presentation.components.meloTonalIconColors()
@@ -202,7 +205,7 @@ fun ReorderPresetsSheet(
                                 }
                             },
                             actions = {
-                                FilledIconButton(
+                                MeloFilledIconButton(
                                     modifier = Modifier.padding(end = MeloLayout.Space2),
                                     onClick = { showResetDialog = true },
                                     colors = IconButtonDefaults.filledIconButtonColors(
@@ -215,7 +218,7 @@ fun ReorderPresetsSheet(
                                         contentDescription = stringResource(R.string.equalizer_cd_reset_presets_default)
                                     )
                                 }
-                            }
+                            },
                         )
                     },
                     contentWindowInsets = WindowInsets.systemBars,

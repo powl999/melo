@@ -1,5 +1,14 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
+import `in`.melo.ui.glass.meloLightGlass
 import `in`.melo.presentation.icons.MeloIcons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -65,8 +74,8 @@ fun MeloSearchField(
         keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
         decorationBox = { field ->
             Row(
-                Modifier.fillMaxWidth().height(SearchFieldHeight).clip(MeloLayout.PillShape)
-                    .background(colors.controlFill).padding(start = MeloLayout.Space3),
+                Modifier.fillMaxWidth().height(SearchFieldHeight)
+                    .meloLightGlass(MeloLayout.PillShape, carriesText = true).padding(start = MeloLayout.Space3),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space2),
             ) {

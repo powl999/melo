@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork: Android Auto and Jam strings (Spanish). -->
+<resources>
+    <string name="auto_recent">Reproducido recientemente</string>
+    <string name="auto_liked">Canciones que te gustan</string>
+    <string name="auto_playlists">Playlists</string>
+    <string name="auto_device">En este teléfono</string>
+    <string name="auto_screen_name">Melo Screen</string>
+    <string name="auto_nothing_playing">No se está reproduciendo nada</string>
+    <string name="auto_home">Inicio</string>
+    <string name="auto_library">Biblioteca</string>
+    <string name="auto_queue">Cola</string>
+    <string name="auto_pinned">Fijado</string>
+    <string name="auto_artists">Artistas</string>
+    <string name="auto_full_name">Melo pantalla completa</string>
+    <string name="auto_shuffle_liked">Aleatorio de canciones que te gustan</string>
+    <string name="jam_start">Iniciar Jam</string>
+    <string name="jam_end">Terminar Jam</string>
+    <string name="jam_starting">Iniciando la Jam…</string>
+    <string name="jam_scan">Escanea para unirte</string>
+    <string name="jam_members">%1$d en la Jam</string>
+    <string name="jam_show">Jam</string>
+    <string name="auto_add_queue">Añadir a la cola</string>
+    <string name="auto_remove">Quitar de la cola</string>
+    <string name="auto_now_playing">Reproduciendo ahora</string>
+    <string name="auto_added">Añadido</string>
+    <string name="auto_next_up">A continuación</string>
+    <string name="jam_share">Compartir enlace</string>
+    <string name="jam_share_text">Únete a mi Jam en Melo: %1$s</string>
+</resources>

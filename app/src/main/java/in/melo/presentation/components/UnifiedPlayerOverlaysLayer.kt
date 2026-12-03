@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import android.util.Log
@@ -177,6 +185,9 @@ internal fun UnifiedPlayerSongInfoLayer(
         val favorites by playerViewModel.model.favorites.collectAsStateWithLifecycle()
         val liveSong = staticSong.copy(isFavorite = staticSong.id in favorites)
         val playing by playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
+        val automix by `in`.melo.data.settings.MixSettings.smartFadeEnabled.collectAsStateWithLifecycle()
+        val settingsStore = `in`.melo.data.preferences.SettingsStore.get(androidx.compose.ui.platform.LocalContext.current)
+        val settings by settingsStore.settings.collectAsStateWithLifecycle()
         MaterialTheme(
             colorScheme = albumColorScheme,
             typography = MaterialTheme.typography,
@@ -204,7 +215,14 @@ internal fun UnifiedPlayerSongInfoLayer(
                 removeFromListTrigger = if (playing.currentSong?.id == liveSong.id) null else ({
                     playerViewModel.removeSongFromQueue(liveSong.id)
                     onDismissSongInfo()
-                })
+                }),
+                // The popup lives in the player and lays the next transition out on its own.
+                onAutomixOverview = if (automix && playing.currentSong?.id == liveSong.id) ({
+                    `in`.melo.presentation.components.player.MixViewRequest.open = true
+                }) else null,
+                // Only over the playing track, where the clip it changes is on screen.
+                preferredCanvas = settings.preferredCanvas.takeIf { settings.animatedCanvas && playing.currentSong?.id == liveSong.id },
+                onPreferredCanvasChange = { choice -> settingsStore.update { it.copy(preferredCanvas = choice) } },
             )
         }
     }

@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data.youtube
 
 import android.content.Context
@@ -23,13 +31,18 @@ object TrackMatcher {
     fun resolve(query: MatchQuery): String? {
         known(query.key)?.let { return it }
         val text = "${query.title.searchTitle()} ${primaryArtist(query.artists)}".trim()
-        val songs = runCatching { YouTubeMusic.searchSongs(text) }.getOrDefault(emptyList())
+        var failure: Throwable? = null
+        val songs = runCatching { YouTubeMusic.searchSongs(text) }.onFailure { failure = it }.getOrDefault(emptyList())
         val best = bestMatch(query, songs, emptyList())
         val chosen = if (best != null && best.second >= CONFIDENT) best else {
-            val videos = runCatching { YouTubeMusic.searchVideos(text) }.getOrDefault(emptyList())
+            val videos = runCatching { YouTubeMusic.searchVideos(text) }.onFailure { failure = failure ?: it }.getOrDefault(emptyList())
             bestMatch(query, songs, videos)
         }
-        val videoId = chosen?.first?.youTubeVideoId ?: return null
+        // A search that never got an answer is a connection problem, not proof the song is missing:
+        // reported as "not found", the player would skip it for good instead of trying again.
+        val videoId = chosen?.first?.youTubeVideoId
+            ?: failure?.let { throw it as? java.io.IOException ?: java.io.IOException("YouTube Music search failed.", it) }
+            ?: return null
         preferences?.edit { putString(query.key, videoId) }
         return videoId
     }

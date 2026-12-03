@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components.player
 
 import androidx.compose.animation.Crossfade
@@ -53,6 +61,9 @@ import androidx.media3.common.util.UnstableApi
 import `in`.melo.R
 import `in`.melo.data.model.Artist
 import `in`.melo.data.model.Song
+import `in`.melo.data.model.toMusic
+import `in`.melo.presentation.icons.MeloIcons
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import `in`.melo.data.preferences.FullPlayerLoadingTweaks
 import `in`.melo.presentation.viewmodel.PlayerSheetState
 import `in`.melo.presentation.viewmodel.PlayerViewModel
@@ -178,6 +189,7 @@ internal fun SongMetadataDisplaySection(
             )
         }
         
+        song?.let { current -> PlayerAddButton(current, playerViewModel, chipContentColor, chipDark, compact = showQueueButton) }
         if (!showQueueButton) {
             Box(
                 modifier = Modifier
@@ -355,3 +367,35 @@ internal fun playerTitleStyle(): TextStyle = MaterialTheme.typography.headlineSm
 /** The player's artist type, shared with its copy that travels to the lyrics header. */
 @Composable
 internal fun playerArtistStyle(): TextStyle = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.sp)
+
+/**
+ * Add to a playlist without leaving the player: a plus while the song is not saved, a check once
+ * it is in Liked songs. Either way it opens the playlist sheet, whose first row is Liked songs.
+ */
+@Composable
+private fun PlayerAddButton(song: Song, playerViewModel: PlayerViewModel, tint: Color, dark: Boolean, compact: Boolean) {
+    val liked by playerViewModel.isCurrentSongFavorite.collectAsStateWithLifecycle()
+    var picking by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .then(if (compact) Modifier.size(height = 42.dp, width = 50.dp) else Modifier.size(48.dp))
+            .playerDockGlass(CircleShape, dark)
+            .clickable { picking = true },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = if (liked) MeloIcons.CheckCircle else MeloIcons.Add,
+            contentDescription = stringResource(R.string.playlist_add_to),
+            tint = tint,
+        )
+    }
+    if (picking) {
+        `in`.melo.presentation.components.AddToLocalPlaylistSheet(
+            item = song.toMusic(),
+            ui = playerViewModel,
+            liked = liked,
+            onToggleLiked = { playerViewModel.toggleFavoriteSpecificSong(song) },
+            onDismiss = { picking = false },
+        )
+    }
+}

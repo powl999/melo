@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data.addons
 
 import kotlinx.serialization.SerialName
@@ -26,7 +34,7 @@ data class AddonManifest(
     @SerialName("resources") val resources: List<String> = emptyList(),
     /** The settings schema. Its defaults travel with every request; `quality` gets a picker. */
     @SerialName("settings") val settings: List<AddonSetting> = emptyList(),
-    /** `0` keeps the add-on to playback: downloads skip it. Absent means allowed. */
+    /** `0` asks that the add-on be kept to playback: downloads then come from the next add-on, or YouTube Music. */
     @SerialName("allowDownloads") val allowDownloads: JsonElement? = null,
     /** The add-on is only to be used while a lossless-capable output is connected. */
     @SerialName("checkValidLossless") val checkValidLossless: JsonElement? = null,

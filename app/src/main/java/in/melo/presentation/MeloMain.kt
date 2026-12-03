@@ -1,6 +1,16 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation
 
+import `in`.melo.presentation.components.MeloSnackbar
 import `in`.melo.presentation.components.ambientBlobs
+import `in`.melo.presentation.components.ambientTouchHold
 import `in`.melo.ui.theme.MeloLayout
 import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.Shader as AndroidShader
@@ -67,6 +77,12 @@ import `in`.melo.data.preferences.NavBarStyle
 import `in`.melo.presentation.components.DismissUndoBar
 import `in`.melo.presentation.components.MiniPlayerBottomSpacer
 import `in`.melo.presentation.components.MiniPlayerHeight
+import `in`.melo.presentation.components.FoldedTabGap
+import `in`.melo.presentation.components.splitNavBarWidth
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import `in`.melo.presentation.components.resolveNavBarContentHeight
+import `in`.melo.presentation.components.FoldedTabFootprint
+import `in`.melo.presentation.components.NavBarSideInset
 import `in`.melo.presentation.components.FloatingNavBarCornerRadius
 import `in`.melo.presentation.components.PlayerInternalNavigationBar
 import `in`.melo.presentation.components.UnifiedPlayerSheetV2
@@ -83,6 +99,10 @@ import `in`.melo.presentation.utils.AppHapticsConfig
 import `in`.melo.presentation.utils.LocalAppHapticsConfig
 import `in`.melo.presentation.utils.NoOpHapticFeedback
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
+import androidx.compose.runtime.SideEffect
+import `in`.melo.data.preferences.AppSettings
+import `in`.melo.data.preferences.navBarTabs
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
@@ -142,15 +162,24 @@ fun MeloMain(model: MeloModel, pendingSharedLink: String? = null, onSharedLinkHa
         }
     }
 
-    val commonNavItems = remember {
-        persistentListOf(
-            BottomNavItem("Home", R.string.nav_bar_home, R.drawable.rounded_home_24, R.drawable.home_24_rounded_filled, Screen.Home),
-            BottomNavItem("Explore", R.string.nav_bar_explore, R.drawable.ic_explore_24, R.drawable.ic_explore_24, Screen.Explore),
-            BottomNavItem("Search", R.string.nav_bar_search, R.drawable.rounded_search_24, R.drawable.rounded_search_24, Screen.Search),
-            BottomNavItem("Library", R.string.nav_bar_library, R.drawable.rounded_library_music_24, R.drawable.round_library_music_24, Screen.Library),
-            BottomNavItem("Podcasts", R.string.nav_bar_podcasts, R.drawable.rounded_headphones_24, R.drawable.rounded_headphones_24, Screen.Podcasts),
-        )
+    // The bar's tabs as chosen in the settings: their order, the ones switched off, and the
+    // spoken-word tab as Audiobooks alone when podcasts are off.
+    val commonNavItems = remember(settings.navTabOrder, settings.hiddenNavTabs, settings.podcastsEnabled, settings.audiobooksEnabled) {
+        settings.navBarTabs().map { tab ->
+            when (tab) {
+                AppSettings.TAB_EXPLORE -> BottomNavItem("Explore", R.string.nav_bar_explore, R.drawable.ic_explore_24, R.drawable.ic_explore_24, Screen.Explore)
+                AppSettings.TAB_SEARCH -> BottomNavItem("Search", R.string.nav_bar_search, R.drawable.rounded_search_24, R.drawable.rounded_search_24, Screen.Search)
+                AppSettings.TAB_LIBRARY -> BottomNavItem("Library", R.string.nav_bar_library, R.drawable.rounded_library_music_24, R.drawable.round_library_music_24, Screen.Library)
+                AppSettings.TAB_PODCASTS -> if (settings.podcastsEnabled) {
+                    BottomNavItem("Podcasts", R.string.nav_bar_podcasts, R.drawable.rounded_headphones_24, R.drawable.rounded_headphones_24, Screen.Podcasts)
+                } else {
+                    BottomNavItem("Audiobooks", R.string.audiobooks_title, R.drawable.rounded_headphones_24, R.drawable.rounded_headphones_24, Screen.Podcasts)
+                }
+                else -> BottomNavItem("Home", R.string.nav_bar_home, R.drawable.rounded_home_24, R.drawable.home_24_rounded_filled, Screen.Home)
+            }
+        }.toPersistentList()
     }
+    SideEffect { `in`.melo.presentation.navigation.mainRootOrder = commonNavItems.map { it.screen.route } }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     LaunchedEffect(model, online, appInForeground, currentRoute) {
@@ -176,7 +205,11 @@ fun MeloMain(model: MeloModel, pendingSharedLink: String? = null, onSharedLinkHa
 
     val playerConfig by playerViewModel.playerConfigSlice.collectAsStateWithLifecycle()
     val navBarStyle = playerConfig.navBarStyle
-    val navBarCompactMode by playerViewModel.navBarCompactMode.collectAsStateWithLifecycle()
+    // Landscape leaves little height, so the bar there shows its icons alone.
+    val isLandscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val navBarCompactSetting by playerViewModel.navBarCompactMode.collectAsStateWithLifecycle()
+    val navBarCompactMode = navBarCompactSetting || isLandscape
     val floatingNavBarCornerRadius = FloatingNavBarCornerRadius
     val useSmoothCorners = playerConfig.useSmoothCorners
     val isMiniPlayerDismissing by playerViewModel.isMiniPlayerDismissing.collectAsStateWithLifecycle()
@@ -210,11 +243,59 @@ fun MeloMain(model: MeloModel, pendingSharedLink: String? = null, onSharedLinkHa
     val visibleNavBarOccupiedHeight by remember(navBarOccupiedHeight, navBarVisibilityProgress) {
         derivedStateOf { navBarOccupiedHeight * navBarVisibilityProgress }
     }
-    val miniPlayerBottomMargin by remember(systemNavBarInset, visibleNavBarOccupiedHeight) {
-        derivedStateOf {
-            if (visibleNavBarOccupiedHeight > systemNavBarInset) visibleNavBarOccupiedHeight else systemNavBarInset
+    // Scrolling a page down folds the tab bar to its current tab and docks the mini player in the
+    // bar's row beside it; scrolling back up, a tap on the folded tab, or a move to another page
+    // opens it out again. Only with something playing.
+    val playingSongId by remember {
+        playerViewModel.stablePlayerState.map { it.currentSong?.id }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = null)
+    var navFoldRequested by remember { mutableStateOf(false) }
+    LaunchedEffect(currentRoute) { navFoldRequested = false }
+    // In landscape the bar keeps its tabs, narrowed to the start, and the mini player sits beside
+    // it in the same row for as long as something is playing, rather than in a row of its own.
+    val navSplit = isLandscape && !shouldHideNavigationBar && playingSongId != null
+    val navFolded = navSplit ||
+        (!isLandscape && navFoldRequested && settings.foldMiniPlayer && !shouldHideNavigationBar && playingSongId != null)
+    val navFoldState = animateFloatAsState(
+        targetValue = if (navFolded) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 420f),
+        label = "NavFold",
+    )
+    val navFoldProgress: () -> Float = remember(navFoldState) { { navFoldState.value } }
+    val foldThresholdPx = with(LocalDensity.current) { NavFoldScrollThreshold.toPx() }
+    val navFoldScroll = remember(foldThresholdPx) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            var travelled = 0f
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                val dy = consumed.y + available.y
+                if (dy == 0f) return androidx.compose.ui.geometry.Offset.Zero
+                // A change of direction starts the count again.
+                if ((dy < 0f) != (travelled < 0f)) travelled = 0f
+                travelled += dy
+                if (travelled <= -foldThresholdPx && !navFoldRequested) navFoldRequested = true
+                else if (travelled >= foldThresholdPx && navFoldRequested) navFoldRequested = false
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
         }
     }
+    val miniPlayerMarginAt: (Float) -> androidx.compose.ui.unit.Dp = remember(systemNavBarInset, visibleNavBarOccupiedHeight, navBarCompactMode) {
+        { fold ->
+            val open = if (visibleNavBarOccupiedHeight > systemNavBarInset) visibleNavBarOccupiedHeight else systemNavBarInset
+            // Folded, the mini player sits on the bar's centre line.
+            val docked = systemNavBarInset + resolveNavBarContentHeight(navBarCompactMode) / 2 -
+                MiniPlayerHeight / 2 - MiniPlayerBottomSpacer
+            lerp(open, docked, fold.coerceIn(0f, 1f))
+        }
+    }
+    // The player sheet is anchored where the fold is going, so it moves its anchor once per fold;
+    // the glide there is an offset read at layout. Fed the animated margin, the whole sheet
+    // recomposed and re-anchored on every frame of the fold.
+    val navFoldTarget = if (navFolded) 1f else 0f
+    val miniPlayerBottomMargin = miniPlayerMarginAt(navFoldTarget)
     val shouldRenderNavigationBar by remember(shouldHideNavigationBar, navBarVisibilityProgress) {
         derivedStateOf { !shouldHideNavigationBar || navBarVisibilityProgress > 0.01f }
     }
@@ -226,8 +307,14 @@ fun MeloMain(model: MeloModel, pendingSharedLink: String? = null, onSharedLinkHa
     val platformHaptics = LocalHapticFeedback.current
     val rootView = LocalView.current
     LaunchedEffect(hapticsEnabled, rootView) { rootView.rootView?.isHapticFeedbackEnabled = hapticsEnabled }
-    val scopedHaptics = remember(platformHaptics, hapticsEnabled) { if (hapticsEnabled) platformHaptics else NoOpHapticFeedback }
+    // Every platform feedback type the app asks for plays as one of the rhythms in MeloHaptics.
+    val hapticsContext = androidx.compose.ui.platform.LocalContext.current
+    val meloHaptics = remember(hapticsContext, hapticsEnabled) { `in`.melo.presentation.utils.Haptics(hapticsContext, hapticsEnabled) }
+    val scopedHaptics = remember(platformHaptics, meloHaptics) {
+        if (hapticsEnabled) `in`.melo.presentation.utils.RhythmHapticFeedback(meloHaptics, platformHaptics) else NoOpHapticFeedback
+    }
     CompositionLocalProvider(
+        `in`.melo.presentation.utils.LocalMeloHaptics provides meloHaptics,
         LocalAppHapticsConfig provides remember(hapticsEnabled) { AppHapticsConfig(enabled = hapticsEnabled) },
         LocalHapticFeedback provides scopedHaptics,
     ) {
@@ -270,12 +357,17 @@ fun MeloMain(model: MeloModel, pendingSharedLink: String? = null, onSharedLinkHa
     val ambientSecondary = if (ambientSongTint != null && !ambientArtColors.isNullOrEmpty()) {
         ambientArtColors[0]
     } else `in`.melo.presentation.components.ambientCompanion(ambientPrimary)
+    // The pages are hidden under the open player, so the blobs behind them hold still there.
+    val playerCoversPages by remember {
+        derivedStateOf { playerViewModel.playerContentExpansionFraction.value > 0.99f }
+    }
     val ambientBlobs = if (ambientOn) {
         `in`.melo.presentation.components.rememberAmbientBlobs(
             primary = ambientPrimary,
             secondary = ambientSecondary,
             // Still behind a sign-in page: the WebView would otherwise redraw with every frame of the blobs.
-            animate = !`in`.melo.presentation.utils.LocalReducedMotion.current && appInForeground && !onWebPage,
+            animate = !`in`.melo.presentation.utils.LocalReducedMotion.current && appInForeground && !onWebPage &&
+                !playerCoversPages,
             dark = ambientDark,
         )
     } else null
@@ -295,8 +387,9 @@ fun MeloMain(model: MeloModel, pendingSharedLink: String? = null, onSharedLinkHa
     ) {
     Scaffold(
         modifier = Modifier.fillMaxSize()
+            .then(if (ambientBlobs != null) Modifier.ambientTouchHold() else Modifier)
             .then(if (recordBackdrop) Modifier.layerBackdrop(screenBackdrop) else Modifier),
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbar) { MeloSnackbar(it) } },
         bottomBar = {
             if (shouldRenderNavigationBar) {
                 val currentSongId by remember {
@@ -320,15 +413,28 @@ fun MeloMain(model: MeloModel, pendingSharedLink: String? = null, onSharedLinkHa
                 val bottomBarPaddingPx = remember(bottomBarPadding, density) { with(density) { bottomBarPadding.toPx() } }
                 val navBarElevationPx = remember(navBarElevation, density) { with(density) { navBarElevation.toPx() } }
                 val navBarShapeCache = remember { NavBarShapeCache() }
+                // Slid away under the open player (or by the route), the bar must not keep its
+                // touch catcher: it would sit over the player's shuffle, repeat and like row.
+                val navBarHidden by remember(showPlayerContentArea) {
+                    derivedStateOf {
+                        (showPlayerContentArea && playerViewModel.playerContentExpansionFraction.value > 0.01f) ||
+                            navBarVisibilityProgressState.value < 0.99f
+                    }
+                }
 
                 Box(
                     modifier = Modifier.fillMaxWidth().height(navBarOccupiedHeight).clipToBounds()
                 ) {
-                    Surface(
+                    // A plain box, not a Surface: a Surface takes every touch across the row, and a
+                    // folded bar shares its row with the docked mini player. Unfolded it still keeps
+                    // touches in the bar's margins from falling through to the page.
+                    Box(
+                        propagateMinConstraints = true,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .padding(bottom = bottomBarPadding)
+                            .then(if (navFolded || navBarHidden) Modifier else Modifier.pointerInput(Unit) {})
                             .onSizeChanged { componentHeightPx = it.height }
                             .graphicsLayer {
                                 val expansionHide = if (showPlayerContentArea) {
@@ -364,9 +470,6 @@ fun MeloMain(model: MeloModel, pendingSharedLink: String? = null, onSharedLinkHa
                                 clip = true
                                 shadowElevation = navBarElevationPx
                             },
-                        // Keep the floating capsule inside; the animated parent surface
-                        // itself must not paint a second dark card behind it.
-                        color = androidx.compose.ui.graphics.Color.Transparent
                     ) {
                         PlayerInternalNavigationBar(
                             navController = navController,
@@ -376,6 +479,10 @@ fun MeloMain(model: MeloModel, pendingSharedLink: String? = null, onSharedLinkHa
                             compactMode = navBarCompactMode,
                             bottomBarPadding = bottomBarPadding,
                             onSearchIconDoubleTap = {},
+                            foldProgress = navFoldProgress,
+                            folded = navFolded,
+                            split = isLandscape,
+                            onUnfold = { navFoldRequested = false },
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -401,6 +508,18 @@ fun MeloMain(model: MeloModel, pendingSharedLink: String? = null, onSharedLinkHa
                 bottomMarginPx = bottomMarginPx,
                 bottomSpacerPx = spacerPx
             )
+            // The mini player's ends move in to the folded bar's: past its circle at the start, to
+            // the bar's own edge at the end. The floating bar's capsule sits inside the mini
+            // player's margin; the full-width bar's lines up with it already.
+            val barEdgeInset = if (navBarStyle == NavBarStyle.FULL_WIDTH) 0.dp else NavBarSideInset
+            val dockedBarFootprint = if (isLandscape) splitNavBarWidth(commonNavItems.size) + FoldedTabGap else FoldedTabFootprint
+            val foldStartPx = with(density) { (barEdgeInset + dockedBarFootprint).toPx() }
+            val foldEndPx = with(density) { barEdgeInset.toPx() }
+            val foldExtraStartPx: () -> Float = remember(foldStartPx) { { foldStartPx * navFoldState.value } }
+            val foldExtraEndPx: () -> Float = remember(foldEndPx) { { foldEndPx * navFoldState.value } }
+            val foldExtraYPx: () -> Float = remember(miniPlayerMarginAt, navFoldTarget, density) {
+                { with(density) { (miniPlayerMarginAt(navFoldTarget) - miniPlayerMarginAt(navFoldState.value)).toPx() } }
+            }
             val expansionFractionProvider = remember(playerViewModel.playerContentExpansionFraction) {
                 { playerViewModel.playerContentExpansionFraction.value }
             }
@@ -422,10 +541,13 @@ fun MeloMain(model: MeloModel, pendingSharedLink: String? = null, onSharedLinkHa
                         }
                     }
                     .then(if (recordBackdrop) Modifier.layerBackdrop(appBackdrop) else Modifier)
+                    .nestedScroll(navFoldScroll)
             ) {
                 Box(Modifier.fillMaxSize().ambientBlobs(ambientBlobs))
                 // Nothing inside the recorded pages samples them: a surface can't blur the layer it is drawn into.
-                CompositionLocalProvider(`in`.melo.ui.glass.LocalAppBackdrop provides null) {
+                CompositionLocalProvider(
+                    `in`.melo.ui.glass.LocalAppBackdrop provides null,
+                ) {
                     AppNavigation(
                         model = model,
                         navController = navController,
@@ -465,7 +587,10 @@ fun MeloMain(model: MeloModel, pendingSharedLink: String? = null, onSharedLinkHa
                 hideMiniPlayer = false,
                 containerHeight = containerHeight,
                 navController = navController,
-                isNavBarHidden = isNavBarEffectivelyHidden
+                isNavBarHidden = isNavBarEffectivelyHidden,
+                collapsedExtraStartPx = foldExtraStartPx,
+                collapsedExtraEndPx = foldExtraEndPx,
+                collapsedExtraYPx = foldExtraYPx,
             )
 
             val dismissUndoBarSlice by remember {
@@ -498,6 +623,9 @@ fun MeloMain(model: MeloModel, pendingSharedLink: String? = null, onSharedLinkHa
     }
     }
 }
+
+/** How far a page has to scroll one way before the tab bar folds, or opens back out. */
+private val NavFoldScrollThreshold = 48.dp
 
 private class BlurEffectCache {
     private var lastRadiusPx: Float = Float.NaN

@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.playback
 
 import `in`.melo.data.addons.StreamFormat
@@ -20,6 +28,8 @@ class LosslessUpgradeTest {
         val aac192 = StreamFormat(false, null, 44_100, 192)
         assertTrue(LosslessUpgrade.worthSwapping(aac320, playingKbps = 160))
         assertFalse(LosslessUpgrade.worthSwapping(aac192, playingKbps = 160))
+        // YouTube Premium's 256 kbps AAC is too close to 320 to be worth a break in the audio.
+        assertFalse(LosslessUpgrade.worthSwapping(aac320, playingKbps = 256))
         // Unmeasured YouTube audio is taken at its usual rate, not as nothing.
         assertTrue(LosslessUpgrade.worthSwapping(aac320, playingKbps = null))
         // A copy that states nothing about itself is not worth a break in the audio.

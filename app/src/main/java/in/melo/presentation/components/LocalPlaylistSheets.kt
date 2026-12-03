@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import `in`.melo.ui.theme.controlFill
@@ -9,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,7 +28,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import `in`.melo.presentation.components.MeloBottomSheet as ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -75,7 +83,7 @@ fun PlaylistNameDialog(title: String, initial: String = "", onDismiss: () -> Uni
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
+            MeloTextField(
                 value = name, onValueChange = { name = it }, singleLine = true,
                 label = { Text(stringResource(R.string.playlist_name)) },
             )
@@ -100,10 +108,20 @@ fun PlaylistNameDialog(title: String, initial: String = "", onDismiss: () -> Uni
     )
 }
 
-/** Chooses the playlist that receives [item]: a track, an album, an artist or a playlist. */
+/**
+ * Chooses the playlist that receives [item]: a track, an album, an artist or a playlist. With
+ * [liked] set, Liked songs leads the list as a switch that leaves the sheet open, as the player's
+ * add button wants.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddToLocalPlaylistSheet(item: Music, ui: PlayerViewModel, onDismiss: () -> Unit) {
+fun AddToLocalPlaylistSheet(
+    item: Music,
+    ui: PlayerViewModel,
+    liked: Boolean? = null,
+    onToggleLiked: () -> Unit = {},
+    onDismiss: () -> Unit,
+) {
     val playlists by ui.model.localPlaylists.collectAsStateWithLifecycle()
     val library by ui.model.library.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -123,14 +141,33 @@ fun AddToLocalPlaylistSheet(item: Music, ui: PlayerViewModel, onDismiss: () -> U
     val youTubePlaylists = if (!youTubeItem) emptyList() else youTubeAll.filter { it.id != item.id && (it.id in youTubeEditable || ui.model.youTubePlaylistOwned(it)) }
     var creating by remember { mutableStateOf(false) }
     `in`.melo.presentation.components.MeloBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding()) {
+        // A long list stops short of the status bar, so the title never sits under the clock.
+        val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.88f).dp
+        Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).padding(horizontal = 16.dp).navigationBarsPadding()) {
             Text(
                 stringResource(R.string.playlist_add_to),
                 modifier = Modifier.padding(start = 8.dp, bottom = 12.dp),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2)) {
+            LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2)) {
+                if (liked != null) item(key = "liked") {
+                    Row(
+                        Modifier.fillMaxWidth().clip(MeloLayout.PanelShape).clickable(onClick = onToggleLiked).padding(MeloLayout.Space3),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(MeloIcons.Favorite, null, Modifier.size(44.dp).padding(10.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            stringResource(R.string.liked_title), Modifier.weight(1f).padding(start = 12.dp),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Icon(
+                            if (liked) MeloIcons.CheckCircle else MeloIcons.Add,
+                            contentDescription = stringResource(if (liked) R.string.player_remove_from_liked else R.string.song_info_cd_add_to_favorites),
+                            tint = if (liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 item(key = "new") {
                     Row(
                         Modifier.fillMaxWidth().clip(MeloLayout.PanelShape).clickable { creating = true }.padding(MeloLayout.Space3),

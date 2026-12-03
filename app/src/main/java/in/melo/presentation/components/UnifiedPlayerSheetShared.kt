@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 @file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 
 package `in`.melo.presentation.components
@@ -22,11 +30,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.animation.core.Animatable
@@ -95,6 +100,7 @@ internal fun MiniPlayerContentInternal(
     // The slim bar above the tabs: artwork, title over artist, then the transport as
     // plain glyphs on the neutral bar material (no tinted circles), as Apple Music's is.
     val hapticFeedback = LocalHapticFeedback.current
+    val rhythm = `in`.melo.presentation.utils.rememberHaptics()
     val controlsEnabled = !isCastConnecting && !isPreparingPlayback
     val showBuffering = isBuffering || isPreparingPlayback
     val colors = MaterialTheme.colorScheme
@@ -149,11 +155,7 @@ internal fun MiniPlayerContentInternal(
                 )
             }
             if (isCastConnecting) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
-                    strokeWidth = 2.dp,
-                    color = ink
-                )
+                MeloSpinner(modifier = Modifier.size(24.dp), color = ink)
             }
         }
         Spacer(modifier = Modifier.width(MiniArtGap))
@@ -185,7 +187,7 @@ internal fun MiniPlayerContentInternal(
         MiniPlayerGlyph(
             enabled = controlsEnabled,
             onClick = {
-                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                rhythm.play(`in`.melo.presentation.utils.Haptic.SkipPrevious)
                 onPrevious()
             },
         ) {
@@ -195,23 +197,27 @@ internal fun MiniPlayerContentInternal(
         MiniPlayerGlyph(
             enabled = controlsEnabled,
             onClick = {
-                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                rhythm.play(if (isPlaying) `in`.melo.presentation.utils.Haptic.Pause else `in`.melo.presentation.utils.Haptic.Resume)
                 onPlayPause()
             },
         ) {
-            if (showBuffering) {
-                LoadingIndicator(modifier = Modifier.size(MiniPlayIconSize), color = ink)
-            } else {
+            BufferingGlyph(
+                buffering = showBuffering,
+                color = ink,
+                ringSize = MiniGlyphSlot - 4.dp,
+                strokeWidth = 2.dp,
+                bufferingDescription = stringResource(R.string.melo_preparing),
+            ) {
                 Icon(
                     imageVector = if (isPlaying) MeloIcons.Pause else MeloIcons.PlayArrow,
-                    contentDescription = stringResource(if (isPlaying) R.string.melo_pause else R.string.common_play),
+                    contentDescription = if (showBuffering) null else stringResource(if (isPlaying) R.string.melo_pause else R.string.common_play),
                     tint = ink,
                     modifier = Modifier.size(MiniPlayIconSize)
                 )
             }
         }
         Spacer(Modifier.width(MiniTransportGap))
-        MiniPlayerGlyph(enabled = controlsEnabled, onClick = onNext) {
+        MiniPlayerGlyph(enabled = controlsEnabled, onClick = { rhythm.play(`in`.melo.presentation.utils.Haptic.SkipNext); onNext() }) {
             Icon(MeloIcons.SkipNext, stringResource(R.string.melo_next), Modifier.size(MiniSkipIconSize), tint = ink)
         }
     }
@@ -247,7 +253,7 @@ fun miniPlayerColor(): Color = barMaterialColor().copy(alpha = 1f)
 // Mini player metrics: 40dp art with 8dp corners, 12dp row padding, 40dp glyph
 // slots 8dp apart, a 32dp play glyph and 25dp skips.
 internal val MiniArtSize = 40.dp
-private val MiniArtShape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+private val MiniArtShape = androidx.compose.foundation.shape.RoundedCornerShape(MeloLayout.CornerArtwork)
 private val MiniArtGap = 10.dp
 internal val MiniRowPadding = 12.dp
 private val MiniGlyphSlot = 40.dp

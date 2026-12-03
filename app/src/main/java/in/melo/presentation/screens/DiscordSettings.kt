@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.screens
 
 import android.content.Intent
@@ -19,9 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +68,8 @@ import `in`.melo.ui.theme.MeloLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import `in`.melo.presentation.components.MeloTextField
+import `in`.melo.presentation.components.MeloProgressBar
 
 private enum class DiscordDialog { TOKEN, STATUS, ACTIVITY_TYPE, ACTIVITY_NAME, BUTTON_1, BUTTON_2 }
 
@@ -118,7 +126,7 @@ internal fun DiscordSettings(model: MeloModel, navController: NavHostController)
 
     SettingsScaffold(stringResource(R.string.discord), navController) {
         // The account: a picture with a presence dot, then who it is.
-        MeloCard(
+        if (settingsShown(stringResource(R.string.discord_account), stringResource(R.string.discord_not_connected), account?.name, account?.username)) MeloCard(
             modifier = Modifier.fillMaxWidth(),
             onClick = if (connected) null else ({ navController.navigateSafely(Screen.DiscordLogin.route) }),
         ) {
@@ -165,7 +173,7 @@ internal fun DiscordSettings(model: MeloModel, navController: NavHostController)
             }
         }
 
-        if (!settings.discordInfoDismissed) {
+        if (!settings.discordInfoDismissed && settingsShown(stringResource(R.string.discord_token_warning))) {
             MeloCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     Modifier.fillMaxWidth().padding(MeloLayout.PageGutter),
@@ -234,7 +242,7 @@ internal fun DiscordSettings(model: MeloModel, navController: NavHostController)
                 ValueRow(stringResource(R.string.discord_activity), activityOptions[settings.discordActivityType].orEmpty()) {
                     dialog = DiscordDialog.ACTIVITY_TYPE
                 }
-                MeloCard(modifier = Modifier.fillMaxWidth(), onClick = { dialog = DiscordDialog.ACTIVITY_NAME }) {
+                if (settingsShown(stringResource(R.string.discord_name), activityName)) MeloCard(modifier = Modifier.fillMaxWidth(), onClick = { dialog = DiscordDialog.ACTIVITY_NAME }) {
                     SettingsRow(title = stringResource(R.string.discord_name), subtitle = activityName, leadingIcon = null) {
                         SettingsChevron()
                     }
@@ -276,7 +284,7 @@ internal fun DiscordSettings(model: MeloModel, navController: NavHostController)
             title = stringResource(R.string.discord_preview),
             footer = if (track == null) stringResource(R.string.discord_play_to_preview) else null,
         ) {
-            MeloCard(modifier = Modifier.fillMaxWidth()) { RichPresencePreview(
+            if (settingsShown()) MeloCard(modifier = Modifier.fillMaxWidth()) { RichPresencePreview(
                 track = track,
                 verb = verbs[settings.discordActivityType] ?: verbs.getValue("listening"),
                 activityName = activityName,
@@ -381,6 +389,7 @@ private fun DiscordAvatar(account: DiscordAccount?, status: String) {
 /** A row showing its current value on the right, opening a picker. */
 @Composable
 private fun ValueRow(title: String, value: String, onClick: () -> Unit) {
+    if (!settingsShown(title, value)) return
     MeloCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
         SettingsRow(title = title, subtitle = null, leadingIcon = null) {
             Text(
@@ -395,6 +404,7 @@ private fun ValueRow(title: String, value: String, onClick: () -> Unit) {
 /** A presence button: tapping the row edits its text, the switch shows or hides it. */
 @Composable
 private fun ButtonRow(title: String, text: String, visible: Boolean, onVisibleChange: (Boolean) -> Unit, onClick: () -> Unit) {
+    if (!settingsShown(title, text)) return
     MeloCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
         SettingsRow(title = title, subtitle = text, leadingIcon = null) {
             `in`.melo.ui.glass.MeloSwitch(checked = visible, onCheckedChange = onVisibleChange)
@@ -425,7 +435,7 @@ private fun RichPresencePreview(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space3), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(84.dp).clip(RoundedCornerShape(6.dp)).background(colors.surfaceContainerHighest),
+                Modifier.size(84.dp).clip(RoundedCornerShape(MeloLayout.CornerSmall)).background(colors.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 val art = track?.artworkUrl
@@ -451,13 +461,11 @@ private fun RichPresencePreview(
                 )
                 if (track != null && durationMs > 0) {
                     Column(Modifier.padding(top = MeloLayout.Space1), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        LinearProgressIndicator(
+                        MeloProgressBar(
                             progress = { (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
                             color = colors.primary,
                             trackColor = colors.outline,
-                            gapSize = 0.dp,
-                            drawStopIndicator = {},
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(clock(positionMs), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
@@ -469,7 +477,7 @@ private fun RichPresencePreview(
         }
         buttons.forEach { (label, url) ->
             Box(
-                Modifier.fillMaxWidth().heightIn(min = 36.dp).clip(RoundedCornerShape(8.dp))
+                Modifier.fillMaxWidth().heightIn(min = 36.dp).clip(RoundedCornerShape(MeloLayout.CornerArtwork))
                     .background(colors.outline.copy(alpha = 0.35f))
                     .clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
                 contentAlignment = Alignment.Center,
@@ -503,7 +511,7 @@ private fun TextEntryDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(MeloLayout.Space3)) {
                 Text(message, style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(
+                MeloTextField(
                     value = text,
                     onValueChange = { text = it },
                     placeholder = { Text(placeholder) },
@@ -537,7 +545,7 @@ private fun TokenDialog(onDismiss: () -> Unit, onSaved: () -> Unit, store: Disco
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(MeloLayout.Space3)) {
                 Text(stringResource(R.string.discord_token_description), style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(
+                MeloTextField(
                     value = token,
                     onValueChange = { token = it; rejected = false },
                     label = { Text(stringResource(R.string.discord_token_label)) },

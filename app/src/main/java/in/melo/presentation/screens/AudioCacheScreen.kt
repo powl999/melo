@@ -1,5 +1,14 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.screens
 
+import `in`.melo.presentation.components.MeloTopBar
 import `in`.melo.presentation.icons.MeloIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,17 +24,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +59,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import `in`.melo.ui.theme.MeloLayout
+import `in`.melo.presentation.components.MeloProgressBar
 
 private enum class CacheSort { RECENT, SIZE, TITLE }
 
@@ -94,8 +98,7 @@ internal fun AudioCacheScreen(model: MeloModel, navController: NavHostController
     }
     `in`.melo.presentation.components.MeloPageScaffold(
         topBar = {
-            TopAppBar(
-                colors = `in`.melo.presentation.components.meloPageBarColors(),
+            MeloTopBar(
                 title = { Text(stringResource(R.string.audio_cache_title), fontFamily = GoogleSansRounded, modifier = Modifier.padding(start = 8.dp)) },
                 navigationIcon = {
                     `in`.melo.presentation.components.MeloIconButton(
@@ -109,8 +112,8 @@ internal fun AudioCacheScreen(model: MeloModel, navController: NavHostController
         },
     ) { inner ->
         LazyColumn(
-            Modifier.fillMaxSize().padding(inner),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 48.dp),
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = inner.calculateTopPadding() + 8.dp, bottom = 48.dp + inner.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2),
         ) {
             item {
@@ -213,7 +216,7 @@ private fun UsageCard(used: Long, limit: Long, free: Long, entries: List<CachedA
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
-            LinearProgressIndicator(
+            MeloProgressBar(
                 progress = { (used.toFloat() / limit.coerceAtLeast(1)).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth(),
             )

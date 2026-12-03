@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.presentation.components
 
 import androidx.compose.animation.AnimatedContent
@@ -58,6 +66,7 @@ import `in`.melo.data.model.SyncedLine
 import `in`.melo.presentation.icons.MeloIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import `in`.melo.ui.theme.MeloLayout
 
 private const val StripDimAlpha = 0.55f
 private const val StripMs = 340
@@ -131,7 +140,7 @@ private fun StripRow(onClick: () -> Unit, content: @Composable androidx.compose.
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(MeloLayout.CornerArtwork))
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp),
         content = content,

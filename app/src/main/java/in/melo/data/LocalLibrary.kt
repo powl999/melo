@@ -1,3 +1,11 @@
+/*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
 package `in`.melo.data
 
 import android.Manifest
@@ -35,6 +43,17 @@ fun audioQualityLabel(mimeType: String?, sampleRateHz: Int?, bitrateBps: Int?): 
     sampleRateHz?.takeIf { it > 0 }?.let { String.format(java.util.Locale.ROOT, "%.1f kHz", it / 1000.0) },
     bitrateBps?.takeIf { it > 0 }?.let { "${it / 1000} kbps" },
 ).joinToString(" · ")
+
+/**
+ * A file's bitrate in bits per second: the one it states, or else its size over its length. Opus
+ * and Ogg files state none, and bytes over seconds is a bitrate (slightly high, as the container
+ * counts too). Null when neither is known.
+ */
+internal fun fileBitrate(statedBps: Int, sizeBytes: Long, durationMs: Long): Int? = when {
+    statedBps > 0 -> statedBps
+    sizeBytes > 0 && durationMs > 0 -> (sizeBytes * 8_000 / durationMs).toInt().takeIf { it > 0 }
+    else -> null
+}
 
 internal fun audioFormatName(subtype: String): String = when (subtype.lowercase()) {
     "mpeg", "mp3" -> "MP3"
@@ -92,7 +111,7 @@ class LocalLibrary(context: Context) {
         val columns = buildList {
             add(MediaStore.Audio.Media._ID); add(MediaStore.Audio.Media.TITLE); add(MediaStore.Audio.Media.ARTIST)
             add(MediaStore.Audio.Media.ALBUM); add(MediaStore.Audio.Media.ALBUM_ID); add(MediaStore.Audio.Media.DURATION)
-            add(MediaStore.Audio.Media.MIME_TYPE)
+            add(MediaStore.Audio.Media.MIME_TYPE); add(MediaStore.Audio.Media.DATE_ADDED); add(MediaStore.Audio.Media.SIZE)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) add(MediaStore.Audio.Media.BITRATE)
         }.toTypedArray()
         val out = ArrayList<Music>()
@@ -112,7 +131,11 @@ class LocalLibrary(context: Context) {
                     durationMs = cursor.getInt(5),
                     album = cursor.getString(3).orEmpty(),
                     mediaUri = ContentUris.withAppendedId(collection, id).toString(),
-                    quality = audioQualityLabel(cursor.getString(6), null, if (bitrate >= 0) cursor.getInt(bitrate) else null),
+                    quality = audioQualityLabel(
+                        cursor.getString(6), null,
+                        fileBitrate(if (bitrate >= 0) cursor.getInt(bitrate) else 0, cursor.getLong(8), cursor.getLong(5)),
+                    ),
+                    addedAt = cursor.getLong(7) * 1000L,
                 )
             }
         }

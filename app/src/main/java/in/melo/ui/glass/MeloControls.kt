@@ -1,4 +1,12 @@
 /*
+ * Copyright (C) 2026 Melo Project
+ *
+ * Licensed under the GNU General Public License, version 3 or later.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.gnu.org/licenses/gpl-3.0.html
+ */
+/*
  * Melo's touch controls: the switch, the thin slider and the press dent.
  *
  * All three are made of the same glass. Licensed under GPL-3.0; see LICENSE.

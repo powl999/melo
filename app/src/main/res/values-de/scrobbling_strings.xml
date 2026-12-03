@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scrobbling_title">Scrobbling</string>
+    <string name="scrobbling_subtitle">Last.fm, ListenBrainz, Libre.fm, Sonosphere</string>
+    <string name="scrobbling_services">Dienste</string>
+    <string name="scrobbling_services_footer">Wiedergaben werden auf diesem Gerät gesammelt und bei Verbindung gesendet, sodass offline keine verloren gehen.</string>
+    <string name="scrobbling_pending">%1$d Wiedergaben warten auf das Senden.</string>
+    <string name="scrobbling_not_connected">Nicht verbunden</string>
+    <string name="scrobbling_connected_as">Verbunden als %1$s</string>
+    <string name="scrobbling_connect">Verbinden</string>
+    <string name="scrobbling_disconnect">%1$s trennen</string>
+    <string name="scrobbling_disconnect_message">Noch nicht an diesen Dienst gesendete Wiedergaben werden verworfen.</string>
+    <string name="scrobbling_disconnect_confirm">Trennen</string>
+    <string name="scrobbling_rules">Wann eine Wiedergabe zählt</string>
+    <string name="scrobbling_rules_footer">Ein Titel zählt, sobald er den eingestellten Anteil seiner Länge oder die eingestellte Zeit gespielt hat, je nachdem, was zuerst eintritt.</string>
+    <string name="scrobbling_min_duration">Titel überspringen, die kürzer sind als</string>
+    <string name="scrobbling_percent">Anteil des Titels</string>
+    <string name="scrobbling_delay">Oder nach</string>
+    <string name="scrobbling_seconds">%1$d s</string>
+    <string name="scrobbling_now_playing">„Läuft gerade“ anzeigen</string>
+    <string name="scrobbling_now_playing_subtitle">Den Diensten mitteilen, was gerade beginnt</string>
+    <string name="scrobbling_primary_artist">Nur erster Künstler</string>
+    <string name="scrobbling_primary_artist_subtitle">Bei einer Zusammenarbeit nur den zuerst genannten Künstler senden</string>
+    <string name="scrobbling_sign_in_title">%1$s verbinden</string>
+    <string name="scrobbling_username">Benutzername</string>
+    <string name="scrobbling_password">Passwort</string>
+    <string name="scrobbling_token">Benutzer-Token</string>
+    <string name="scrobbling_token_message">Füge dein ListenBrainz-Benutzer-Token ein, das du in deinen ListenBrainz-Einstellungen findest. Es bleibt verschlüsselt auf diesem Gerät.</string>
+    <string name="scrobbling_get_token">Mein Token holen</string>
+    <string name="scrobbling_create_account">Konto erstellen</string>
+    <string name="scrobbling_api_key">API-Schlüssel</string>
+    <string name="scrobbling_api_secret">Gemeinsames Geheimnis</string>
+    <string name="scrobbling_key_needed">%1$s benötigt einen eigenen API-Schlüssel. Erstelle einen auf der Website und füge ihn hier ein.</string>
+    <string name="scrobbling_key_optional">Optional: Deinen eigenen %1$s-API-Schlüssel statt Melos verwenden.</string>
+    <string name="scrobbling_key_required">Für diesen Dienst sind ein API-Schlüssel und ein gemeinsames Geheimnis erforderlich.</string>
+    <string name="scrobbling_use_own_key">Eigenen API-Schlüssel verwenden</string>
+    <string name="scrobbling_get_key">API-Schlüssel holen</string>
+    <string name="scrobbling_sign_in">Anmelden</string>
+    <string name="scrobbling_signing_in">Anmeldung läuft…</string>
+    <string name="scrobbling_sign_in_failed">Anmeldung fehlgeschlagen. Prüfe deine Angaben und die Verbindung.</string>
+    <string name="scrobbling_wrong_login">Falscher Benutzername oder falsches Passwort.</string>
+</resources>

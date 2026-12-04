@@ -158,34 +158,42 @@ internal fun CarNowPlayingFull(model: MeloModel, headerStart: Dp = 0.dp, headerH
     }
     // The Jam's dropdown, under its button and over the player: its QR code, who is in, the way to end it.
     val live = jam as? JamController.State.Live
-    if (members && live != null) Column(
-        Modifier.align(Alignment.TopEnd).padding(top = headerHeight, end = headerEnd + MeloLayout.Space5)
-            .width(250.dp).meloGlass(RoundedCornerShape(MeloLayout.CornerPanel), carriesText = true).padding(MeloLayout.Space3),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(stringResource(R.string.jam_scan), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-        Spacer(Modifier.height(MeloLayout.Space2))
-        QrCode(live.session.joinUrl, Modifier.size(minOf(200.dp, screenHeight - headerHeight - 150.dp).coerceAtLeast(120.dp)))
-        Spacer(Modifier.height(MeloLayout.Space2))
-        live.session.members.take(4).forEach { member ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(28.dp).clip(CircleShape).background(colors.controlFill), contentAlignment = Alignment.Center) {
-                    if (member.imageUrl != null) AsyncImage(member.imageUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    else Text(member.name.take(1), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                }
-                Text(member.name, fontSize = 14.sp, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = MeloLayout.Space2).weight(1f))
-            }
-        }
-        if (live.session.members.size > 4) Text("+${live.session.members.size - 4}", fontSize = 13.sp, color = colors.secondaryLabel)
+    if (members && live != null) {
+        val wide = maxWidth > 700.dp
+        val qr = minOf(if (wide) 180.dp else 200.dp, screenHeight - headerHeight - 150.dp).coerceAtLeast(120.dp)
         Row(
-            Modifier.padding(top = MeloLayout.Space2).fillMaxWidth().height(40.dp).clip(CircleShape).background(colors.primary)
-                .clickable { members = false; JamController.end(context) },
-            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            Modifier.align(Alignment.TopEnd).padding(top = headerHeight, end = headerEnd + MeloLayout.Space5)
+                .meloGlass(RoundedCornerShape(MeloLayout.CornerPanel), carriesText = true).padding(MeloLayout.Space3),
+            verticalAlignment = Alignment.Top,
         ) {
-            Icon(Icons.Rounded.Close, null, Modifier.size(18.dp), tint = colors.onPrimary)
-            Spacer(Modifier.width(MeloLayout.Space2))
-            Text(stringResource(R.string.jam_end), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onPrimary)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.jam_scan), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                Spacer(Modifier.height(MeloLayout.Space2))
+                QrCode(live.session.joinUrl, Modifier.size(qr))
+            }
+            Spacer(Modifier.width(MeloLayout.Space3))
+            Column(Modifier.width(180.dp)) {
+                live.session.members.take(5).forEach { member ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(28.dp).clip(CircleShape).background(colors.controlFill), contentAlignment = Alignment.Center) {
+                            if (member.imageUrl != null) AsyncImage(member.imageUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            else Text(member.name.take(1), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
+                        }
+                        Text(member.name, fontSize = 14.sp, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = MeloLayout.Space2).weight(1f))
+                    }
+                }
+                if (live.session.members.size > 5) Text("+${live.session.members.size - 5}", fontSize = 13.sp, color = colors.secondaryLabel)
+                Row(
+                    Modifier.padding(top = MeloLayout.Space2).fillMaxWidth().height(40.dp).clip(CircleShape).background(colors.primary)
+                        .clickable { members = false; JamController.end(context) },
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Close, null, Modifier.size(18.dp), tint = colors.onPrimary)
+                    Spacer(Modifier.width(MeloLayout.Space2))
+                    Text(stringResource(R.string.jam_end), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onPrimary)
+                }
+            }
         }
     }
     }

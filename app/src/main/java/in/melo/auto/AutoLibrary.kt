@@ -72,7 +72,7 @@ internal class AutoLibrary(private val context: Context) : MediaLibrarySession.C
         }
         // Android Auto asks for the "recent" root to offer resuming the last app played: Melo answers with its last song.
         if (params?.isRecent == true) {
-            if (`in`.melo.playback.LastQueue.load(context) == null) return Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_NOT_SUPPORTED))
+            if (`in`.melo.playback.LastQueue.load(context) == null) return Futures.immediateFuture(LibraryResult.ofError(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED))
             return Futures.immediateFuture(LibraryResult.ofItem(folder(NODE_RESUME, context.getString(R.string.app_name)),
                 LibraryParams.Builder().setRecent(true).setExtras(extras).build()))
         }
@@ -84,7 +84,7 @@ internal class AutoLibrary(private val context: Context) : MediaLibrarySession.C
         ListenableFuture<LibraryResult<MediaItem>> {
         val known = collections[mediaId]?.let { collectionItem(mediaId, it) }
         return Futures.immediateFuture(if (known != null) LibraryResult.ofItem(known, null)
-            else LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE))
+            else LibraryResult.ofError(androidx.media3.session.SessionError.ERROR_BAD_VALUE))
     }
 
     override fun onGetChildren(

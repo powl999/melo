@@ -48,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -222,12 +223,12 @@ private fun CarHomeGrid(model: MeloModel, onOpen: (Music) -> Unit) {
     val entries = buildList {
         quick.chunked(QUICK_PER_ROW).forEach { add(GridEntry.QuickRow(it)) }
         if (played.isNotEmpty()) {
-            add(GridEntry.Header(context.getString(R.string.auto_recent)))
+            add(GridEntry.Header(stringResource(R.string.auto_recent)))
             played.forEachIndexed { index, track -> add(GridEntry.Played(track, played, index)) }
         }
         val more = playlists.filter { item -> quick.none { it.id == item.id } }
         if (more.isNotEmpty()) {
-            add(GridEntry.Header(context.getString(R.string.auto_playlists)))
+            add(GridEntry.Header(stringResource(R.string.auto_playlists)))
             more.take(18).forEach { add(GridEntry.Cover(it)) }
         }
     }
@@ -241,15 +242,15 @@ private fun CarLibraryGrid(model: MeloModel, onOpen: (Music) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val content = library.content
     val entries = buildList {
-        add(GridEntry.Header(context.getString(R.string.auto_playlists)))
+        add(GridEntry.Header(stringResource(R.string.auto_playlists)))
         add(GridEntry.Cover(likedSongs(context)))
         (local.map { it.asMusic() } + content?.playlists.orEmpty()).distinctBy { it.id }.forEach { add(GridEntry.Cover(it)) }
         if (!content?.albums.isNullOrEmpty()) {
-            add(GridEntry.Header(context.getString(R.string.albums)))
+            add(GridEntry.Header(stringResource(R.string.albums)))
             content.albums.forEach { add(GridEntry.Cover(it)) }
         }
         if (!content?.artists.isNullOrEmpty()) {
-            add(GridEntry.Header(context.getString(R.string.auto_artists)))
+            add(GridEntry.Header(stringResource(R.string.auto_artists)))
             content.artists.forEach { add(GridEntry.Cover(it)) }
         }
     }

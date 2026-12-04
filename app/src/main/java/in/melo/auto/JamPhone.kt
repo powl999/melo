@@ -73,12 +73,13 @@ private fun JamSheet() {
         }
         // The invite as a link, through Android's share sheet (WhatsApp, messages, …).
         (jam as? JamController.State.Live)?.let { live ->
+            val shareText = stringResource(R.string.jam_share_text, live.session.joinUrl)
+            val shareTitle = stringResource(R.string.jam_share)
             Row(
                 Modifier.height(48.dp).clip(CircleShape).background(colors.secondaryContainer).clickable {
-                    val text = context.getString(R.string.jam_share_text, live.session.joinUrl)
                     val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(android.content.Intent.EXTRA_TEXT, text)
-                    context.startActivity(android.content.Intent.createChooser(send, context.getString(R.string.jam_share))
+                        .putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+                    context.startActivity(android.content.Intent.createChooser(send, shareTitle)
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,

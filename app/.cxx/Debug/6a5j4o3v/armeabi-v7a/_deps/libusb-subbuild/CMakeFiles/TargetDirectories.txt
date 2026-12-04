@@ -1,3 +1,0 @@
-/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/armeabi-v7a/_deps/libusb-subbuild/CMakeFiles/libusb-populate.dir
-/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/armeabi-v7a/_deps/libusb-subbuild/CMakeFiles/edit_cache.dir
-/home/paulk/claude/melo/app/.cxx/Debug/6a5j4o3v/armeabi-v7a/_deps/libusb-subbuild/CMakeFiles/rebuild_cache.dir

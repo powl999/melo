@@ -1,1 +1,0 @@
-/home/paulk/claude/melo/app/build/intermediates/cxx/RelWithDebInfo/5f423x2y/obj/x86_64

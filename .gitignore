@@ -21,3 +21,6 @@ local.properties
 
 # Release output
 dist/
+
+# Build artifacts
+**/.cxx/

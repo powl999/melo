@@ -1,1 +1,0 @@
-/home/paulk/claude/melo/app/build/intermediates/cxx/Debug/6a5j4o3v/obj/arm64-v8a

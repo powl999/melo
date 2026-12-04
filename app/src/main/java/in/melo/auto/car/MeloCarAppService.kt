@@ -35,6 +35,8 @@ private fun validator(service: CarAppService) = HostValidator.Builder(service.ap
     .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample)
     // GlassDrive (the user's own Android Auto replacement) hosts Melo's car screens too
     .addAllowedHost("app.glassdrive", "7009194eec3fc88c8a15203cb23ab55d5db46042be99b50927f024b125964e6d")
+    // GlassDrive debug build (local dev key)
+    .addAllowedHost("app.glassdrive", "4925f7ec59402a312c9650a9b925885182af04db22470ffd0833eea63445d860")
     .build()
 
 /** Beside Google Maps: Melo large, Maps' card small; Android Auto adds a one-row card in the corner. */

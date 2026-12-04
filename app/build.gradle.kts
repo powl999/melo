@@ -48,7 +48,7 @@ android {
         applicationId = providers.gradleProperty("meloTestApplicationId").getOrElse("in.melo")
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
+        versionCode = 1101
         versionName = "1.4.1"
         // Fork: release builds set their own version (see .github/workflows/fork-release.yml).
         providers.gradleProperty("meloVersionCode").orNull?.let { versionCode = it.toInt() }

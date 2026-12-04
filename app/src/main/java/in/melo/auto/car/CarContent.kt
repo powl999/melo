@@ -78,9 +78,9 @@ internal fun CarContent(host: CarSurfaceHost, dpi: Int) {
                 LocalSourceBadges provides settings.showSourceBadges,
                 LocalTrackSwipe provides swipe,
                 LocalMeloSurface provides MeloSurfaceOptions(
-                    style = MeloSurfaceStyle.SOLID,
-                    transparency = 1f,
-                    blur = 0f,
+                    style = MeloSurfaceStyle.of(settings.surfaceStyle),
+                    transparency = settings.glassTransparency,
+                    blur = settings.glassBlur,
                     saturation = settings.glassSaturation,
                     tint = MeloGlassTint.of(settings.glassTint),
                     darkness = settings.glassTintDarkness,

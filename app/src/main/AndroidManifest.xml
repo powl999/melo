@@ -164,9 +164,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
-        <meta-data
-            android:name="com.google.android.gms.car.application"
-            android:resource="@xml/automotive_app_desc" />
         <!--
           Home-screen widgets. Square and wide are one widget at two starting sizes; the 4×1 is a
           capsule of its own. Not exported: the system delivers APPWIDGET_UPDATE to providers

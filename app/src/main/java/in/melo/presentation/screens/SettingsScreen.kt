@@ -111,11 +111,19 @@ import `in`.melo.ui.theme.MeloLayout
 @Composable
 internal fun SettingsScaffold(title: String, navController: NavHostController, content: @Composable ColumnScope.() -> Unit) {
     // In a search every page lays out on the settings page itself, under its title, with only what matched.
+    val back: () -> Unit = { if (!navController.popBackStack()) navController.navigateSafely(Screen.Home.route) }
     if (LocalSettingsFilter.current != null) {
         SettingsMatchScope(title) {
             SettingsHeaded(header = {
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = MeloLayout.Space1, bottom = MeloLayout.Space3))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MeloIconButton(
+                        icon = MeloIcons.ArrowBack,
+                        contentDescription = stringResource(R.string.common_back),
+                        onClick = back,
+                    )
+                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = MeloLayout.Space1, bottom = MeloLayout.Space3))
+                }
             }) {
                 Column { val scope = this; SettingsStack(MeloLayout.Space6) { scope.content() } }
             }
@@ -130,7 +138,7 @@ internal fun SettingsScaffold(title: String, navController: NavHostController, c
                     MeloIconButton(
                         icon = MeloIcons.ArrowBack,
                         contentDescription = stringResource(R.string.common_back),
-                        onClick = { navController.popBackStack() },
+                        onClick = back,
                         modifier = Modifier.padding(start = MeloLayout.Space2),
                     )
                 },

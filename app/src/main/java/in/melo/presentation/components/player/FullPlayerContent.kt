@@ -625,6 +625,10 @@ fun FullPlayerContent(
                     tint = Color.White
                 )
             }
+            `in`.melo.auto.JamPhoneButton(
+                Modifier.size(height = 42.dp, width = 50.dp).playerDockGlass(CircleShape, dark = true, veil = coverChromeVeil),
+                Color.White
+            )
             if (appSettings.showPlayerMenuButton) Box(
                 modifier = Modifier
                     .size(42.dp)

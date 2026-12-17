@@ -1054,6 +1054,10 @@ internal fun FullPlayerAlbumCoverSection(
             CarouselStyle.ONE_PEEK -> maxWidth * 0.8f
             CarouselStyle.TWO_PEEK -> maxWidth * 0.6f
             else -> maxWidth * 0.8f
+        }.let {
+            // fork: on near-square screens (car pane, tablet split) a full-width card pushed the controls
+            // off screen; leave room for header, title and controls
+            if (fullBleed) it else minOf(it, (LocalConfiguration.current.screenHeightDp - 330).coerceAtLeast(160).dp)
         }
 
         DelayedContent(

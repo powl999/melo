@@ -1487,6 +1487,8 @@ internal fun PlayerTopBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Fork: the Spotify Jam (in.melo.auto.JamPhone); lost in the 1.6.0 merge, back (Paul 17.12.)
+                `in`.melo.auto.JamPhoneButton(Modifier.size(height = 42.dp, width = 50.dp).playerDockGlass(CircleShape, chromeDark, veil = chromeVeil), chromeContent)
                 // Melo Together: listening in a room shows here, a tap away from the room.
                 if (inTogetherRoom) Box(
                     modifier = Modifier

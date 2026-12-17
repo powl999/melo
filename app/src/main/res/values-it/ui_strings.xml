@@ -620,4 +620,6 @@
     <string name="settings_quick_theme_custom">Personalizzato</string>
     <string name="mini_player_connecting_device">Connessione al dispositivo…</string>
     <string name="mini_player_cd_cover">Copertina di %1$s</string>
+    <string name="settings_spotify_connect_title">Mostra Melo in Spotify Connect</string>
+    <string name="settings_spotify_connect_subtitle">Le altre app di Spotify (desktop, web) mostrano Melo come dispositivo e possono controllarlo.</string>
 </resources>

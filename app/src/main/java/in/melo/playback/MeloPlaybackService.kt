@@ -65,6 +65,8 @@ import `in`.melo.playback.audio.bitperfect.usb.UsbDirectDevices
 /** Also Melo's library for Android Auto and other media browsers. */
 class MeloPlaybackService : MediaLibraryService() {
     private var mediaSession: MediaLibrarySession? = null
+    // Fork: Android Auto's media browser (in.melo.auto), shared queue with the phone.
+    private val autoLibrary by lazy { `in`.melo.auto.AutoLibrary(this) }
     private var behavior: PlaybackBehavior? = null
     private var preloader: QueuePreloader? = null
     private var recovery: PlaybackRecovery? = null
@@ -138,6 +140,7 @@ class MeloPlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        `in`.melo.auto.SpotifyConnect.init(this)
         `in`.melo.data.settings.MixSettings.bind(this)
         // YouTube Music requests have no known length: they use their own chain, keyed by track.
         val youtube = youTubeCacheChain(this)
@@ -320,6 +323,7 @@ class MeloPlaybackService : MediaLibraryService() {
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = updateNormalization()
         })
         watchSleepTimer(player)
+        `in`.melo.auto.QueuedCleanup.attach(player) // Fork: played queued songs leave the queue.
         val settings = SettingsStore.get(this)
         effectsScope.launch {
             settings.settings.map { it.audioNormalization to it.preloadUpcomingTracks }.distinctUntilChanged()
@@ -333,8 +337,8 @@ class MeloPlaybackService : MediaLibraryService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         // Before the session: Auto must see the last track prepared (not IDLE / "tap to open").
         seedLastQueueIfEmpty(this, player)
-        val car = AutoLibrary(this, effectsScope)
-        mediaSession = MediaLibrarySession.Builder(this, player, car).setSessionActivity(intent).build().also(car::attach)
+        mediaSession = MediaLibrarySession.Builder(this, `in`.melo.auto.AutoLibrary.Gate(player), autoLibrary)
+            .setSessionActivity(intent).build()
         // A Together room follows or publishes this player for as long as the service runs.
         `in`.melo.together.Together.init(this)
         together = `in`.melo.together.TogetherSync(this, effectsScope) { facade }.also { it.start() }
@@ -869,6 +873,7 @@ class MeloPlaybackService : MediaLibraryService() {
         crossfade?.release(); crossfade = null
         analyzer?.release(); analyzer = null
         mediaSession?.run { player.release(); release() }; mediaSession = null
+        autoLibrary.close()
         spare?.release(); spare = null
         player = null
         facade = null

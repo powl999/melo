@@ -362,6 +362,8 @@
     <string name="settings_youtube_premium_subtitle">J’ai Premium : écouter l’Opus de meilleure qualité à ~256 kbit/s au lieu des 160 kbit/s standard.</string>
     <string name="settings_pause_on_volume_zero">Mettre en pause quand le volume atteint zéro</string>
     <string name="settings_pause_on_volume_zero_desc">Mettre en pause quand le volume est complètement baissé.</string>
+    <string name="settings_spotify_connect_title">Afficher Melo dans Spotify Connect</string>
+    <string name="settings_spotify_connect_subtitle">Vos autres apps Spotify (ordinateur, web) voient Melo comme appareil et peuvent le contrôler.</string>
     <string name="settings_resume_on_volume_up">Lire quand le volume remonte</string>
     <string name="settings_resume_on_volume_up_desc">Reprendre un morceau mis en pause à volume zéro dès que le volume remonte.</string>
     <string name="settings_persistent_shuffle_subtitle">Conserver le mode aléatoire entre les sessions.</string>

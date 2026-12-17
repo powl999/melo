@@ -41,8 +41,9 @@ internal class CatalogStore(context: Context) {
     /** Changes whenever the saved library does, so a reader can keep its last copy until then. */
     fun libraryVersion(): Pair<Long, Long> = libraryFile.lastModified() to libraryFile.length()
 
-    fun loadDetail(id: String): CatalogDetail? = read(detailFile(id))?.let(::decodeDetail)
-    fun saveDetail(id: String, detail: CatalogDetail) = write(detailFile(id), encodeDetail(detail))
+    // Fork: Spotify's DJ is dealt out per session (SpotifyDj), so it is never kept.
+    fun loadDetail(id: String): CatalogDetail? = if (id.endsWith(SpotifyDj.PLAYLIST_ID)) null else read(detailFile(id))?.let(::decodeDetail)
+    fun saveDetail(id: String, detail: CatalogDetail) { if (!id.endsWith(SpotifyDj.PLAYLIST_ID)) write(detailFile(id), encodeDetail(detail)) }
     fun detailAgeMs(id: String): Long = age(detailFile(id))
     fun removeDetail(id: String) { detailFile(id).delete() }
 

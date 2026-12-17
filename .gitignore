@@ -25,3 +25,5 @@ dist/
 # Native build cache and local screenshots
 app/.cxx/
 .shots/
+# Build artifacts
+**/.cxx/

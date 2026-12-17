@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        `in`.melo.auto.SpotifyConnect.init(this)
         readFakeFold(intent)
         // The launch link is handled once. A rotation, a dark-mode or language switch, or reopening from
         // Recents brings the same intent back, and must not open the old link again.
@@ -97,7 +98,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         openSplashIntoApp()
         setContent {
-            val model: MeloModel = viewModel()
+            val model: MeloModel = viewModel(remember { `in`.melo.auto.SharedModel.owner(this@MainActivity) })
             val sharedLink by pendingSharedLink.collectAsStateWithLifecycle()
             val settings by model.ui.settings.collectAsStateWithLifecycle()
             val downloads by model.ui.downloadCollections.collectAsStateWithLifecycle()

@@ -9,6 +9,7 @@
 package `in`.melo.presentation.screens
 
 import `in`.melo.sharedui.adaptive.readableWidth
+import androidx.compose.material.icons.rounded.Devices
 import `in`.melo.presentation.components.MeloTopBar
 import `in`.melo.ui.glass.MeloSwitch
 import `in`.melo.presentation.icons.MeloIcons
@@ -607,6 +608,7 @@ private fun PlaybackSettings(model: MeloModel, navController: NavHostController)
         }
         TransitionSettings(model)
         SettingsSection(title = stringResource(R.string.settings_section_queue)) {
+            SwitchSettingItem(stringResource(R.string.settings_spotify_connect_title), stringResource(R.string.settings_spotify_connect_subtitle), s.spotifyConnectDevice, { v -> update { it.copy(spotifyConnectDevice = v) } }, leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Devices, null, tint = MaterialTheme.colorScheme.secondary) })
             SwitchSettingItem(stringResource(R.string.settings_persistent_shuffle_title), stringResource(R.string.settings_persistent_shuffle_subtitle), s.persistentShuffle, { v -> update { it.copy(persistentShuffle = v) } }, leadingIcon = { Icon(meloPainter(R.drawable.rounded_shuffle_24), null, tint = MaterialTheme.colorScheme.secondary) })
             SwitchSettingItem(stringResource(R.string.settings_show_queue_history_title), stringResource(R.string.settings_show_queue_history_subtitle), s.showQueueHistory, { v -> update { it.copy(showQueueHistory = v) } }, leadingIcon = { Icon(meloPainter(R.drawable.rounded_queue_music_24), null, tint = MaterialTheme.colorScheme.secondary) })
             SwitchSettingItem(stringResource(R.string.settings_autoplay_similar_title), stringResource(R.string.settings_autoplay_similar_subtitle), s.autoplaySimilarSongs, { v -> update { it.copy(autoplaySimilarSongs = v) } }, leadingIcon = { Icon(MeloIcons.Radio, null, tint = MaterialTheme.colorScheme.secondary) })

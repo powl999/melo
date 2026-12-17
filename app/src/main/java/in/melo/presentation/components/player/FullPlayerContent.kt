@@ -94,6 +94,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import `in`.melo.ui.glass.backdrop.backdrops.layerBackdrop
 import `in`.melo.ui.glass.backdrop.backdrops.rememberLayerBackdrop
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -647,6 +648,10 @@ fun FullPlayerContent(
                     tint = Color.White
                 )
             }
+            `in`.melo.auto.JamPhoneButton(
+                Modifier.size(height = 42.dp, width = 50.dp).playerDockGlass(CircleShape, dark = true, veil = coverChromeVeil),
+                Color.White
+            )
             if (appSettings.showPlayerMenuButton) Box(
                 modifier = Modifier
                     .size(42.dp)
@@ -1003,6 +1008,10 @@ internal fun FullPlayerAlbumCoverSection(
             CarouselStyle.ONE_PEEK -> maxWidth * 0.8f
             CarouselStyle.TWO_PEEK -> maxWidth * 0.6f
             else -> maxWidth * 0.8f
+        }.let {
+            // fork: on near-square screens (car pane, tablet split) a full-width card pushed the controls
+            // off screen; leave room for header, title and controls
+            if (fullBleed) it else minOf(it, (LocalConfiguration.current.screenHeightDp - 330).coerceAtLeast(160).dp)
         }
 
         DelayedContent(

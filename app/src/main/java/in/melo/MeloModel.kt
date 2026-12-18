@@ -2606,6 +2606,7 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
             mutableMessage.value = app.getString(`in`.melo.R.string.local_file_missing, selected.title); return
         }
         player.play(tracks, index, positionMs)
+        `in`.melo.auto.GlassDrive.playbackStarted() // Fork: GlassDrive opens the full player
     }
 
     /** Local file references with the device file they point to, when there is one. */

@@ -1312,7 +1312,8 @@ private fun moveKeylineAndCreateShiftedKeylineList(
 ): KeylineList {
     val pivotDir = if (srcIndex > dstIndex) 1 else -1
     val pivotDelta = (from[srcIndex].size - from[srcIndex].cutoff + itemSpacing) * pivotDir
-    val newPivotIndex = from.pivotIndex + pivotDir
+    // Fork: a small window (GlassDrive's pane beside the map) has no item before the pivot; -1 crashed.
+    val newPivotIndex = (from.pivotIndex + pivotDir).coerceIn(0, from.lastIndex)
     val newPivotOffset = from.pivot.offset + pivotDelta
 
     return keylineListOf(

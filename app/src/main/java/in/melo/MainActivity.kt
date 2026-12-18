@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         `in`.melo.auto.SpotifyConnect.init(this)
+        `in`.melo.auto.GlassDrive.watch(this) // Fork: Melo on GlassDrive's car screen
         readFakeFold(intent)
         // The launch link is handled once. A rotation, a dark-mode or language switch, or reopening from
         // Recents brings the same intent back, and must not open the old link again.
@@ -190,7 +191,8 @@ class MainActivity : ComponentActivity() {
                 ) {
                     `in`.melo.sharedui.adaptive.ProvideWindowLayout(fakeTabletop) {
                         MeloMain(model, sharedLink) { pendingSharedLink.value = null }
-                        `in`.melo.update.UpdatePrompt()
+                        val onCar by `in`.melo.auto.GlassDrive.onCar.collectAsStateWithLifecycle()
+                        if (!onCar) `in`.melo.update.UpdatePrompt() // Fork: no update dialog on the car screen
                     }
                 }
             }

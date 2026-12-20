@@ -22,6 +22,25 @@ class CarTestInput : BroadcastReceiver() {
         when (intent.getStringExtra("do")) {
             "jamstart" -> { `in`.melo.data.JamController.start(context); return }
             "jamend" -> { `in`.melo.data.JamController.end(context); return }
+            // Ends the live Jam on the server only, as another device would: Melo must notice by itself.
+            "jamkill" -> {
+                val live = `in`.melo.data.JamController.state.value as? `in`.melo.data.JamController.State.Live ?: return
+                kotlinx.coroutines.MainScope().launch(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { `in`.melo.data.SpotifyJam(context.applicationContext).end(live.session.id) }
+                        .onFailure { android.util.Log.w("MeloJam", "jamkill: $it") }
+                }
+                return
+            }
+            // The own-add path the car uses: the 5th queue song again, credited to the account
+            "jamownadd" -> {
+                val model = `in`.melo.auto.SharedModel.get(context)
+                model.player.state.value.queue.getOrNull(5)?.let {
+                    model.player.addToQueue(listOf(it.copy()))
+                    `in`.melo.data.JamController.noteOwnAdd(it.id)
+                    android.util.Log.i("MeloJam", "ownadd ${it.id} addedBy=${`in`.melo.data.JamController.addedBy.value[it.id]?.isCurrentUser}")
+                }
+                return
+            }
             // Queue checks with the player paused: add the first played song again, then move on.
             "queueadd" -> {
                 val model = `in`.melo.auto.SharedModel.get(context)

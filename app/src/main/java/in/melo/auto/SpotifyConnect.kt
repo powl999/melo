@@ -302,6 +302,9 @@ internal object SpotifyConnect {
         }
     }
 
+    /** Checks only (CarTestInput "connectcmd"): a player command as if it came over the dealer socket. */
+    internal fun testCommand(context: Context, command: JSONObject) { scope.launch { run(context.applicationContext, command) } }
+
     /** What another Spotify app asks of Melo's player. */
     private suspend fun run(context: Context, command: JSONObject) {
         val model = withContext(Dispatchers.Main) { SharedModel.get(context) }
@@ -345,7 +348,19 @@ internal object SpotifyConnect {
                     pageTracks = pageTracks)
             }
             "transfer" -> transfer(model, command.optString("data"))
-            "skip_next" -> withContext(Dispatchers.Main) { model.ui.nextSong() }
+            // A song tapped in the queue (Spotify app, Jam guest) comes as skip_next naming it.
+            "skip_next" -> {
+                val wanted = command.optJSONObject("track")
+                val index = wanted?.let { indexOfProvided(withContext(Dispatchers.Main) { model.player.state.value }, it) }
+                withContext(Dispatchers.Main) {
+                    if (index == null) { model.ui.nextSong(); return@withContext }
+                    val wasPlaying = model.player.state.value.playing
+                    model.player.moveTo(index)
+                    if (wasPlaying) model.ui.playPause()
+                }
+            }
+            // Songs removed from or moved in the queue elsewhere: the whole upcoming list as it should be.
+            "set_queue" -> setQueue(model, command)
             "skip_prev" -> withContext(Dispatchers.Main) { model.ui.previousSong() }
             "pause" -> withContext(Dispatchers.Main) { model.player.pause() }
             "resume" -> withContext(Dispatchers.Main) { if (!model.player.state.value.playing) model.ui.playPause() }
@@ -516,7 +531,7 @@ internal object SpotifyConnect {
             // Pressing play in Melo makes Melo the account's player again.
             if (state.playing && !wasPlaying && !active) claim(context)
             wasPlaying = state.playing
-            val key = listOf(state.track?.id, state.playing, state.shuffle, state.repeat, upcoming(state).map { it.value.id })
+            val key = listOf(state.track?.id, state.playing, state.shuffle, state.repeat, upcoming(state).map { it.value.id to isQueued(state, it.index) })
             if (key != lastKey || jumped) {
                 lastKey = key
                 if (connectionId != null) scope.launch { register(context, "PLAYER_STATE_CHANGED") }
@@ -639,6 +654,47 @@ internal object SpotifyConnect {
     }
 
     private fun Music.isSpotify() = id.startsWith("spotify:track:")
+
+    /**
+     * The queue index a track of ours stands for: [provided] wrote its index into the uid. Null when
+     * the uid is not ours or the song at that index is another one by now.
+     */
+    internal fun indexOfProvided(playback: Playback, track: JSONObject): Int? {
+        val uri = track.optString("uri")
+        val index = QueueSync.indexOfUid(track.optString("uid"))
+            // without a uid of ours: the first upcoming song with that uri
+            ?: playback.queue.withIndex().drop(playback.index + 1).firstOrNull { it.value.id == uri }?.index ?: return null
+        return index.takeIf { playback.queue.getOrNull(it)?.id == uri }
+    }
+
+    /**
+     * Applies the upcoming list a Spotify app sent (set_queue): songs missing from it are removed,
+     * the rest take its order, songs we did not offer are added at their place.
+     */
+    private suspend fun setQueue(model: MeloModel, command: JSONObject) {
+        val next = command.optJSONArray("next_tracks") ?: return
+        val entries = (0 until next.length()).mapNotNull { next.optJSONObject(it) }
+            .filter { it.optString("uri").startsWith("spotify:track:") }
+        val playback = withContext(Dispatchers.Main) { model.player.state.value }
+        val wanted = entries.map { e -> QueueSync.Wanted(e.optString("uri"), indexOfProvided(playback, e), e.optString("provider") == "queue") }
+        // songs new to us are looked up before the queue is touched
+        val fresh = wanted.filter { it.index == null }.mapNotNull { w -> resolveTrack(model, w.uri)?.let { w.uri to it } }.toMap()
+        withContext(Dispatchers.Main) {
+            val now = model.player.state.value
+            if (now.index != playback.index || now.queue.map { it.id } != playback.queue.map { it.id }) {
+                Log.i(TAG, "set_queue on a queue that changed meanwhile: ignored"); return@withContext
+            }
+            // a new song that could not be looked up is left out, so the places after it stay right
+            val ops = QueueSync.plan(now.queue.size, now.index, upcoming(now).map { it.index },
+                wanted.filter { it.index != null || it.uri in fresh })
+            for (op in ops) when (op) {
+                is QueueSync.Op.Remove -> model.player.removeAt(op.index)
+                is QueueSync.Op.Move -> model.player.move(op.from, op.to)
+                is QueueSync.Op.Insert -> model.player.insert(op.at, listOf(fresh.getValue(op.wanted.uri)), queued = op.wanted.queued)
+            }
+            Log.i(TAG, "set_queue: ${ops.count { it is QueueSync.Op.Remove }} removed, ${ops.count { it is QueueSync.Op.Move }} moved, ${ops.count { it is QueueSync.Op.Insert }} added")
+        }
+    }
 
     /** The songs after the current one that Spotify can show (its own tracks), with their place in the queue. */
     private fun upcoming(playback: Playback): List<IndexedValue<Music>> =

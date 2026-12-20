@@ -31,6 +31,17 @@ class CarTestInput : BroadcastReceiver() {
                 }
                 return
             }
+            // A Connect player command as JSON (set_queue, skip_next ...), as another Spotify app sends it
+            "connectcmd" -> {
+                intent.getStringExtra("json")?.let { `in`.melo.auto.SpotifyConnect.testCommand(context, org.json.JSONObject(it)) }
+                return
+            }
+            // The queue as Spotify sees it: index, uid and id of the songs after the current one
+            "queueinfo" -> {
+                val p = `in`.melo.auto.SharedModel.get(context).player.state.value
+                android.util.Log.i("MeloJam", "index=${p.index} queued=${p.queuedCount} next=" + p.queue.withIndex().drop(p.index + 1).take(6).joinToString { "${it.index}:${it.value.id.takeLast(8)}" })
+                return
+            }
             // The own-add path the car uses: the 5th queue song again, credited to the account
             "jamownadd" -> {
                 val model = `in`.melo.auto.SharedModel.get(context)

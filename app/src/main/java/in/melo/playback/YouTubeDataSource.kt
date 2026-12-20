@@ -330,6 +330,7 @@ internal class YouTubeDataSource private constructor(private val context: Contex
             startOverIfDifferentFile(current.contentLength)
             try {
                 openDelegate(current)
+                Log.i(LOG_TAG, "open $videoId at ${dataSpec.position}: ${found.profileId} ${found.mimeType} ${found.kbps} kbps length=${found.contentLength} pinned=$pinnedLength")
                 found.loudnessDb?.let { TrackLoudness.rememberYouTube(videoId, it.toFloat()) }
                 if (resourceEnd != UNSET && ceiling == null) AudioIndex.get(context).attachDirectFile(trackId, AudioFileRecord(YouTubeUris.fileHex(trackId), resourceEnd, ""))
                 if (asAccount && !known) YouTubeMusic.rememberNeedsAccount(videoId)
@@ -398,11 +399,22 @@ internal class YouTubeDataSource private constructor(private val context: Contex
         val length = minOf(rangeBytes, if (end != UNSET) end - position else Long.MAX_VALUE)
         rangeYielded = false
         if (length <= 0L) { bytesLeftInRange = 0L; return }
-        try {
-            source.open(DataSpec.Builder().setUri(address).setPosition(position).setLength(length).build())
-        } catch (failure: HttpDataSource.InvalidResponseCodeException) {
-            if (failure.responseCode == 416) { bytesLeftInRange = 0L; return }
-            throw failure
+        // An unreachable cache node: the same file from the other nodes the address names
+        val candidates = (listOf(CdnFallback.preferred(address)) + CdnFallback.alternatives(address)).distinct()
+        for ((i, url) in candidates.withIndex()) {
+            try {
+                source.open(DataSpec.Builder().setUri(url).setPosition(position).setLength(length).build())
+                if (url != address) { stream = stream?.copy(url = url); Log.i(LOG_TAG, "served by ${CdnFallback.hostOf(url)}") }
+                break
+            } catch (failure: HttpDataSource.InvalidResponseCodeException) {
+                if (failure.responseCode == 416) { bytesLeftInRange = 0L; return }
+                throw failure
+            } catch (failure: HttpDataSource.HttpDataSourceException) {
+                if (!CdnFallback.isUnreachable(failure) || i == candidates.lastIndex) throw failure
+                Log.w(LOG_TAG, "${CdnFallback.hostOf(url)} unreachable, trying another node")
+                CdnFallback.markDead(url)
+                runCatching { source.close() }
+            }
         }
         val served = source.responseHeaders.entries.firstOrNull { it.key.equals("Content-Range", true) }?.value?.firstOrNull()
             ?.let { CONTENT_RANGE.find(it) }

@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
  *   … --es do open --es app full        (or screen): switches between Melo's two car screens
  */
 class CarTestInput : BroadcastReceiver() {
+
     override fun onReceive(context: Context, intent: Intent) {
         // Protocol checks of the Jam against the real service, logged under MeloJam.
         when (intent.getStringExtra("do")) {
@@ -28,6 +29,66 @@ class CarTestInput : BroadcastReceiver() {
                 model.player.state.value.queue.getOrNull(5)?.let {
                     android.util.Log.i("MeloJam", "queueadd ${it.id}")
                     model.player.addToQueue(listOf(it.copy()))
+                }
+                return
+            }
+            // Playback checks of single songs (Paul 20.12.: some load forever): search, play the first hit
+            "playsearch" -> {
+                val model = `in`.melo.auto.SharedModel.get(context)
+                val q = intent.getStringExtra("q").orEmpty()
+                val src = intent.getStringExtra("src") ?: `in`.melo.MeloModel.TRACKS_SPOTIFY
+                kotlinx.coroutines.MainScope().launch {
+                    val hits = runCatching { model.searchTracks(q, src) }.getOrElse { android.util.Log.w("MeloTest", "search failed: $it"); emptyList() }
+                    android.util.Log.i("MeloTest", "search '$q' ($src): ${hits.take(3).joinToString { "${it.id} ${it.title} / ${it.subtitle}" }}")
+                    hits.firstOrNull()?.let { model.play(listOf(it), 0) }
+                }
+                return
+            }
+            // Why a Spotify track has no YouTube match: every candidate with its score, nothing stored
+            "matchdebug" -> {
+                val model = `in`.melo.auto.SharedModel.get(context)
+                val q = intent.getStringExtra("q").orEmpty()
+                kotlin.concurrent.thread {
+                    val track = kotlinx.coroutines.runBlocking { runCatching { model.searchTracks(q, `in`.melo.MeloModel.TRACKS_SPOTIFY) }.getOrDefault(emptyList()) }.firstOrNull()
+                        ?: run { android.util.Log.i("MeloTest", "no spotify hit"); return@thread }
+                    val query = `in`.melo.data.ConversionMatching.query(track)
+                    android.util.Log.i("MeloTest", "query '${query.title}' / '${query.artists}' ${query.durationMs} ms album '${query.album}' known=${`in`.melo.data.youtube.TrackMatcher.known(query.key)}")
+                    val texts = listOf(query.title, "${query.title} ${query.artists}")
+                    for (t in texts) for ((kind, list) in listOf(
+                        "song" to runCatching { `in`.melo.data.youtube.YouTubeMusic.searchSongs(t) }.getOrElse { android.util.Log.w("MeloTest", "songs failed $it"); emptyList() },
+                        "video" to runCatching { `in`.melo.data.youtube.YouTubeMusic.searchVideos(t) }.getOrElse { android.util.Log.w("MeloTest", "videos failed $it"); emptyList() })) {
+                        list.take(6).forEach { android.util.Log.i("MeloTest", "[$t] $kind %.2f '${it.title}' / '${it.subtitle}' ${it.durationMs} '${it.album}'".format(`in`.melo.data.youtube.TrackMatcher.score(query, it))) }
+                    }
+                    android.util.Log.i("MeloTest", "resolve -> ${runCatching { `in`.melo.data.youtube.TrackMatcher.resolve(query) }}")
+                }
+                return
+            }
+            // Where playback waits (a release build has no debugger): the stacks of the busy threads
+            // What the audio cache holds for the playing track: key, expected length, spans
+            "cacheinfo" -> {
+                val c = `in`.melo.playback.AudioCache.cache(context)
+                val id = `in`.melo.auto.SharedModel.get(context).player.state.value.let { it.queue.getOrNull(it.index)?.id }
+                c.keys.filter { `in`.melo.playback.AudioCache.isAudioKey(it) }.forEach { k ->
+                    val spans = c.getCachedSpans(k)
+                    val len = androidx.media3.datasource.cache.ContentMetadata.getContentLength(c.getContentMetadata(k))
+                    val mine = id != null && k.contains(`in`.melo.playback.YouTubeUris.fileHex(id))
+                    if (mine || intent.getBooleanExtra("all", false)) android.util.Log.i("MeloTest", "${if (mine) "*" else " "} $k len=$len spans=" + spans.joinToString { "${it.position}+${it.length} [" + (it.file?.let { f -> java.io.FileInputStream(f).use { i -> val b = ByteArray(24); val n = i.read(b); b.take(maxOf(n, 0)).joinToString("") { x -> "%02x".format(x) } } } ?: "-") + "]" })
+                }
+                if (intent.getBooleanExtra("dump", false) && id != null) {
+                    val k = `in`.melo.playback.AudioCache.key(`in`.melo.playback.YouTubeUris.fileHex(id))
+                    java.io.File(context.getExternalFilesDir(null), "cache-dump.bin").outputStream().use { out ->
+                        c.getCachedSpans(k).sortedBy { it.position }.forEach { sp -> sp.file?.inputStream()?.use { it.copyTo(out) } }
+                    }
+                }
+                if (intent.getBooleanExtra("drop", false) && id != null) `in`.melo.playback.AudioCache.remove(context, listOf(id))
+                android.util.Log.i("MeloTest", "current=$id")
+                return
+            }
+            "deadnode" -> { `in`.melo.playback.CdnFallback.testHost = intent.getStringExtra("host"); return }
+            "threads" -> {
+                Thread.getAllStackTraces().forEach { (t, st) ->
+                    val melo = st.any { it.className.startsWith("in.melo") || it.className.contains("media3") } || t.name.contains("ExoPlayer") || t.name.contains("Playback")
+                    if (melo && st.isNotEmpty()) android.util.Log.i("MeloTest", "${t.name} ${t.state}: " + st.take(14).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" })
                 }
                 return
             }

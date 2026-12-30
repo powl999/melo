@@ -1,6 +1,6 @@
-# PLAN — Melo: fix the releases, then sync liked songs to Spotify
+# PLAN — Melo: Liked-Sync-Nachträge (unlike entfernt, Cold-Start, Browser-Weg)
 
-**Status: DONE (30.12.)**
+**Status: IN PROGRESS**
 
 ## Goal (Paul, verbatim, 30.12.)
 „Melo reales fixen und dann die liked songs synced mit Spotify machen, also
@@ -44,10 +44,32 @@ At the end: test and report briefly in German, what works and what does not.
       path, verified (second likesdiff: all "already saved"). Nothing removed.
 - [x] Tested on-device (headless CarTestInput) + German report.
 
-## Next
-- None — task complete and verified on the real account. Optional follow-ups
-  only if Paul asks: a live `liketest` of the ongoing sync (would add one test
-  song to his collection), or an unlike→unsave direction (not requested).
+## Next (Nachträge Paul 30.12., „Mach das alles noch")
+- [x] Unlike-Sync: `syncUnlikeFromSpotify` als Spiegelbild (nur wenn der Match
+      aktuell gespeichert ist); committed 411a1c8. Verify-Loop grün.
+- [x] Cold-Start: beide Syncs warten via `awaitAccountRestore` (+ Library-
+      Content-Wait beim Unlike) statt bei collections==null still zu skippen;
+      letzter-Toggle-gewinnt-Guards; in 411a1c8.
+- [x] `auto/AutoLibrary.kt` gelöscht (00aa1c2) — keine externen Referenzen
+      (LockScreen nutzt playback.AutoLibrary), kein Gate-Verbraucher, kein
+      Test, kein Proguard.
+- [x] `unliketest`-Receiver-Befehl (+ `re`-Restore-Flag) in CarTestInput.kt:
+      committed 1179c51; Verify-Loop 2 grün (8m04s, EXIT=0).
+- [ ] Push, Fork-Release (force → v1.7.0.1, versionCode 1401 > 1400),
+      Geräte-Test (unlike → entfernt, re-like → zurück), deutscher Bericht.
+
+## Notes zu den Nachträgen
+- Unlike-Sync: Spiegelbild; Guard `uri !in favorites` → nichts tun wenn der
+  Match nicht gespeichert ist. Randfall: ein Titel, der schon VOR dem Melo-Like
+  in Spotify war, wird beim Unlike entfernt (kein Provenance-Vermerk) — Paul
+  hat das Spiegel-Verhalten so bestellt.
+- Race Like/Unlike innerhalb des Restore-Fensters: Guards in beiden Syncs
+  (Like nur wenn Like noch da, Unlike nur wenn Like nicht mehr da) →
+  letzter Toggle gewinnt. Restrisiko: Toggle mitten im ~1s-Schreibfenster
+  (selten, nicht gebaut).
+- Offline-Like (kein Netz): bleibt Geräte-Like; likessync ist der Nachlauf
+  (awaitSpotifyReady erwartet Restore+Library; ohne Netz kommt die Library
+  nicht → bewusster Skip).
 
 ## Notes
 - Sync design: a like in Melo goes to the Spotify collection over the

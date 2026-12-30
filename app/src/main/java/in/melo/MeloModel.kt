@@ -977,6 +977,8 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         val current = mutableLibrary.value
         if (current.content != null) installLibrary(current.content, current.loading)
         else savedIds.update { if (liked) it + item.id else it - item.id }
+        // Paul 30.12.: the like also goes to the Spotify collection; an unlike stays a device like.
+        if (liked) viewModelScope.launch { syncLikeToSpotify(item) }
         val videoId = item.youTubeVideoId ?: return
         if (!YouTubeAccount.signedIn || !online.value) return
         viewModelScope.launch {
@@ -1058,6 +1060,51 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         } catch (failure: IOException) {
             // Kept for the next connection.
             android.util.Log.i("MeloLibrary", "Favorite kept for later: ${failure.javaClass.simpleName}")
+        }
+    }
+
+    /** The Spotify id of [item]: its own, or the search result that is the song (a YouTube-Music-like one). */
+    private suspend fun spotifyUriFor(item: Music): String? {
+        if (item.id.startsWith("spotify:")) return item.id
+        val hits = searchTracks("${item.title} ${item.subtitle}", TRACKS_SPOTIFY)
+        return `in`.melo.data.LikedSync.hitFor(item, hits)?.id
+    }
+
+    /** Writes one device like to the Spotify collection; [sendFavorite] keeps its failure handling. */
+    private suspend fun syncLikeToSpotify(item: Music) {
+        val source = collections ?: return
+        val uri = spotifyUriFor(item) ?: return
+        if (uri in favorites.value) return
+        // The mirror carries the Spotify id, so the change stays pending for the next connection
+        // and the collection state (heart, re-run) knows the song is saved.
+        val mirror = item.copy(id = uri)
+        changeFavorite(FavoriteChange(mirror, true))
+        sendFavorite(source, mirror, true)
+    }
+
+    /**
+     * Every device like against the Spotify collection, as lines for the test receiver. Only [apply]
+     * writes, and nothing is ever removed from Spotify: that direction was not asked for (Paul 30.12.).
+     */
+    suspend fun syncAllLikedToSpotify(apply: Boolean): List<String> {
+        val source = collections ?: return listOf("No Spotify account connected.")
+        val likes = deviceLikesForBackup.first
+        if (likes.isEmpty()) return listOf("No device likes to sync.")
+        val saved = favorites.value
+        return likes.map { like ->
+            val uri = spotifyUriFor(like)
+            when {
+                uri == null -> "no match: ${like.title} / ${like.subtitle}"
+                uri in saved -> "already saved: ${like.title} / ${like.subtitle}"
+                else -> {
+                    if (apply) {
+                        val mirror = like.copy(id = uri)
+                        changeFavorite(FavoriteChange(mirror, true))
+                        sendFavorite(source, mirror, true)
+                    }
+                    "add: ${like.title} / ${like.subtitle} -> $uri"
+                }
+            }
         }
     }
 

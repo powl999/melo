@@ -74,6 +74,31 @@ class CarTestInput : BroadcastReceiver() {
                 }
                 return
             }
+            // Liked songs against the Spotify collection (Paul 30.12.): list what is missing, or save it.
+            "likesdiff", "likessync" -> {
+                val apply = intent.getStringExtra("do") == "likessync"
+                val model = `in`.melo.auto.SharedModel.get(context)
+                kotlinx.coroutines.MainScope().launch(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { model.syncAllLikedToSpotify(apply) }
+                        .onSuccess { lines -> lines.forEach { android.util.Log.i("MeloSync", it) } }
+                        .onFailure { android.util.Log.w("MeloSync", "failed: $it") }
+                }
+                return
+            }
+            // The ongoing sync the way a tap would: like the first hit; the Spotify write follows.
+            "liketest" -> {
+                val model = `in`.melo.auto.SharedModel.get(context)
+                val q = intent.getStringExtra("q").orEmpty()
+                kotlinx.coroutines.MainScope().launch {
+                    val hits = runCatching { model.searchTracks(q, `in`.melo.MeloModel.TRACKS_YOUTUBE) }
+                        .getOrElse { android.util.Log.w("MeloTest", "liketest search failed: $it"); emptyList() }
+                    val track = hits.firstOrNull()
+                        ?: run { android.util.Log.i("MeloTest", "liketest: no hit for '$q'"); return@launch }
+                    android.util.Log.i("MeloTest", "liketest ${track.id} '${track.title}' likedBefore=${model.deviceLikesForBackup.first.any { it.id == track.id }}")
+                    model.toggleFavorite(track)
+                }
+                return
+            }
             // Why a Spotify track has no YouTube match: every candidate with its score, nothing stored
             "matchdebug" -> {
                 val model = `in`.melo.auto.SharedModel.get(context)

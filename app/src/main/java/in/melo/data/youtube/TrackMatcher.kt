@@ -196,7 +196,9 @@ object TrackMatcher {
     private const val STORE = "youtube_matches_v2"
     private val RETIRED_STORES = listOf("youtube_matches")
     private const val ACCEPTED = 0.55
-    private const val CONFIDENT = 0.8
+
+    /** [LikedSync] saves a match only at this confidence too. */
+    internal const val CONFIDENT = 0.8
     private const val MIN_TITLE = 0.45
     /** Below this the artist shares no word with the credit: someone else's song. */
     private const val MIN_ARTIST = 0.1

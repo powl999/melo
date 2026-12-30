@@ -1,6 +1,6 @@
 # PLAN — Melo: Liked-Sync-Nachträge (unlike entfernt, Cold-Start, Browser-Weg)
 
-**Status: IN PROGRESS**
+**Status: DONE (30.12.)**
 
 ## Goal (Paul, verbatim, 30.12.)
 „Melo reales fixen und dann die liked songs synced mit Spotify machen, also
@@ -61,11 +61,12 @@ At the end: test and report briefly in German, what works and what does not.
       `savedBefore=true` → Unlike → `savedAfter=false` (Titel raus aus
       Spotify) → re-like → `savedAfter=true` (zurück). likesdiff: DIVA+Wet
       korrekt gespeichert.
-- [ ] Finale Fixes: `!loading`-Wait in syncUnlikeFromSpotify (Run 2 zeigte
-      stale Cache `savedBefore=false` → echtes Entfernen wäre übersprungen) +
-      runCatching im unliketest-Hook (Run 1 crashete die App bei toter
-      Verbindung). Verify-4 läuft; dann Commits, Push, Release v1.7.0.2
-      (force, versionCode 1402), Install, Bestätigungslauf, deutscher Bericht.
+- [x] Finale Fixes: `!loading`-Wait in syncUnlikeFromSpotify (fbaa448) +
+      runCatching/Start-Log im unliketest-Hook (e80d8f1); Verify-4 grün
+      (8m16s); Release v1.7.0.2 (Run 52719074891) live, versionCode 1402
+      installiert; Bestätigungslauf auf echtem Account: Zyklus komplett
+      (`savedBefore=true` → `savedAfter=false` → Restore `savedAfter=true`),
+      kein Crash. Deutscher Bericht delivered.
 
 ## Notes zu den Nachträgen
 - Unlike-Sync: Spiegelbild; Guard `uri !in favorites` → nichts tun wenn der

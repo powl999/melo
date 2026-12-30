@@ -1,6 +1,7 @@
 package `in`.melo.auto
 
 import android.app.Activity
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -36,8 +37,17 @@ object GlassDrive {
 
     private val started = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    fun isCarDisplay(activity: Activity): Boolean =
-        fake || runCatching { activity.display?.name?.startsWith(DISPLAY_PREFIX) == true }.getOrDefault(false)
+    /** GlassDrive needs API 31+ (its minSdk), so below 30 there can be no car display: false.
+     * The guard is a statement, not a lambda: lint does not follow an SDK check through runCatching. */
+    fun isCarDisplay(activity: Activity): Boolean {
+        if (fake) return true
+        if (Build.VERSION.SDK_INT < 30) return false
+        return try {
+            activity.display?.name?.startsWith(DISPLAY_PREFIX) == true
+        } catch (failure: Throwable) {
+            false
+        }
+    }
 
     /** Called by [MeloModel.play]: a new queue was started (a tap, never the next song of a queue). */
     fun playbackStarted() { started.tryEmit(Unit) }

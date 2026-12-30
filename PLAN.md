@@ -1,6 +1,6 @@
 # PLAN — Melo: fix the releases, then sync liked songs to Spotify
 
-**Status: IN PROGRESS**
+**Status: DONE (30.12.)**
 
 ## Goal (Paul, verbatim, 30.12.)
 „Melo reales fixen und dann die liked songs synced mit Spotify machen, also
@@ -36,18 +36,18 @@ At the end: test and report briefly in German, what works and what does not.
       (build.gradle.kts = upstream numbers + fork overrides;
       MeloPlaybackService = upstream car stack replaces the fork Auto
       browser; ui_strings de/es/it/pt-rBR = union). Verify loop 4 green.
-- [ ] Fork release → v1.7.0 (upstream newer than our v1.6.0.5; no force
-      needed), with the signed APK; the push's Build run green.
-- [ ] Backfill: list Melo likes minus Spotify saved, list them for Paul,
-      add only those via the real-account path.
-- [ ] Test and German report (what works, what does not).
+- [x] Fork release → v1.7.0 published (no force; upstream newer than our
+      v1.6.0.5), signed APK installed on the A059P (versionCode 1400);
+      Build run 52668114698 green.
+- [x] Backfill: 3 missing likes listed (Mr. Brightside / The Killers,
+      DIVA / RIVA, Wet / Dazey and the Scouts), added via the real-account
+      path, verified (second likesdiff: all "already saved"). Nothing removed.
+- [x] Tested on-device (headless CarTestInput) + German report.
 
 ## Next
-- Verify loop 5 green (final state: merge dd31752 + awaitSpotifyReady fix);
-  this commit carries the fix. Then: push main, dispatch fork-release (no
-  force → v1.7.0), install the release APK on the A059P (same signing key),
-  device test (likesdiff → list → likessync → likesdiff again), German
-  report.
+- None — task complete and verified on the real account. Optional follow-ups
+  only if Paul asks: a live `liketest` of the ongoing sync (would add one test
+  song to his collection), or an unlike→unsave direction (not requested).
 
 ## Notes
 - Sync design: a like in Melo goes to the Spotify collection over the
@@ -70,3 +70,8 @@ At the end: test and report briefly in German, what works and what does not.
 - Release dispatch WITHOUT force: upstream v1.7.0 is newer than our
   v1.6.0.5, so the workflow's first branch builds v1.7.0 (versionCode
   1400 > installed 1306); force would wrongly give 1.6.0.6.
+- Result (30.12.): release v1.7.0 published + installed; backfill added the
+  3 missing likes (verified "already saved"); ongoing like-sync implemented —
+  its write path + matcher proven on the real account via the backfill, unit
+  tested. Limitations: an unlike does not unsave (not requested); a like right
+  after a cold start may skip the write (likessync re-runs manually).

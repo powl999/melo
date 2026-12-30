@@ -54,6 +54,15 @@
     <string name="library_hidden_none">Keine ausgeblendeten Titel</string>
     <string name="library_hidden_show">Wieder zeigen</string>
     <string name="library_hidden_show_all">Alle wieder zeigen</string>
+    <string name="artist_hide">Interpret ausblenden</string>
+    <string name="artist_show_again">Interpret wieder zeigen</string>
+    <string name="artist_hidden_message">%1$s ist ausgeblendet. Melo schlägt keine Titel mehr davon vor.</string>
+    <string name="artist_shown_again">Melo kann %1$s wieder vorschlagen</string>
+    <string name="hidden_artists_title">Ausgeblendete Interpreten</string>
+    <string name="hidden_artists_none">Hier stehen Interpreten, die du ausblendest</string>
+    <string name="hidden_artists_footer">Melo lässt ihre Titel bei Autoplay, Start, Mixen und Radios weg. In Playlists, Alben und der Suche bleiben sie.</string>
+    <string name="hidden_artists_by_name">Nach Name erkannt</string>
+    <string name="search_hidden">Ausgeblendet</string>
     <string name="library_rescan_title">Musik auf dem Gerät</string>
     <string name="library_rescan_footer">Melo erkennt neue und gelöschte Dateien selbst. Durchsuche neu, um jetzt alles neu zu lesen.</string>
     <plurals name="library_selected_count">

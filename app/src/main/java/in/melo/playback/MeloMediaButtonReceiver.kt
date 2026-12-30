@@ -18,10 +18,10 @@ import androidx.media3.session.MediaButtonReceiver
  * A headset or routine's play button while Melo isn't running. The service it starts must put up
  * its notification within seconds, which only happens once something plays; with no queue left to
  * resume nothing would, and the system would end the app. So the press starts the service only
- * when there is a queue to pick up.
+ * when there is a queue to pick up, and [StartNotice] stands in until that song plays.
  */
 @OptIn(UnstableApi::class)
 class MeloMediaButtonReceiver : MediaButtonReceiver() {
     override fun shouldStartForegroundService(context: Context, intent: Intent): Boolean =
-        LastQueue.hasQueue(context)
+        LastQueue.hasQueue(context).also { if (it) StartNotice.expect() }
 }

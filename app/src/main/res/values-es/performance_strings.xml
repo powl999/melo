@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="performance_title">Modo rendimiento</string>
+    <string name="performance_subtitle">Hace Melo más ligero para teléfonos antiguos, días de calor y poca batería.</string>
+    <string name="performance_off">Desactivado</string>
+    <string name="performance_auto">Automático</string>
+    <string name="performance_on">Activado</string>
+    <string name="performance_off_detail">No se pausa nada</string>
+    <string name="performance_auto_detail">Con el ahorro de batería activado o el teléfono muy caliente</string>
+    <string name="performance_on_detail">Siempre</string>
+    <string name="performance_what">Qué pausa</string>
+    <string name="performance_idle">Ahora no hay nada en pausa</string>
+    <string name="performance_now">Activo ahora</string>
+    <string name="performance_now_battery">Activo ahora: ahorro de batería</string>
+    <string name="performance_now_hot">Activo ahora: el teléfono está caliente</string>
+    <string name="performance_paused">En pausa por el modo rendimiento</string>
+    <string name="performance_footer">Tus ajustes se quedan como están y vuelven a contar después. Un cambio espera a la siguiente página o canción.</string>
+    <string name="performance_glass">Cristal</string>
+    <string name="performance_glass_detail">El cristal y la escarcha pasan a ser sólidos</string>
+    <string name="performance_blur">Desenfoque</string>
+    <string name="performance_blur_detail">En el reproductor, las letras y las páginas</string>
+    <string name="performance_background">Fondo en movimiento</string>
+    <string name="performance_background_detail">El color sigue, pero quieto</string>
+    <string name="performance_covers">Portadas en movimiento</string>
+    <string name="performance_covers_detail">Las portadas quedan fijas, también en la pantalla de bloqueo</string>
+    <string name="performance_bars">Barras de progreso en movimiento</string>
+    <string name="performance_bars_detail">Las ondas y el brillo se quedan quietos</string>
+    <string name="performance_screen">Pantalla rápida</string>
+    <string name="performance_screen_detail">Melo no pide 90 ni 120 Hz</string>
+    <string name="performance_offer_title">¿Hacer Melo más ligero en este teléfono?</string>
+    <string name="performance_offer_text">Este teléfono tiene poca memoria. El modo rendimiento quita el cristal, el desenfoque y las imágenes en movimiento. Puedes cambiarlo en Ajustes, Apariencia.</string>
+    <string name="performance_offer_yes">Sí</string>
+    <string name="performance_offer_no">No, gracias</string>
+</resources>

@@ -38,7 +38,7 @@ private fun MediaStoreFolder.label(): String {
     return if (volume.equals("external_primary", ignoreCase = true)) path else "$path · ${volume.uppercase()}"
 }
 
-/** Library settings: folders the Library leaves out, songs hidden from it, and a full rescan. */
+/** Library settings: folders the Library leaves out, songs hidden from it, artists hidden from suggestions, and a full rescan. */
 @Composable
 internal fun LibrarySettings(model: MeloModel, navController: NavHostController) {
     val resources = LocalResources.current
@@ -118,6 +118,29 @@ internal fun LibrarySettings(model: MeloModel, navController: NavHostController)
                 leadingIcon = { Icon(MeloIcons.Visibility, null, tint = MaterialTheme.colorScheme.primary) },
                 onClick = { model.libraryPrefs.unhide(prefs.hiddenTracks.keys) },
             )
+        }
+
+        SettingsSection(
+            title = stringResource(R.string.hidden_artists_title),
+            footer = stringResource(R.string.hidden_artists_footer),
+        ) {
+            if (prefs.hiddenArtists.isEmpty()) {
+                SettingsItem(
+                    title = stringResource(R.string.hidden_artists_none),
+                    subtitle = "",
+                    leadingIcon = { Icon(MeloIcons.Person, null, tint = MaterialTheme.colorScheme.secondary) },
+                    onClick = {},
+                )
+            }
+            prefs.hiddenArtists.sortedBy { it.name.lowercase() }.forEach { artist ->
+                ActionSettingsItem(
+                    title = artist.name,
+                    subtitle = if (artist.id == null) stringResource(R.string.hidden_artists_by_name) else "",
+                    icon = { Icon(MeloIcons.VisibilityOff, null, tint = MaterialTheme.colorScheme.secondary) },
+                    primaryActionLabel = stringResource(R.string.library_hidden_show),
+                    onPrimaryAction = { model.showArtist(artist) },
+                )
+            }
         }
 
         SettingsSection(

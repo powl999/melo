@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="performance_title">Modo desempenho</string>
+    <string name="performance_subtitle">Deixa o Melo mais leve para celulares antigos, dias quentes e bateria fraca.</string>
+    <string name="performance_off">Desativado</string>
+    <string name="performance_auto">Automático</string>
+    <string name="performance_on">Ativado</string>
+    <string name="performance_off_detail">Nada é pausado</string>
+    <string name="performance_auto_detail">Com a economia de bateria ativa ou o celular muito quente</string>
+    <string name="performance_on_detail">Sempre</string>
+    <string name="performance_what">O que ele pausa</string>
+    <string name="performance_idle">Nada está pausado agora</string>
+    <string name="performance_now">Ativo agora</string>
+    <string name="performance_now_battery">Ativo agora: economia de bateria</string>
+    <string name="performance_now_hot">Ativo agora: o celular está quente</string>
+    <string name="performance_paused">Pausado pelo modo desempenho</string>
+    <string name="performance_footer">Suas configurações ficam como estão e voltam a valer depois. Uma mudança espera a próxima página ou música.</string>
+    <string name="performance_glass">Vidro</string>
+    <string name="performance_glass_detail">Vidro e fosco ficam sólidos</string>
+    <string name="performance_blur">Desfoque</string>
+    <string name="performance_blur_detail">No player, nas letras e nas páginas</string>
+    <string name="performance_background">Fundo em movimento</string>
+    <string name="performance_background_detail">A cor fica, mas parada</string>
+    <string name="performance_covers">Capas em movimento</string>
+    <string name="performance_covers_detail">As capas ficam paradas, também na tela de bloqueio</string>
+    <string name="performance_bars">Barras de progresso em movimento</string>
+    <string name="performance_bars_detail">Ondas e brilho ficam parados</string>
+    <string name="performance_screen">Tela rápida</string>
+    <string name="performance_screen_detail">O Melo não pede 90 nem 120 Hz</string>
+    <string name="performance_offer_title">Deixar o Melo mais leve neste celular?</string>
+    <string name="performance_offer_text">Este celular tem pouca memória. O modo desempenho desliga vidro, desfoque e imagens em movimento. Você pode mudar isso em Configurações, Aparência.</string>
+    <string name="performance_offer_yes">Sim</string>
+    <string name="performance_offer_no">Não, obrigado</string>
+</resources>

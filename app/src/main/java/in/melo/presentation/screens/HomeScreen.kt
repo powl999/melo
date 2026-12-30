@@ -8,6 +8,22 @@
  */
 package `in`.melo.presentation.screens
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.zIndex
+import `in`.melo.presentation.brutal.ruleAbove
+import `in`.melo.presentation.brutal.framed
+import `in`.melo.presentation.brutal.BrutalLikedLine
+import `in`.melo.presentation.brutal.BrutalPairs
+import `in`.melo.presentation.brutal.BrutalIconKey
+import `in`.melo.presentation.brutal.BrutalKeys
+import `in`.melo.presentation.brutal.BrutalArtists
+import `in`.melo.presentation.brutal.BrutalMixes
+import `in`.melo.presentation.brutal.BrutalSpeedDial
+import `in`.melo.presentation.brutal.BrutalDialLook
+import `in`.melo.presentation.brutal.BrutalRefreshBar
+import `in`.melo.presentation.brutal.brutalTabColor
+import `in`.melo.presentation.brutal.BrutalSectionGap
+import `in`.melo.presentation.brutal.BrutalStatusStrip
 import kotlinx.coroutines.flow.collectLatest
 import `in`.melo.data.youtube.matchingKey
 import `in`.melo.sharedui.components.longPressMenuClickable
@@ -70,7 +86,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.draw.drawWithContent
@@ -113,6 +128,7 @@ import `in`.melo.data.YouTubeHomeShelf
 import `in`.melo.data.YouTubeHomeChip
 import `in`.melo.data.MixesDial
 import `in`.melo.data.ArtistDialFill
+import `in`.melo.data.HiddenArtists
 import `in`.melo.data.source
 import `in`.melo.data.model.toSong
 import `in`.melo.data.preferences.CollagePattern
@@ -174,6 +190,8 @@ private fun categoryDialEntries(shelves: List<YouTubeHomeShelf>): List<HomeSpeed
 @Composable
 fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues: PaddingValues) {
     val ui = model.ui
+    val google = `in`.melo.ui.theme.isMaterialDesign()
+    val brutal = `in`.melo.ui.theme.isBrutalDesign()
     val pins by model.pins.collectAsStateWithLifecycle()
     // Taken off the dials with "Remove from dial"; kept off until pinned again.
     val hiddenFromDial by model.hiddenFromDial.collectAsStateWithLifecycle()
@@ -201,9 +219,18 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
     val library by model.library.collectAsStateWithLifecycle()
     val discovery by model.discovery.collectAsStateWithLifecycle()
     val online by model.online.collectAsStateWithLifecycle()
-    val homeRecommendations by model.homeRecommendations.collectAsStateWithLifecycle()
-    val homeDetails by model.details.collectAsStateWithLifecycle()
-    val youTubeHome by model.youTubeHome.collectAsStateWithLifecycle()
+    // Hidden artists stay out of everything Home suggests; what was played and the pins stay whole.
+    val hiddenArtists by HiddenArtists.list.collectAsStateWithLifecycle()
+    val allRecommendations by model.homeRecommendations.collectAsStateWithLifecycle()
+    val homeRecommendations = remember(allRecommendations, hiddenArtists) { HiddenArtists.recommendations(allRecommendations) }
+    val homeDetails = model.details.collectAsStateWithLifecycle()
+    val wholeYouTubeHome by model.youTubeHome.collectAsStateWithLifecycle()
+    val youTubeHome = remember(wholeYouTubeHome, hiddenArtists) {
+        wholeYouTubeHome.copy(
+            shelves = HiddenArtists.shelves(wholeYouTubeHome.shelves),
+            personalizedShelves = HiddenArtists.shelves(wholeYouTubeHome.personalizedShelves),
+        )
+    }
     val recordedHistory by model.listeningHistory.entries.collectAsStateWithLifecycle()
     var spotifyHistory by remember(model) { mutableStateOf<List<Music>>(emptyList()) }
     LaunchedEffect(model) {
@@ -300,7 +327,7 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
     // and artists. Spotify's picks go ahead of the YouTube dial, which fills what they can't.
     val livePool = remember(
         personalizedHome, playedLately, dialHistory, content, activeDialSource, discovery.spotifyEnabled,
-        spotifyHistory, spotifyDialRefreshKey, settings.homeDialLocalFiles, settings.homeArtistDialEnabled, hiddenFromDial,
+        spotifyHistory, spotifyDialRefreshKey, settings.homeDialLocalFiles, settings.homeArtistDialEnabled, hiddenFromDial, hiddenArtists,
     ) {
         val youTubeDial = buildList {
             addAll(shelvesRanked(0))
@@ -325,7 +352,7 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
             .filter { settings.homeDialLocalFiles || it.source != `in`.melo.data.MusicSource.Local }
             // With the artist dial on, artists have their own page.
             .filterNot { settings.homeArtistDialEnabled && it.kind == MusicKind.Artist }
-            .filterNot { it.id in hiddenFromDial }
+            .filter { HiddenArtists.onDial(it, hiddenFromDial) }
             .distinctBy(Music::id)
             .distinctBy(::dialSameness)
             .toList()
@@ -350,7 +377,7 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
         else -> livePicks
     }
     val speedDialEntries = remember(
-        filteredHome, youTubeHome.shelves, pins, speedDialPicks, livePicks.takeIf { speedDialPicks.size < SPEED_DIAL_SIZE }, newReleaseIds, settings.homeArtistDialEnabled, hiddenFromDial,
+        filteredHome, youTubeHome.shelves, pins, speedDialPicks, livePicks.takeIf { speedDialPicks.size < SPEED_DIAL_SIZE }, newReleaseIds, settings.homeArtistDialEnabled, hiddenFromDial, hiddenArtists,
     ) {
         if (filteredHome) {
             // A mood's dial is its songs; a mood with no songs keeps its playlists so the page isn't blank.
@@ -362,7 +389,7 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
             val dialPins = if (settings.homeArtistDialEnabled) pins.filterNot { it.kind == MusicKind.Artist } else pins
             // Only the round's deal: what was just played doesn't move its tiles. Only a deal
             // too short for the dial is topped up with the live picks.
-            val picks = speedDialPicks.filterNot { item -> item.id in hiddenFromDial || pins.any { it.id == item.id } }
+            val picks = speedDialPicks.filter { item -> HiddenArtists.onDial(item, hiddenFromDial) && pins.none { it.id == item.id } }
             val fill = if (dialPins.size + picks.size < SPEED_DIAL_SIZE) livePicks.filterNot { item -> pins.any { it.id == item.id } } else emptyList()
             (dialPins + picks + fill)
                 .distinctBy(Music::id)
@@ -384,7 +411,9 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
             homeRecommendations.youtubeArtists + content?.artists.orEmpty() + feedArtists,
         )
     }
-    val artistDialEntries = remember(pins, playedMostArtists, homeRecommendations.youtubeArtists, content?.artists, feedArtists, settings.homeArtistDialOrder, homeDetails, hiddenFromDial) {
+    val pinnedIds = remember(pins) { pins.mapTo(HashSet(), Music::id) }
+    val pinnedArtistIds = remember(pins) { pins.filter { it.kind == MusicKind.Artist }.mapTo(HashSet(), Music::id) }
+    val artistTiles = remember(pins, playedMostArtists, homeRecommendations.youtubeArtists, content?.artists, feedArtists, settings.homeArtistDialOrder, hiddenFromDial, hiddenArtists) {
         val artistPins = pins.filter { it.kind == MusicKind.Artist }
         val artists = ArtistDialFill.tiles(
             pins = artistPins,
@@ -394,13 +423,16 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
             feed = feedArtists,
             hidden = hiddenFromDial,
         ).map { HomeSpeedDialEntry(it) }
-        val pinnedArtistIds = artistPins.mapTo(HashSet(), Music::id)
-        (artists.filter { it.item.id in pinnedArtistIds } +
-            orderDialEntries(artists.filterNot { it.item.id in pinnedArtistIds }, settings.homeArtistDialOrder))
-            .map { entry ->
-                val photo = homeDetails[entry.item.id]?.content?.item?.imageUrl
-                if (entry.artworkUrl.isNullOrBlank() && photo != null) entry.copy(artworkUrl = photo) else entry
-            }
+        artists.filter { it.item.id in pinnedArtistIds } +
+            orderDialEntries(artists.filterNot { it.item.id in pinnedArtistIds }, settings.homeArtistDialOrder)
+    }
+    // Every page that loads anywhere changes the details: Home follows only the photos its artists miss.
+    val artistPhotos by remember(artistTiles) {
+        derivedStateOf { missingPhotos(artistTiles) { id -> homeDetails.value[id]?.content?.item?.imageUrl } }
+    }
+    val artistDialEntries = remember(artistTiles, artistPhotos) {
+        if (artistPhotos.isEmpty()) artistTiles
+        else artistTiles.map { entry -> artistPhotos[entry.item.id]?.let { entry.copy(artworkUrl = it) } ?: entry }
     }
     val showArtistDial = !filteredHome && settings.homeSpeedDialEnabled && settings.homeArtistDialEnabled && artistDialEntries.isNotEmpty()
     var refreshRequested by remember { mutableStateOf(false) }
@@ -415,7 +447,7 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
     var displayedMixEntries by remember(model) { mutableStateOf(roundMixEntries) }
     val hasLuckyPick = settings.homeLuckyTileEnabled && (
         homeRecommendations.picks.any { it.type != HomeRecommendationType.LATEST_RELEASE } ||
-            homeRecent.isNotEmpty() || pins.any { it.kind == MusicKind.Track }
+            homeRecent.any(HiddenArtists::allows) || pins.any { it.kind == MusicKind.Track }
         )
     var displayedLuckyTile by remember(model) { mutableStateOf(hasLuckyPick) }
     val roundReady = feedFresh && !refreshRequested && !servicesBusy
@@ -493,6 +525,8 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
     }
     val showHomeSkeleton = homeRequestBusy || completingLoad
     val showSpeedDialSkeleton = showHomeSkeleton && displayedSpeedDialEntries.isEmpty()
+    // Tells Android when the start is over: Home shows its content, or that there is none.
+    androidx.activity.compose.ReportDrawnWhen { !showHomeSkeleton }
     val pullState = rememberPullToRefreshState()
     val hasArtistPage = showArtistDial && !showHomeSkeleton
     val hasArtistPageState = rememberUpdatedState(hasArtistPage)
@@ -502,8 +536,9 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
     // A window wider than tall has little height: the mood chips ride in the top bar, beside
     // the logo, instead of taking a row over Speed Dial, and the dials get the rest of the screen.
     val wideHome = `in`.melo.sharedui.adaptive.currentWindowLayout.isWide
-    val chipsInHeader = hasHomeChips && wideHome
-    val chipsInList = hasHomeChips && !wideHome
+    // Neo-Brutalism's moods are a strip of its band: beside the mark only where the window is short.
+    val chipsInHeader = hasHomeChips && (if (brutal) `in`.melo.sharedui.adaptive.currentWindowLayout.isShortAndWide else wideHome)
+    val chipsInList = hasHomeChips && !wideHome && !brutal
     val homeChipsIndexOffset = if (chipsInList) 1 else 0
     // First feed shelf, after the pinned chips, Speed Dial and the artist dial.
     val feedCategoriesIndex = homeChipsIndexOffset + (if (homeSpeedDialVisible) 1 else 0) + (if (hasArtistPage) 1 else 0)
@@ -537,10 +572,6 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
         homeScope.launch { listState.animateScrollToItem(0) }
     }
     val density = LocalDensity.current
-    val scrollThresholdPx = remember(density) { with(density) { 180.dp.toPx() } }
-    val isScrolled by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > scrollThresholdPx }
-    }
     var requestedHomePage by remember(model) { mutableStateOf<String?>(null) }
     LaunchedEffect(youTubeHome.selected?.params) { requestedHomePage = null }
     LaunchedEffect(listState, youTubeHome.selected?.params, youTubeHome.continuation, youTubeHome.personalizedContinuation) {
@@ -586,6 +617,41 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
         { navController.navigateToTopLevelSafely(Screen.Library.route); Unit }
     }
 
+    val openDialEntry: (HomeSpeedDialEntry) -> Unit = { entry ->
+        val pick = entry.recommendation
+        when {
+            pick != null && pick.type == HomeRecommendationType.LATEST_RELEASE -> open(pick.item)
+            pick != null -> model.playHomeRecommendation(pick)
+            entry.item.kind == MusicKind.Track -> ui.playTrack(entry.item)
+            else -> open(entry.item)
+        }
+    }
+    val rollLucky: () -> kotlinx.coroutines.Job? = {
+        val pick = homeRecommendations.picks.filter { it.type != HomeRecommendationType.LATEST_RELEASE }.randomOrNull()
+        if (pick != null) {
+            model.playHomeRecommendation(pick)
+        } else {
+            (homeRecent.filter(HiddenArtists::allows) + pins.filter { it.kind == MusicKind.Track })
+                .distinctBy(Music::id)
+                .randomOrNull()
+                ?.let(ui::playTrack)
+            null
+        }
+    }
+    val refresh: () -> Unit = {
+        refreshRequested = true
+        HomeDialRounds.nextRound(reshuffle = activeDialSource == AppSettings.DIAL_SOURCE_SPOTIFY)
+        model.refreshHome()
+    }
+    // Google's Home is one page, and so is Neo-Brutalism's: tapping its tab again goes back to its top.
+    if (google || brutal) {
+        val requests = HomeReselect.requests
+        var seen by remember { mutableIntStateOf(requests) }
+        LaunchedEffect(requests) {
+            if (seen != requests) { seen = requests; listState.animateScrollToItem(0) }
+        }
+    }
+
     // For You: Melo's own cards, YouTube Music's shelves and the library shelves, in the order
     // and selection made with Customize For You. Library shelves keep both in Settings → Home.
     var customizingForYou by rememberSaveable { mutableStateOf(false) }
@@ -620,6 +686,12 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
                 openLibrary()
             }
         }
+    }
+    val playDialEntry: (HomeSpeedDialEntry) -> Unit = { entry ->
+        val pick = entry.recommendation
+        if (pick != null && pick.type != HomeRecommendationType.LATEST_RELEASE) model.playHomeRecommendation(pick)
+        else if (entry.item.kind == MusicKind.Track) ui.playTrack(entry.item)
+        else ui.playItem(entry.item)
     }
     val forYouPart: @Composable (List<`in`.melo.data.HomeRecommendationPick>, List<HomeMood>, List<Music>) -> Unit = { picks, moods, recentTracks ->
         ForYouShelf(
@@ -707,21 +779,28 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
     // The colour background behind Home is drawn by the app's root, behind every page.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val viewportHeight = maxHeight
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = Color.Transparent,
-            topBar = {
+        val moodStrip: @Composable (Modifier) -> Unit = { at ->
+            `in`.melo.presentation.brutal.BrutalStrip(
+                youTubeHome.chips.map { chip ->
+                    `in`.melo.presentation.brutal.BrutalChoice(chip.title, chip.params == youTubeHome.selected?.params) { selectHomeCategory(chip) }
+                }, at,
+            )
+        }
+        val bar: @Composable () -> Unit = {
                 HomeGradientTopBar(
+                    tab = `in`.melo.presentation.navigation.Screen.Home.route,
                     onSettingsClick = { navController.navigateSafely(Screen.Settings.route) },
-                    homeDialSettingsContent = {
-                        HomeDialSettingsMenuContent(
+                    menu = { close ->
+                        HomeMenuContent(
                             settings = settings,
                             spotifyConnected = discovery.spotifyEnabled,
                             onSettingsChange = { change -> ui.updateSettings { current -> change(current) } },
+                            onReorderPins = if (pins.size > 1) ({ close(); reordering = true }) else null,
+                            onRefresh = if (google || brutal) ({ close(); refresh() }) else null,
+                            onCustomizeForYou = { close(); customizingForYou = true },
+                            onAllSettings = { close(); navController.navigateSafely(Screen.SettingsCategory.createRoute(SPEED_DIAL_SETTINGS)) },
                         )
                     },
-                    onReorderPinsClick = if (pins.size > 1) ({ reordering = true }) else null,
-                    onCustomizeForYouClick = { customizingForYou = true },
                     onHistoryClick = { navController.navigateSafely(Screen.History.route) },
                     profileImageUrl = youTubeAccount?.photoUrl,
                     profileName = youTubeAccount?.name,
@@ -729,29 +808,38 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
                     spotifyConnected = discovery.spotifyEnabled,
                     spotifyProfile = spotifyProfile,
                     onProfileClick = { navController.navigateSafely(Screen.SettingsCategory.createRoute("account")) },
-                    isScrolled = isScrolled,
                     titleFold = { headerFold },
                     transparentContainer = true,
                     refreshing = showHomeSkeleton,
                     pullFraction = { pullState.distanceFraction },
                     animateLogo = !`in`.melo.presentation.utils.LocalReducedMotion.current,
-                    markAsTitle = settledHomePage == HomeTitlePage.HOME,
+                    markAsTitle = brutal || !google && settledHomePage == HomeTitlePage.HOME,
                     markBesideTitle = true,
+                    below = if (brutal && hasHomeChips && !chipsInHeader) ({
+                        moodStrip(Modifier.ruleAbove())
+                    }) else null,
                     centerContent = if (chipsInHeader) ({
-                        HomeCategoryChips(
+                        if (brutal) moodStrip(Modifier.framed()) else HomeCategoryChips(
                             youTubeHome.chips, youTubeHome.selected, selectHomeCategory,
                             contentPadding = PaddingValues(horizontal = MeloLayout.Space4),
                             fadeEdges = true,
                         )
                     }) else null,
                     title = stringResource(
-                        when (settledHomePage) {
+                        if (google || brutal) R.string.nav_bar_home else when (settledHomePage) {
                             HomeTitlePage.HOME -> R.string.nav_bar_home
                             HomeTitlePage.ARTISTS -> R.string.home_dial_artists_title
                             HomeTitlePage.FOR_YOU -> R.string.home_page_for_you
                         }
                     ),
                 )
+        }
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            topBar = {
+                // Neo-Brutalism's band scrolls away with the page and leaves its colour behind the clock.
+                if (brutal) BrutalStatusStrip(brutalTabColor(Screen.Home.route), { listState.canScrollBackward }) else bar()
             }
         ) { innerPadding ->
             val screenHeight = viewportHeight
@@ -765,7 +853,7 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
             // a song starting never reshapes the dial's tiles. In landscape it docks in the
             // navigation bar's row, which the bottom padding already holds.
             val dialFooter = if (wideHome) paddingValues.calculateBottomPadding() + 12.dp
-                else paddingValues.calculateBottomPadding() + MiniPlayerHeight + 8.dp + 12.dp
+                else paddingValues.calculateBottomPadding() + MiniPlayerHeight + `in`.melo.presentation.components.MiniPlayerBottomSpacer + 12.dp
             // Each dial is one full screen under the pinned chips: the grid takes the
             // room, the page ends at the bottom of the screen and the feed waits below it.
             val chipsRowHeight = if (chipsInList) {
@@ -781,25 +869,35 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
             PullToRefreshBox(
                 isRefreshing = refreshRequested,
                 state = pullState,
-                indicator = {},
-                onRefresh = {
-                    refreshRequested = true
-                    HomeDialRounds.nextRound(reshuffle = activeDialSource == AppSettings.DIAL_SOURCE_SPOTIFY)
-                    model.refreshHome()
+                indicator = {
+                    if (google) androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.LoadingIndicator(
+                        state = pullState, isRefreshing = refreshRequested,
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = innerPadding.calculateTopPadding()),
+                    )
                 },
+                onRefresh = refresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 LazyColumn(
                     state = listState,
-                    flingBehavior = if (homeSpeedDialVisible && !`in`.melo.presentation.utils.LocalReducedMotion.current) dialFling else evenFling,
+                    flingBehavior = if (homeSpeedDialVisible && !google && !brutal && !`in`.melo.presentation.utils.LocalReducedMotion.current) dialFling else evenFling,
                     // The list runs up under the bar and fades out there, so no hard edge shows beneath the logo.
                     modifier = Modifier.fillMaxSize().fadeUnderBar(innerPadding.calculateTopPadding()),
                     contentPadding = PaddingValues(
-                        top = innerPadding.calculateTopPadding(),
+                        // The band is the list's first item there, and holds the room behind the clock itself.
+                        top = if (brutal) 0.dp else innerPadding.calculateTopPadding(),
                         bottom = paddingValues.calculateBottomPadding() + 38.dp + MiniPlayerHeight
                     ),
-                    verticalArrangement = Arrangement.spacedBy(MeloLayout.SectionGap)
+                    verticalArrangement = Arrangement.spacedBy(if (google) 16.dp else if (brutal) BrutalSectionGap else MeloLayout.SectionGap)
                 ) {
+                    if (brutal) item(key = "home_band", contentType = "home_band") {
+                        Box(Modifier.zIndex(1f)) {
+                            bar()
+                            if (refreshRequested || pullState.distanceFraction > 0f) BrutalRefreshBar(
+                                refreshRequested, { pullState.distanceFraction }, Modifier.align(Alignment.BottomStart).offset(y = 6.dp),
+                            )
+                        }
+                    }
                     // The one row of mood chips, under the title: it scrolls away with Speed Dial
                     // so the pages below get the whole screen.
                     if (chipsInList) {
@@ -809,13 +907,99 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
                                     .fillMaxWidth()
                                     // Measured with its padding: the whole row Speed Dial rests under.
                                     .onSizeChanged { homeChipsPx = it.height }
-                                    .padding(vertical = MeloLayout.Space2),
+                                    .then(if (google) Modifier.pullUnderChips(8.dp) else Modifier.padding(vertical = MeloLayout.Space2)),
                             ) {
                                 HomeCategoryChips(youTubeHome.chips, youTubeHome.selected, selectHomeCategory)
                             }
                         }
                     }
-                    if (homeSpeedDialVisible) {
+                    val dialLook = `in`.melo.presentation.material.GoogleDialLook(settings.homeDialLabels, settings.homeDialPinIcon, settings.homeDialNewReleaseTags)
+                    if (google) {
+                        if (homeSpeedDialVisible) item(key = "speed_dial", contentType = "speed_dial") {
+                            // Afresh from its first page each time Home is opened from another tab.
+                            key(youTubeHome.selected?.params, HomeReselect.entries) {
+                                `in`.melo.presentation.material.GoogleSpeedDial(
+                                    entries = displayedSpeedDialEntries,
+                                    pinnedIds = if (filteredHome) emptySet() else pinnedIds,
+                                    rows = settings.homeDialRows,
+                                    look = dialLook,
+                                    lucky = !filteredHome && displayedLuckyTile,
+                                    history = !filteredHome,
+                                    loading = showSpeedDialSkeleton,
+                                    onOpen = openDialEntry,
+                                    onPlay = playDialEntry,
+                                    onLongPress = { entry -> showDialOptions(entry.item) },
+                                    onLucky = rollLucky,
+                                    onHistory = { navController.navigateSafely(Screen.History.route) },
+                                    modifier = (if (chipsInList) Modifier.pullUnderChips(12.dp) else Modifier.padding(top = 4.dp)).tourAnchor(TourTarget.SPEED_DIAL),
+                                )
+                            }
+                        }
+                        if (settings.homeSpeedDialEnabled && settings.homeMixesDialEnabled && !filteredHome) item(key = "mixes", contentType = "mixes") {
+                            `in`.melo.presentation.material.GoogleMixes(
+                                entries = displayedMixEntries,
+                                labels = settings.homeDialLabels,
+                                loading = showHomeSkeleton && displayedMixEntries.isEmpty(),
+                                onOpen = { entry -> entry.recommendation?.let(model::playHomeRecommendation) ?: open(entry.item) },
+                                onLongPress = { entry -> showDialOptions(entry.item) },
+                            )
+                        }
+                        if (hasArtistPage) item(key = "artist_dial", contentType = "artist_dial") {
+                            `in`.melo.presentation.material.GoogleArtists(
+                                entries = artistDialEntries,
+                                pinnedIds = pinnedArtistIds,
+                                look = dialLook,
+                                onOpen = { entry -> open(entry.item) },
+                                onLongPress = { entry -> showDialOptions(entry.item) },
+                                onMissingArtwork = { artist -> model.loadDetail(artist) },
+                                onReorder = if (artistDialEntries.size > 1) ({ reorderingArtists = true }) else null,
+                            )
+                        }
+                    }
+                    if (brutal) {
+                        val brutalLook = BrutalDialLook(settings.homeDialLabels, settings.homeDialPinIcon, settings.homeDialNewReleaseTags)
+                        if (homeSpeedDialVisible) item(key = "speed_dial", contentType = "speed_dial") {
+                            // Afresh from its first page each time Home is opened from another tab.
+                            key(youTubeHome.selected?.params, HomeReselect.entries) {
+                                BrutalSpeedDial(
+                                    entries = displayedSpeedDialEntries,
+                                    pinnedIds = if (filteredHome) emptySet() else pinnedIds,
+                                    rows = settings.homeDialRows,
+                                    look = brutalLook,
+                                    lucky = !filteredHome && displayedLuckyTile,
+                                    history = !filteredHome,
+                                    loading = showSpeedDialSkeleton,
+                                    onOpen = openDialEntry,
+                                    onPlay = playDialEntry,
+                                    onLongPress = { entry -> showDialOptions(entry.item) },
+                                    onLucky = rollLucky,
+                                    onHistory = { navController.navigateSafely(Screen.History.route) },
+                                    modifier = Modifier.pullUnderChips(6.dp).tourAnchor(TourTarget.SPEED_DIAL),
+                                )
+                            }
+                        }
+                        if (settings.homeSpeedDialEnabled && settings.homeMixesDialEnabled && !filteredHome) item(key = "mixes", contentType = "mixes") {
+                            BrutalMixes(
+                                entries = displayedMixEntries,
+                                labels = settings.homeDialLabels,
+                                loading = showHomeSkeleton && displayedMixEntries.isEmpty(),
+                                onOpen = { entry -> entry.recommendation?.let(model::playHomeRecommendation) ?: open(entry.item) },
+                                onLongPress = { entry -> showDialOptions(entry.item) },
+                            )
+                        }
+                        if (hasArtistPage) item(key = "artist_dial", contentType = "artist_dial") {
+                            BrutalArtists(
+                                entries = artistDialEntries,
+                                pinnedIds = pinnedArtistIds,
+                                look = brutalLook,
+                                onOpen = { entry -> open(entry.item) },
+                                onLongPress = { entry -> showDialOptions(entry.item) },
+                                onMissingArtwork = { artist -> model.loadDetail(artist) },
+                                onReorder = if (artistDialEntries.size > 1) ({ reorderingArtists = true }) else null,
+                            )
+                        }
+                    }
+                    if (homeSpeedDialVisible && !google && !brutal) {
                         item(key = "speed_dial", contentType = "speed_dial") {
                             // Keyed by the Home tab's entries too, so the pager starts afresh on
                             // Speed Dial each time Home is opened from another tab.
@@ -825,34 +1009,14 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
                                     speedDial = {
                                         HomeSpeedDial(
                                             entries = displayedSpeedDialEntries,
-                                            pinnedIds = if (filteredHome) emptySet() else pins.mapTo(HashSet(), Music::id),
+                                            pinnedIds = if (filteredHome) emptySet() else pinnedIds,
                                             categoryChips = emptyList(),
                                             selectedCategory = null,
                                             onCategoryClick = {},
-                                            onItemClick = { entry ->
-                                                val pick = entry.recommendation
-                                                when {
-                                                    pick != null && pick.type == HomeRecommendationType.LATEST_RELEASE -> open(pick.item)
-                                                    pick != null -> model.playHomeRecommendation(pick)
-                                                    entry.item.kind == MusicKind.Track -> ui.playTrack(entry.item)
-                                                    else -> open(entry.item)
-                                                }
-                                            },
+                                            onItemClick = openDialEntry,
                                             onItemLongPress = { entry -> showDialOptions(entry.item) },
                                             hasLuckyTile = !filteredHome && displayedLuckyTile,
-                                            onLuckyClick = {
-                                                val picks = homeRecommendations.picks.filter { it.type != HomeRecommendationType.LATEST_RELEASE }
-                                                val pick = picks.randomOrNull()
-                                                if (pick != null) {
-                                                    model.playHomeRecommendation(pick)
-                                                } else {
-                                                    (homeRecent + pins.filter { it.kind == MusicKind.Track })
-                                                        .distinctBy(Music::id)
-                                                        .randomOrNull()
-                                                        ?.let(ui::playTrack)
-                                                    null
-                                                }
-                                            },
+                                            onLuckyClick = rollLucky,
                                             onHistoryClick = { navController.navigateSafely(Screen.History.route) },
                                             onReorderPins = null,
                                             onCustomize = null,
@@ -920,11 +1084,11 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
                             }
                         }
                     }
-                    if (hasArtistPage) {
+                    if (hasArtistPage && !google && !brutal) {
                         item(key = "artist_dial", contentType = "artist_dial") {
                             HomeSpeedDial(
                                 entries = artistDialEntries,
-                                pinnedIds = pins.filter { it.kind == MusicKind.Artist }.mapTo(HashSet(), Music::id),
+                                pinnedIds = pinnedArtistIds,
                                 categoryChips = emptyList(),
                                 selectedCategory = null,
                                 onCategoryClick = {},
@@ -1143,7 +1307,7 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
             }
             }
         }
-        if (!`in`.melo.ui.glass.pagesUnderGlass()) Box(
+        if (!google && !`in`.melo.ui.theme.isBrutalDesign() && !`in`.melo.ui.glass.pagesUnderGlass()) Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
@@ -1213,7 +1377,7 @@ fun HomeScreen(model: MeloModel, navController: NavHostController, paddingValues
         order = settings.homeArtistDialOrder,
         onOrderChange = { order -> ui.updateSettings { it.copy(homeArtistDialOrder = order) } },
         onDismiss = { reorderingArtists = false },
-        pinnedIds = pins.filter { it.kind == MusicKind.Artist }.mapTo(HashSet(), Music::id),
+        pinnedIds = pinnedArtistIds,
         onTogglePin = model::togglePin,
     )
     MusicOptionsHost(
@@ -1240,7 +1404,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeShelf(
 ) {
     if (items.isEmpty()) return
     item(key = key, contentType = "shelf_${style.key}") {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(MeloLayout.ShelfHeadingGap)) {
             if (title != null) SectionHeader(title, openAll)
             ShelfItems(items, style, ui, onClick, onLongPress) { item, modifier ->
                 PinnedPill(item, ui, modifier, { onClick(item) }, { onLongPress(item) })
@@ -1267,6 +1431,19 @@ private fun PinsCollage(
     val songs = remember(pins) { pins.take(COLLAGE_ITEMS).map { it.toSong() }.toImmutableList() }
     val pattern = remember(patternKey, autoRotate) {
         if (autoRotate) CollagePattern.entries.random() else CollagePattern.fromStorageKey(patternKey)
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        Column(verticalArrangement = Arrangement.spacedBy(MeloLayout.ShelfHeadingGap)) {
+            `in`.melo.presentation.components.MeloSectionHeader(stringResource(R.string.home_pins)) {
+                if (pins.size > 1) BrutalKeys { BrutalIconKey(MeloIcons.Sort, stringResource(R.string.pins_reorder), onReorder, size = 44.dp) }
+            }
+            if (songs.size >= COLLAGE_MINIMUM) AlbumArtCollage(
+                modifier = Modifier.fillMaxWidth(), songs = songs, padding = 14.dp, height = 400.dp, pattern = pattern,
+                onSongClick = { song -> pins.firstOrNull { it.id == song.id }?.let(open) },
+            )
+            BrutalPairs(brutalCards(pins, ui, open, showOptions))
+        }
+        return
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // A collage only shows artwork: it needs enough elements to read as one.
@@ -1312,6 +1489,17 @@ private fun PinnedPill(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GoogleCompactCard(item.title, item.subtitle.ifBlank { item.kind.label }, onClick, onLongClick, modifier) { at ->
+            if (item.id == ui.likedSongs.id) Box(at.clip(`in`.melo.presentation.material.GoogleTokens.Tile).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                Icon(MeloIcons.Favorite, null, tint = MaterialTheme.colorScheme.onPrimary)
+            } else SmartImage(
+                model = item.imageUrl, contentDescription = null, targetSize = SmartImageCompactListTargetSize, modifier = at,
+                shape = if (item.kind == MusicKind.Artist) CircleShape else `in`.melo.presentation.material.GoogleTokens.Tile,
+            )
+        }
+        return
+    }
     val container = `in`.melo.presentation.components.pageCardColor(MaterialTheme.colorScheme.surfaceContainer)
     val title = MaterialTheme.colorScheme.onSurface
     val shape = MeloLayout.CardShape
@@ -1376,6 +1564,14 @@ private fun LikedSongsCard(
     onLongPress: () -> Unit,
     onPlay: () -> Unit,
 ) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GoogleLikedCard(formatSongCount(count), onOpen, onLongPress, onPlay)
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        BrutalLikedLine(formatSongCount(count), onOpen, onLongPress, onPlay)
+        return
+    }
     val shape = MeloLayout.CardShape
     Surface(
         modifier = Modifier
@@ -1482,10 +1678,28 @@ private fun PinsReorderSheet(pins: List<Music>, ui: PlayerViewModel, model: Melo
  * Draws a dial [by] higher than the list's section gap would put it, so the grid sits close
  * under the pinned chips while the rest of the feed keeps its wider gaps.
  */
-private fun Modifier.pullUnderChips(by: androidx.compose.ui.unit.Dp): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    val shift = by.roundToPx().coerceAtMost(placeable.height)
-    layout(placeable.width, placeable.height - shift) { placeable.place(0, -shift) }
+private fun Modifier.pullUnderChips(by: androidx.compose.ui.unit.Dp): Modifier = this then PullUnderChipsElement(by)
+
+/** Equal from one recomposition to the next, so a dial pulled up by it can be skipped. */
+private data class PullUnderChipsElement(val by: androidx.compose.ui.unit.Dp) : androidx.compose.ui.node.ModifierNodeElement<PullUnderChipsNode>() {
+    override fun create() = PullUnderChipsNode(by)
+    // A changed modifier is measured again by itself.
+    override fun update(node: PullUnderChipsNode) { node.by = by }
+}
+
+private class PullUnderChipsNode(var by: androidx.compose.ui.unit.Dp) : Modifier.Node(), androidx.compose.ui.node.LayoutModifierNode {
+    override fun androidx.compose.ui.layout.MeasureScope.measure(
+        measurable: androidx.compose.ui.layout.Measurable, constraints: androidx.compose.ui.unit.Constraints,
+    ): androidx.compose.ui.layout.MeasureResult {
+        val placeable = measurable.measure(constraints)
+        val shift = by.roundToPx().coerceAtMost(placeable.height)
+        return layout(placeable.width, placeable.height - shift) { placeable.place(0, -shift) }
+    }
+}
+
+/** The photos that came with an artist's page, by artist id, for the [entries] that have none of their own. */
+internal fun missingPhotos(entries: List<HomeSpeedDialEntry>, photoOf: (String) -> String?): Map<String, String> = buildMap {
+    entries.forEach { entry -> if (entry.artworkUrl.isNullOrBlank()) photoOf(entry.item.id)?.let { put(entry.item.id, it) } }
 }
 
 /** The names Home's dials are saved under for the next launch. */

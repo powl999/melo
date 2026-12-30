@@ -55,7 +55,7 @@ internal enum class MorphPart { ART, TITLE, ARTIST }
 internal const val LYRICS_MORPH_MS = 420
 
 /** The lyrics header's cover, where the sleeve lands. */
-internal val LyricsHeaderArtCorner = 10.dp
+internal val LyricsHeaderArtCorner get() = if (`in`.melo.ui.theme.MeloDesign.material) 12.dp else if (`in`.melo.ui.theme.MeloDesign.brutal) 0.dp else 10.dp
 
 /**
  * One movement between the player and its lyrics: the cover shrinks from the player into the
@@ -85,18 +85,21 @@ internal class LyricsMorph(val progress: Animatable<Float, AnimationVector1D>) {
 
 internal val LocalLyricsMorph = staticCompositionLocalOf<LyricsMorph?> { null }
 
+/** Neo-Brutalism's names do not travel: a stretched name cannot be scaled into a small one. They cut over halfway. */
+private fun cutsOver(part: MorphPart): Boolean = part != MorphPart.ART && `in`.melo.ui.theme.MeloDesign.brutal
+
 /** Marks [part] on the player: reported where it sits, and hidden while its copy travels. */
 internal fun Modifier.lyricsMorphPlayer(part: MorphPart, rectOf: (Rect) -> Rect = { it }): Modifier = composed {
     val morph = LocalLyricsMorph.current ?: return@composed Modifier
     onGloballyPositioned { morph.setPlayer(part, rectOf(it.boundsInWindow())) }
-        .graphicsLayer { alpha = if (morph.value() > 0f) 0f else 1f }
+        .graphicsLayer { alpha = if (morph.value() > (if (cutsOver(part)) 0.5f else 0f)) 0f else 1f }
 }
 
 /** Marks [part] in the lyrics header: reported where it sits, and shown only once its copy has landed. */
 internal fun Modifier.lyricsMorphHeader(part: MorphPart): Modifier = composed {
     val morph = LocalLyricsMorph.current ?: return@composed Modifier
     onGloballyPositioned { morph.setHeader(part, it.boundsInWindow()) }
-        .graphicsLayer { alpha = if (morph.value() < 1f) 0f else 1f }
+        .graphicsLayer { alpha = if (morph.value() < (if (cutsOver(part)) 0.5f else 1f)) 0f else 1f }
 }
 
 /**
@@ -144,6 +147,7 @@ internal fun LyricsMorphOverlay(
                     if (morph.playerArtFades) Modifier.artworkBottomFade(floor = { morph.value() }) else Modifier
                 ),
         )
+        if (cutsOver(MorphPart.TITLE)) return@Box
         TravellingText(title, titleStyle, headerTitleStyle, titleInk, headerInk, morph, MorphPart.TITLE) { at(it) }
         TravellingText(artist, artistStyle, headerArtistStyle, artistInk, headerArtistInk, morph, MorphPart.ARTIST) { at(it) }
     }

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Car settings, and what Melo shows on a car's screen. -->
+<resources>
+    <string name="settings_car_title">Voiture</string>
+    <string name="settings_car_subtitle">Onglets et boutons d’Android Auto, et l’écran dans une voiture Bluetooth</string>
+    <string name="settings_car_tabs_section">Onglets dans la voiture</string>
+    <string name="settings_car_tabs_footer">Une voiture affiche jusqu’à quatre onglets. Pour en ajouter un, désactivez-en d’abord un autre. Tout ce qui n’a pas d’onglet est dans Bibliothèque.</string>
+    <string name="settings_car_tab_shown">Sur l’écran de la voiture</string>
+    <string name="settings_car_tab_hidden">Absent de l’écran de la voiture</string>
+    <string name="settings_car_tab_in_library">Dans Bibliothèque</string>
+    <string name="settings_car_tab_library_hidden">Désactivé. Les listes sans onglet ne peuvent pas être ouvertes dans la voiture</string>
+    <string name="settings_car_tab_unavailable">Désactivé dans Disposition</string>
+    <string name="settings_car_buttons_section">Boutons dans la voiture</string>
+    <string name="settings_car_buttons_footer">À côté des commandes de lecture, dans cet ordre. La notification du lecteur sur le téléphone utilise les mêmes boutons.</string>
+    <string name="settings_car_button_shown">Affiché</string>
+    <string name="settings_car_button_hidden">Masqué</string>
+    <string name="settings_car_driving_section">Au volant</string>
+    <string name="settings_car_hold_title">Maintenir pour avancer</string>
+    <string name="settings_car_hold_subtitle">Avec Android Auto, maintenez Suivant ou Précédent pour vous déplacer dans le titre. Deux appuis rapides comptent comme un maintien : pour passer deux titres, marquez une pause entre les appuis</string>
+    <string name="settings_car_screen_section">Garder l’écran allumé</string>
+    <string name="settings_car_screen_footer">Pour une voiture sans Android Auto. L’écran reste allumé tant que la musique passe par un appareil choisi et que Melo est ouvert.</string>
+    <string name="settings_car_screen_connected">Connecté</string>
+    <string name="settings_car_screen_away">Non connecté</string>
+    <string name="settings_car_screen_none_title">Aucun appareil Bluetooth</string>
+    <string name="settings_car_screen_none_subtitle">Connectez le téléphone à la voiture, puis choisissez-la ici</string>
+    <string name="car_button_like">J’aime</string>
+    <string name="car_button_shuffle">Aléatoire</string>
+    <string name="car_button_repeat">Répétition</string>
+    <string name="car_button_lyrics">Paroles</string>
+    <string name="car_skip_back">Reculer de 10 secondes</string>
+    <string name="car_skip_ahead">Avancer de 30 secondes</string>
+    <string name="car_lyrics_on">Paroles activées</string>
+    <string name="car_lyrics_off">Paroles désactivées</string>
+    <string name="auto_empty_podcasts">Impossible de charger les podcasts. Vérifiez la connexion.</string>
+    <string name="auto_empty_audiobooks">Impossible de charger les livres audio. Vérifiez la connexion.</string>
+</resources>

@@ -43,8 +43,8 @@ internal object ExclusiveNative {
  * the track's own format is refused and conversion is allowed, the next best
  * is asked for the same way.
  *
- * The output is pinned to the wired headphone device when there is one, as
- * Mornye does, so a DAP whose default route is its speaker still plays
+ * The output is pinned to the wired headphone device when there is
+ * one, so a DAP whose default route is its speaker still plays
  * through its DAC.
  */
 internal class ExclusiveTransport private constructor(

@@ -14,7 +14,6 @@
 package `in`.melo.ui.glass
 
 import `in`.melo.ui.theme.brutalSurface
-import androidx.compose.material3.SegmentedButton
 import android.os.Build
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -118,7 +117,11 @@ fun MeloSegmentedControl(
     optionEnabled: (Int) -> Boolean = { true },
 ) {
     if (`in`.melo.ui.theme.isMaterialDesign()) {
-        MaterialSegmentedControl(options, selectedIndex, onSelect, modifier, enabled, optionEnabled)
+        `in`.melo.presentation.material.GoogleToggleGroup(options, selectedIndex, onSelect, modifier, enabled = enabled, optionEnabled = optionEnabled)
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalSegments(options, selectedIndex, onSelect, modifier, enabled, optionEnabled)
         return
     }
     val currentOptionEnabled by rememberUpdatedState(optionEnabled)
@@ -527,49 +530,6 @@ private val LENS_SHADOW = Shadow(
     color = Color.Black.copy(alpha = 0.28f),
 )
 
-
-/**
- * [MeloSegmentedControl] in the Material design: Material 3's single-choice segmented buttons,
- * the chosen one filled with the secondary container and marked with a check.
- */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-private fun MaterialSegmentedControl(
-    options: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier,
-    enabled: Boolean,
-    optionEnabled: (Int) -> Boolean,
-) {
-    androidx.compose.material3.SingleChoiceSegmentedButtonRow(modifier) {
-        options.forEachIndexed { index, label ->
-            SegmentedButton(
-                selected = index == selectedIndex,
-                onClick = { onSelect(index) },
-                shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(index, options.size),
-                enabled = enabled && optionEnabled(index),
-                // Material's own 12dp each side leaves a long label too little room among four.
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
-                // No tick: the filled segment already marks the choice, and the tick took
-                // the label's room.
-                icon = {},
-                // With the fill the only mark of the choice, its label is as bright as the others:
-                // Material's own on-container colour read greyer, as if the choice were disabled.
-                colors = androidx.compose.material3.SegmentedButtonDefaults.colors(
-                    activeContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-                label = {
-                    androidx.compose.material3.Text(
-                        label,
-                        maxLines = 1,
-                        autoSize = segmentLabelFit(androidx.compose.material3.LocalTextStyle.current.fontSize),
-                    )
-                },
-            )
-        }
-    }
-}
 
 /**
  * A label shrinks to fit its segment rather than being cut off (a longer translation, or a

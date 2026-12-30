@@ -101,6 +101,22 @@ internal fun PlayerArtistPickerBottomSheet(
         else -> stringResource(R.string.artist_picker_count_multiple, shortcutItems.size)
     }
 
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.components.MeloBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+            `in`.melo.presentation.brutal.BrutalSheetTitle(stringResource(R.string.artist_picker_title))
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                shortcutItems.forEachIndexed { index, item ->
+                    `in`.melo.presentation.components.RowSlot(index, shortcutItems.size) {
+                        `in`.melo.presentation.brutal.BrutalArtworkRow(
+                            item.artist.name, stringResource(if (item.isPrimary) R.string.artist_picker_primary_label else R.string.artist_picker_shortcut_label),
+                            item.artist.effectiveImageUrl, { onArtistClick(item.artist) }, round = true,
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
     `in`.melo.presentation.components.MeloBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,

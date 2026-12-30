@@ -13,19 +13,19 @@ import org.json.JSONObject
 
 /** The buttons of an album, artist or playlist page. */
 enum class DetailAction(val key: String) {
-    DOWNLOAD("download"), ADD_TRACKS("add_tracks"), SAVE("save"), PIN("pin"), RADIO("radio"), SHARE("share"),
+    DOWNLOAD("download"), MUSIC_FOLDER("music_folder"), ADD_TRACKS("add_tracks"), SAVE("save"), PIN("pin"), RADIO("radio"), SHARE("share"),
     SORT("sort"), REORDER("reorder"), EDIT("edit"), EXPORT("export"), CONVERT("convert"), DELETE("delete"),
 }
 
 /** Which page a layout applies to. Artist pages use the album layout. */
 enum class DetailPage(val actions: List<DetailAction>, val defaultShown: Set<DetailAction>) {
     ALBUM(
-        listOf(DetailAction.DOWNLOAD, DetailAction.SAVE, DetailAction.PIN, DetailAction.RADIO, DetailAction.SHARE),
+        listOf(DetailAction.DOWNLOAD, DetailAction.MUSIC_FOLDER, DetailAction.SAVE, DetailAction.PIN, DetailAction.RADIO, DetailAction.SHARE),
         setOf(DetailAction.DOWNLOAD, DetailAction.SAVE, DetailAction.PIN),
     ),
     PLAYLIST(
         listOf(
-            DetailAction.DOWNLOAD, DetailAction.ADD_TRACKS, DetailAction.SAVE, DetailAction.PIN, DetailAction.SORT,
+            DetailAction.DOWNLOAD, DetailAction.MUSIC_FOLDER, DetailAction.ADD_TRACKS, DetailAction.SAVE, DetailAction.PIN, DetailAction.SORT,
             DetailAction.REORDER, DetailAction.EDIT, DetailAction.RADIO, DetailAction.SHARE, DetailAction.EXPORT, DetailAction.CONVERT,
             DetailAction.DELETE,
         ),

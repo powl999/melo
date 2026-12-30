@@ -372,7 +372,7 @@ object HomeRecommendationEngine {
             async(Dispatchers.IO) {
                 val target = YouTubeWatchTarget(playlist.id.removePrefix(YTM_PLAYLIST_PREFIX))
                 try {
-                    watchQueue(target, 120, preferAudio = true)
+                    watchQueue(target, 120)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -387,10 +387,9 @@ object HomeRecommendationEngine {
     private suspend fun watchQueue(
         target: YouTubeWatchTarget,
         limit: Int,
-        preferAudio: Boolean = false,
     ): List<Music> = withContext(Dispatchers.IO) {
-        if (YouTubeAccount.signedIn) YouTubeLibrary.watchQueue(target, limit, preferAudio)
-        else YouTubeMusic.watchQueue(target, limit, preferAudio)
+        if (YouTubeAccount.signedIn) YouTubeLibrary.watchQueue(target, limit)
+        else YouTubeMusic.watchQueue(target, limit)
     }
 
     private fun radioTarget(videoId: String) = YouTubeWatchTarget("RDAMVM$videoId", videoId)

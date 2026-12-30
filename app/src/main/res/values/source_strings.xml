@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="source_change">Change source</string>
+    <string name="source_automatic">Automatic</string>
+    <string name="source_automatic_detail">Melo picks the best match</string>
+    <string name="source_your_pick">Your pick: %1$s</string>
+    <string name="source_search_hint">Search for another copy</string>
+    <string name="source_nothing">Nothing found here</string>
+    <string name="source_failed">Couldn’t be reached</string>
+    <string name="source_listen">Listen</string>
+    <string name="source_stop_listening">Stop listening</string>
+    <string name="source_use">Use this one</string>
+    <string name="source_chosen">Your pick</string>
+    <string name="source_preview_loading">Opening…</string>
+    <string name="source_preview_playing">Listening to this copy</string>
+    <string name="source_preview_failed">This copy won’t play</string>
+    <string name="source_saved">“%1$s” now plays from %2$s</string>
+    <string name="source_cleared">Melo picks the source of “%1$s” again</string>
+    <string name="source_room_note">You’re listening together, so this counts once you leave.</string>
+    <string name="source_replacing">Downloading again from the new source</string>
+    <string name="source_other_download">The download is still from another source</string>
+    <string name="source_replace">Download again</string>
+    <string name="source_replace_not">Not now</string>
+    <string name="source_replace_title">Download again?</string>
+    <string name="source_replace_text">Your download is from another source. Melo keeps it until the new one is complete.</string>
+    <string name="source_pick_not_playing">Your pick for “%1$s” won’t open. Playing Melo’s choice this time</string>
+    <string name="source_pick_not_downloaded">Your pick for “%1$s” couldn’t be downloaded. Melo saved its own choice</string>
+    <string name="source_pick_no_downloads">%1$s doesn’t allow downloads. Melo uses its own choice for the download of “%2$s”</string>
+    <string name="source_pick_not_replaced">“%1$s” couldn’t be downloaded again. The old download stays</string>
+</resources>

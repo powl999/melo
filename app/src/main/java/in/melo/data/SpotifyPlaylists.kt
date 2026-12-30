@@ -121,7 +121,7 @@ internal class SpotifyPlaylists(private val context: Context) : AutoCloseable {
     suspend fun add(uri: String, tracks: List<Music>, onAccepted: suspend () -> Unit = {}) {
         val uris = spotifyTracks(tracks)
         if (uris.isEmpty()) return
-        // Order and duplicates are kept, as Spotify does; one bounded delta per chunk.
+        // Order and duplicates are kept; one bounded delta per chunk.
         uris.chunked(ADD_CHUNK).forEach { chunk -> changePlaylist(uri, "Add to playlist", listOf(addOp(chunk))) }
         onAccepted()
     }

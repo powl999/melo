@@ -97,6 +97,9 @@ internal class StableSessionPlayer(
 
     @Volatile var gate: CommandGate? = null
 
+    /** A speed a controller asked for, such as a car or an assistant. */
+    var onSpeedChosen: ((Float) -> Unit)? = null
+
     private fun allowed(command: Int, playWhenReady: Boolean = false) = gate?.allows(command, playWhenReady) != false
 
     /** The deck the session is on right now. */
@@ -110,6 +113,41 @@ internal class StableSessionPlayer(
     /** The DAC volume came, went or moved. Main thread only. */
     fun onDacVolumeChanged() {
         if (!released) invalidateState()
+    }
+
+    /**
+     * Two lines shown in place of the playing track's title and artist: the lyric being sung, and
+     * its translation or the next line. Only the session's metadata changes; queue items, and what
+     * reads them (scrobbling, Discord, widgets), keep the track's own.
+     */
+    data class LyricOverlay(val mediaId: String, val line: String, val second: String)
+
+    /** Set by [CarLyrics] while a car shows Melo; null shows the track's own title. Main thread only. */
+    var lyricOverlay: LyricOverlay? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!released) invalidateState()
+        }
+
+    /** The session's covers, which can ask for one to be read again. */
+    var covers: SessionCovers? = null
+
+    /** The playing track's metadata as the session carries it. */
+    private fun shownMetadata(p: Player): MediaMetadata {
+        val shown = withLyric(p)
+        val cover = covers?.current(shown.artworkUri) ?: return shown
+        return if (cover == shown.artworkUri) shown else shown.buildUpon().setArtworkUri(cover).build()
+    }
+
+    /** The playing track's metadata, with [lyricOverlay] on top while it belongs to that track. */
+    private fun withLyric(p: Player): MediaMetadata {
+        val overlay = lyricOverlay ?: return p.mediaMetadata
+        if (p.currentMediaItem?.mediaId != overlay.mediaId) return p.mediaMetadata
+        return p.mediaMetadata.buildUpon()
+            .setTitle(overlay.line).setDisplayTitle(overlay.line)
+            .setArtist(overlay.second).setSubtitle(overlay.second)
+            .build()
     }
 
     override fun getState(): State {
@@ -160,7 +198,7 @@ internal class StableSessionPlayer(
             .setPlaylist(
                 if (timeline.isEmpty) timeline else QueueOrderTimeline(timeline),
                 p.currentTracks,
-                p.mediaMetadata,
+                shownMetadata(p),
             )
             .setPlaylistMetadata(p.playlistMetadata)
             .setCurrentMediaItemIndex(p.currentMediaItemIndex)
@@ -215,7 +253,8 @@ internal class StableSessionPlayer(
 
     override fun handleSetPlaybackParameters(parameters: PlaybackParameters): ListenableFuture<*> {
         if (!allowed(Player.COMMAND_SET_SPEED_AND_PITCH)) return done()
-        delegate.playbackParameters = parameters
+        // Not written to the deck: the speed belongs to what plays, and the decks are kept on it.
+        onSpeedChosen?.invoke(parameters.speed)
         return done()
     }
 

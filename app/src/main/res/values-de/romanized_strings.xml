@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyrics_japanese_title">Japanisches Wörterbuch</string>
+    <string name="lyrics_japanese_missing">Liest Kanji in japanischen Songtexten. Einmal herunterladen, dann geht es ohne Internet.</string>
+    <string name="lyrics_japanese_downloading">Wörterbuch wird heruntergeladen… %1$d %%</string>
+    <string name="lyrics_japanese_failed">Das Wörterbuch konnte nicht heruntergeladen werden. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="lyrics_japanese_delete_title">Japanisches Wörterbuch löschen?</string>
+    <string name="lyrics_japanese_delete_text">Das gibt %1$d MB frei. Songtexte mit Kanji bleiben japanisch, bis du es wieder herunterlädst.</string>
+</resources>

@@ -344,10 +344,10 @@ private fun ToggleButton(color: Color, label: String, plus: Boolean, onClick: ()
             .size(24.dp)
             .then(
                 // Neo-Brutalism outlines it in ink, as every other control there is.
-                if (`in`.melo.ui.theme.isBrutalDesign()) Modifier.border(`in`.melo.ui.theme.BrutalTokens.Rule, `in`.melo.ui.theme.brutalInk(), CircleShape)
+                if (`in`.melo.ui.theme.isBrutalDesign()) Modifier.border(`in`.melo.ui.theme.BrutalTokens.Rule, `in`.melo.ui.theme.brutalInk())
                 else Modifier,
             )
-            .clip(CircleShape)
+            .clip(MeloLayout.PillShape)
             .background(color)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
@@ -365,6 +365,19 @@ private fun ToggleButton(color: Color, label: String, plus: Boolean, onClick: ()
  */
 @Composable
 internal fun ForYouCustomizePill(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GoogleCustomiseButton(stringResource(R.string.for_you_edit_button), stringResource(R.string.for_you_customize), onClick, modifier)
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        val says = stringResource(R.string.for_you_customize)
+        Box(modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
+            `in`.melo.presentation.brutal.BrutalButton(
+                stringResource(R.string.for_you_edit_button), onClick, Modifier.semantics { contentDescription = says }, icon = `in`.melo.presentation.icons.MeloIcons.Tune,
+            )
+        }
+        return
+    }
     val dent = rememberPressDent()
     val label = stringResource(R.string.for_you_edit_button)
     val description = stringResource(R.string.for_you_customize)

@@ -53,6 +53,11 @@ object YouTubePodcasts {
     private const val EPISODES_SEARCH_PARAMS = "EgWKAQJIAWoKEAkQChAFEAMQBA=="
     private const val PODCAST_SHOW_PREFIX = "MPSP"
 
+    /** Who the kept feed belongs to: another account's recommendations are never shown. */
+    fun listenerKey(): String = YouTubeAccount.info.value?.let { info ->
+        info.handle.ifBlank { info.name }
+    }?.lowercase(java.util.Locale.ROOT) ?: if (YouTubeAccount.signedIn) "signed-in" else "anonymous"
+
     fun cached(context: Context, listener: String, region: String): CachedYouTubePodcastFeed? {
         val raw = context.getSharedPreferences(CACHE_NAME, Context.MODE_PRIVATE).getString(CACHE_KEY, null) ?: return null
         return runCatching {
@@ -100,7 +105,7 @@ object YouTubePodcasts {
     private fun encodeItem(item: Music) = JSONObject()
         .put("id", item.id).put("title", item.title).put("subtitle", item.subtitle)
         .put("kind", item.kind.name).put("imageUrl", item.imageUrl.orEmpty())
-        .put("durationMs", item.durationMs).put("note", item.note)
+        .put("durationMs", item.durationMs).put("note", item.note).put("showId", item.showId.orEmpty())
 
     private fun decodeItem(value: JSONObject?): Music? {
         if (value == null) return null
@@ -115,6 +120,7 @@ object YouTubePodcasts {
             imageUrl = value.optString("imageUrl").takeIf(String::isNotBlank),
             durationMs = value.optInt("durationMs"),
             note = value.optString("note"),
+            showId = value.optString("showId").takeIf(String::isNotBlank),
         )
     }
 
@@ -172,7 +178,7 @@ object YouTubePodcasts {
         val image = playlistImage(response)?.let { largestYouTubeImage(it, "") }
         val description = showDescription(response)
         val show = Music(YTM_PODCAST_PREFIX + id, title, description, MusicKind.Playlist, imageUrl = image)
-        return YouTubePodcastShow(show, collectEpisodes(response, title))
+        return YouTubePodcastShow(show, collectEpisodes(response, title).map { it.copy(showId = show.id) })
     }
 
     private fun parseShelves(response: JSONObject): List<YouTubePodcastShelf> {
@@ -272,6 +278,7 @@ object YouTubePodcasts {
             imageUrl = largestYouTubeImage(image, videoId),
             durationMs = duration?.takeIf { it.matches(Regex("^\\d{1,2}(:\\d{2}){1,2}$")) }?.let(::durationMs) ?: 0,
             note = duration.orEmpty(),
+            showId = showIdIn(renderer.optJSONObject("secondTitle"), show),
         )
     }
 
@@ -305,7 +312,17 @@ object YouTubePodcasts {
             imageUrl = largestYouTubeImage(image, videoId),
             durationMs = duration?.takeIf { it.matches(Regex("^\\d{1,2}(:\\d{2}){1,2}$")) }?.let(::durationMs) ?: 0,
             note = duration.orEmpty(),
+            showId = showIdIn(flex.optJSONObject(1)?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text"), subtitle),
         )
+    }
+
+    /** The show an episode's second line links to, as its own page is known by; else the [name] there. */
+    private fun showIdIn(line: JSONObject?, name: String): String {
+        var id: String? = null
+        if (line != null) walkJson(line) { node ->
+            node.optJSONObject("browseEndpoint")?.optString("browseId")?.takeIf { it.startsWith(PODCAST_SHOW_PREFIX) }?.let { id = id ?: it }
+        }
+        return YTM_PODCAST_PREFIX + (id ?: name.lowercase(java.util.Locale.ROOT))
     }
 
     private fun text(holder: JSONObject?): String? {

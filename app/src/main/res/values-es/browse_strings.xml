@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The scroll bar of a long list: the row it stands at, of how many. -->
+    <string name="scroll_position">%1$d de %2$d</string>
+    <!-- An artist's "Show all" page. -->
+    <string name="releases_all">Todos los lanzamientos</string>
+    <string name="releases_newest_first">Más recientes primero</string>
+    <string name="releases_oldest_first">Más antiguos primero</string>
+    <string name="view_as_covers">Mostrar como portadas</string>
+    <string name="collection_year">Año</string>
+    <string name="collection_tracks">Pistas</string>
+    <string name="collection_length">Duración</string>
+    <string name="album_more_by">Más de %1$s</string>
+    <string name="playlist_made_by_you">Creada por ti</string>
+</resources>

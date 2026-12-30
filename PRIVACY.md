@@ -68,7 +68,7 @@ Sign out (Settings → Accounts) erases the Spotify credential and stops playbac
 | Wake lock | Keep playing with the screen off |
 | Vibrate | Haptic feedback |
 | Modify audio settings | Equalizer, bit-perfect USB output and audio routing |
-| Bluetooth, nearby Wi-Fi devices, Wi-Fi multicast, location (Android 12 and older only) | Find Cast devices and audio outputs. Location is never read; older Android versions require it for device scans. |
+| Bluetooth, nearby Wi-Fi devices, Wi-Fi multicast, location (Android 12 and older only) | Find Cast devices and audio outputs. The name of a Bluetooth car you mark in Settings is kept on the phone. Location is never read; older Android versions require it for device scans. |
 | Read audio / storage | Play local files |
 | Install packages | Install a Melo update you chose to download |
 

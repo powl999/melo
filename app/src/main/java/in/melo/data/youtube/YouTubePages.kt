@@ -51,7 +51,15 @@ object YouTubePages {
     /** Kept from each search or browse row, so a track menu can open its album or artist at once. */
     internal fun remember(videoId: String, value: YouTubeRelations) {
         if (value.album != null || value.artists.isNotEmpty()) relations[videoId] = value
+        value.artists.mapTo(linkedArtistKeys) { `in`.melo.data.ArtistCredits.key(it.title) }
     }
+
+    /** The names YouTube Music has linked to an artist of their own, by [ArtistCredits.key][in.melo.data.ArtistCredits.key]. */
+    internal val linkedArtistKeys: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** The artists linked to the song [music] when it was listed, in the credit's order. */
+    internal fun artistsBehind(music: Music): List<Music> =
+        music.youTubeVideoId?.let { relations[it]?.artists }.orEmpty()
 
     /** Relations parsed with a track row, without making another catalogue request. */
     internal fun rememberedRelations(videoId: String): YouTubeRelations? = relations[videoId]
@@ -196,7 +204,7 @@ object YouTubePages {
             val subtitle = artistCreditOf(renderer.optJSONObject("subtitle")?.optJSONArray("runs")?.parts().orEmpty())
             val image = renderer.optJSONObject("thumbnailRenderer")?.let(::thumbnailOf)
             return Music(YTM_TRACK_PREFIX + videoId, title, subtitle, MusicKind.Track,
-                imageUrl = largestYouTubeImage(image, videoId))
+                imageUrl = largestYouTubeImage(image, videoId), isVideo = opensVideo(endpoint))
         }
         if (resolvedBrowseId == null) return null
         val image = renderer.optJSONObject("thumbnailRenderer")?.let(::thumbnailOf)
@@ -432,7 +440,7 @@ object YouTubePages {
         val picture = image?.let { largestYouTubeImage(it, "") }
         run.optJSONObject("navigationEndpoint")?.optJSONObject("watchEndpoint")?.optString("videoId")?.takeIf(String::isNotBlank)?.let { videoId ->
             return Music(YTM_TRACK_PREFIX + videoId, title, artistCreditOf(subtitle), MusicKind.Track,
-                imageUrl = largestYouTubeImage(image, videoId))
+                imageUrl = largestYouTubeImage(image, videoId), isVideo = opensVideo(run.optJSONObject("navigationEndpoint")))
         }
         val browse = run.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint") ?: return null
         val id = browse.optString("browseId").takeIf(String::isNotBlank) ?: return null
@@ -639,28 +647,30 @@ object YouTubePages {
     private fun textValue(json: JSONObject): String = json.optJSONArray("runs")?.texts()?.joinToString("")
         ?.takeIf(String::isNotBlank) ?: json.optString("simpleText").takeIf(String::isNotBlank).orEmpty()
 
-    /** Track rows from YouTube Music's `next` response, used for Mixes and radio queues. */
-    internal fun watchQueueRows(response: JSONObject, preferAudio: Boolean = false): List<Music> {
+    /**
+     * Track rows from YouTube Music's `next` response, used for Mixes and radio queues. A row that
+     * comes as a song and its music video is always the song: the video is another cut, with an
+     * intro or a scene in it, and no add-on holds a copy of that length.
+     */
+    internal fun watchQueueRows(response: JSONObject): List<Music> {
         val rows = LinkedHashMap<String, Music>()
         val replacements = HashMap<String, JSONObject>()
         val dropped = HashSet<String>()
-        if (preferAudio) {
-            walkJson(response) { node ->
-                val wrapper = node.optJSONObject("playlistPanelVideoWrapperRenderer") ?: return@walkJson
-                val halves = ArrayList<JSONObject>()
-                wrapper.optJSONObject("primaryRenderer")?.optJSONObject("playlistPanelVideoRenderer")?.let(halves::add)
-                wrapper.optJSONArray("counterpart")?.let { counterparts ->
-                    for (index in 0 until counterparts.length()) {
-                        counterparts.optJSONObject(index)?.optJSONObject("counterpartRenderer")
-                            ?.optJSONObject("playlistPanelVideoRenderer")?.let(halves::add)
-                    }
+        walkJson(response) { node ->
+            val wrapper = node.optJSONObject("playlistPanelVideoWrapperRenderer") ?: return@walkJson
+            val halves = ArrayList<JSONObject>()
+            wrapper.optJSONObject("primaryRenderer")?.optJSONObject("playlistPanelVideoRenderer")?.let(halves::add)
+            wrapper.optJSONArray("counterpart")?.let { counterparts ->
+                for (index in 0 until counterparts.length()) {
+                    counterparts.optJSONObject(index)?.optJSONObject("counterpartRenderer")
+                        ?.optJSONObject("playlistPanelVideoRenderer")?.let(halves::add)
                 }
-                val primary = halves.firstOrNull() ?: return@walkJson
-                val chosen = halves.firstOrNull(::isAudioTrack) ?: primary
-                val primaryId = primary.optString("videoId").takeIf(String::isNotBlank) ?: return@walkJson
-                if (chosen !== primary) replacements[primaryId] = chosen
-                halves.filter { it !== primary }.mapNotNullTo(dropped) { it.optString("videoId").takeIf(String::isNotBlank) }
             }
+            val primary = halves.firstOrNull() ?: return@walkJson
+            val chosen = halves.firstOrNull(::isAudioTrack) ?: primary
+            val primaryId = primary.optString("videoId").takeIf(String::isNotBlank) ?: return@walkJson
+            if (chosen !== primary) replacements[primaryId] = chosen
+            halves.filter { it !== primary }.mapNotNullTo(dropped) { it.optString("videoId").takeIf(String::isNotBlank) }
         }
         walkJson(response) { node ->
             val renderer = node.optJSONObject("playlistPanelVideoRenderer") ?: return@walkJson
@@ -692,11 +702,28 @@ object YouTubePages {
                 id = YTM_TRACK_PREFIX + videoId, title = title, subtitle = credit.artist, kind = MusicKind.Track,
                 imageUrl = largestYouTubeImage(image, videoId), durationMs = duration,
                 album = credit.album, note = credit.year,
+                isVideo = isVideoType(endpointType),
             ))
         }
         if (rows.isNotEmpty()) return rows.values.toList()
         return parseTrackRows(response).distinctBy(Music::id)
     }
+
+    /**
+     * The song to start a radio from when [response], the radio of [videoId], begins on a music video:
+     * YouTube Music follows a video with nothing but videos, and the song's own radio with songs.
+     * Null when it begins on a song already, or no song of it is found. Blocking.
+     */
+    internal fun songBehindRadio(response: JSONObject, videoId: String?): String? {
+        if (videoId == null) return null
+        val seed = watchQueueRows(response).firstOrNull { it.youTubeVideoId == videoId }?.takeIf(Music::isVideo) ?: return null
+        return TrackMatcher.songOf(seed)
+    }
+
+    /** Whether a card's link opens a music video or an upload rather than the catalogue song. */
+    private fun opensVideo(endpoint: JSONObject?): Boolean =
+        isVideoType(endpoint?.optJSONObject("watchEndpoint")?.optJSONObject("watchEndpointMusicSupportedConfigs")
+            ?.optJSONObject("watchEndpointMusicConfig")?.optString("musicVideoType").orEmpty())
 
     private fun isAudioTrack(renderer: JSONObject): Boolean =
         renderer.optJSONObject("navigationEndpoint")?.optJSONObject("watchEndpoint")

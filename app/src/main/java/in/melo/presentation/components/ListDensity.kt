@@ -32,7 +32,12 @@ val LocalSourceBadges = staticCompositionLocalOf { true }
 
 /** Space between the rows of a track or library list. */
 @Composable
-fun listSpacing(): Dp = if (LocalCompactLists.current) 3.dp else 8.dp
+fun listSpacing(): Dp = when {
+    // Google's rows bring the hairline between them, so a heading or a button needs no more.
+    `in`.melo.ui.theme.isMaterialDesign() || `in`.melo.ui.theme.isBrutalDesign() -> 0.dp
+    LocalCompactLists.current -> 3.dp
+    else -> 8.dp
+}
 
 /** A small mark of where a track's audio comes from: the service's logo, or a folder for a file on the device. */
 @Composable

@@ -8,8 +8,10 @@
  */
 package `in`.melo.data
 
+import `in`.melo.data.youtube.TrackMatcher
 import `in`.melo.data.youtube.youTubeVideoId
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 
 /**
  * Chooses which of the songs a radio names are worth queueing after what is already there.
@@ -32,6 +34,9 @@ internal object AutoplayQueue {
     /** The artist the station was seeded on gets more room, but not the run of it. */
     private const val SEED_ARTIST_LIMIT = 4
 
+    /** How many stations around the hidden artists' songs are tried for one batch. */
+    private const val WIDER_STATIONS = 3
+
     /** Tracks the listener rated down: radios and autoplay never queue them. */
     @Volatile var disliked: Set<String> = emptySet()
 
@@ -45,6 +50,7 @@ internal object AutoplayQueue {
             if (out.size >= limit) break
             if (candidate.kind != MusicKind.Track || candidate.isLocalTrack) continue
             if (candidate.id.substringBefore('?') in disliked) continue
+            if (!HiddenArtists.allowsNext(candidate)) continue
             if (taken.any { isSameRecording(it, candidate) }) continue
             val artists = artistSet(candidate.subtitle)
             val key = artists.minOrNull()
@@ -60,11 +66,50 @@ internal object AutoplayQueue {
         return out
     }
 
+    /**
+     * One batch of up to [limit] songs from the stations of [seeds], in turn, without what [existing] or
+     * [excluded] (ids) already hold. When [HiddenArtists] is what left nothing, the stations around them
+     * are read instead and, failing those, songs from [history], so the music goes on.
+     */
+    suspend fun fill(
+        seeds: List<Music>,
+        existing: List<Music>,
+        excluded: Set<String>,
+        limit: Int,
+        station: suspend (Music) -> List<Music>,
+        history: () -> List<Music>,
+    ): List<Music> {
+        val fresh = ArrayList<Music>()
+        val named = ArrayList<Music>()
+        suspend fun take(seed: Music) {
+            val songs = station(seed)
+            named += songs
+            fresh += extend(existing + fresh, songs, limit - fresh.size).filter { it.id !in excluded }
+        }
+        for (seed in seeds) {
+            take(seed)
+            if (fresh.size >= limit) return fresh
+        }
+        if (fresh.isNotEmpty() || named.all(HiddenArtists::allowsNext)) return fresh
+        // Songs the listener may hear first; a hidden artist's own neighbours are the last to ask.
+        val (allowed, hidden) = (named + existing.asReversed())
+            .filter { song -> song.kind == MusicKind.Track && !song.isLocalTrack && seeds.none { it.id == song.id } }
+            .distinctBy(Music::id)
+            .partition(HiddenArtists::allowsNext)
+        for (seed in (allowed + hidden).take(WIDER_STATIONS)) {
+            try { take(seed) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
+            if (fresh.isNotEmpty()) return fresh
+        }
+        return extend(existing, history().filter { it.id !in excluded }.shuffled(), limit)
+    }
+
     /** Whether two entries are the same recording; the audio and video cuts of a track differ in id. */
     fun isSameRecording(a: Music, b: Music): Boolean {
         if (a.id == b.id) return true
         val left = a.youTubeVideoId
         if (left != null && left == b.youTubeVideoId) return true
+        // A video whose song is known is that song, however differently the two are titled.
+        if (a.isVideo && TrackMatcher.knownSong(a.id)?.id == b.id || b.isVideo && TrackMatcher.knownSong(b.id)?.id == a.id) return true
         val title = normalisedTitle(a.title)
         if (title.isEmpty() || title != normalisedTitle(b.title)) return false
         val first = artistSet(a.subtitle)

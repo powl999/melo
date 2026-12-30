@@ -16,6 +16,7 @@
  */
 package `in`.melo.ui.glass
 
+import `in`.melo.presentation.brutal.brutalPanel
 import `in`.melo.ui.theme.brutalSurface
 import `in`.melo.ui.theme.MeloMotion
 import android.os.Build
@@ -230,7 +231,7 @@ fun Modifier.meloPopupPanel(shape: Shape, frost: Boolean, colors: MeloMenuColors
     }
     // Neo-Brutalism: an ink-outlined card on a hard offset shadow, no glass and no blur.
     if (`in`.melo.ui.theme.isBrutalDesign()) {
-        return brutalSurface(shape, colors.fill, colors.rim)
+        return brutalPanel(colors.fill)
     }
     val pages = LocalPopupBackdrop.current
     if (pages != null && LocalMeloSurface.current.style != MeloSurfaceStyle.SOLID && isGlassSupported()) {
@@ -301,6 +302,8 @@ fun MeloMenuPopover(
 
     val progress = remember { Animatable(0f) }
     val back = remember { Animatable(0f) }
+    // Neo-Brutalism's opens at one speed, without a spring, and its rows reach its edges.
+    val brutal = `in`.melo.ui.theme.isBrutalDesign()
     val reducedMotion = `in`.melo.presentation.utils.LocalReducedMotion.current
     var showing by remember { mutableStateOf(false) }
     LaunchedEffect(expanded) {
@@ -308,9 +311,11 @@ fun MeloMenuPopover(
             showing = true
             back.snapTo(0f)
             if (reducedMotion) progress.snapTo(1f)
+            else if (brutal) progress.animateTo(1f, tween(BrutalOpenMillis, easing = androidx.compose.animation.core.LinearEasing))
             else progress.animateTo(1f, spring(dampingRatio = MORPH_DAMPING, stiffness = MORPH_STIFFNESS))
         } else if (showing) {
             if (reducedMotion) progress.snapTo(0f)
+            else if (brutal) progress.animateTo(0f, tween(BrutalOpenMillis, easing = androidx.compose.animation.core.LinearEasing))
             else progress.animateTo(0f, tween(MeloMotion.Standard, easing = FastOutLinearInEasing))
             showing = false
         }
@@ -370,8 +375,8 @@ fun MeloMenuPopover(
                             )
                             .meloPopupPanel(MeloMenuShape, frost, colors)
                             .verticalScroll(rememberScrollState())
-                            .padding(vertical = 6.dp),
-                        content = content,
+                            .padding(vertical = if (brutal) 0.dp else 6.dp),
+                        content = { MenuContent(content) },
                     )
                 }
             },
@@ -452,6 +457,16 @@ private data class MenuMorphShape(
     }
 }
 
+/** What a menu carries: rows that draw no shadow of their own under Neo-Brutalism. */
+@Composable
+internal fun ColumnScope.MenuContent(content: @Composable ColumnScope.() -> Unit) {
+    if (`in`.melo.ui.theme.isBrutalDesign()) CompositionLocalProvider(`in`.melo.presentation.brutal.LocalBrutalOnPage provides false) { content() }
+    else content()
+}
+
+/** How long a Neo-Brutalism menu or dialog takes to open. */
+internal const val BrutalOpenMillis = 110
+
 /** The menu's spring: lively, with a little overshoot that [MORPH_SWELL] turns into a swell. */
 private const val MORPH_DAMPING = 0.74f
 private const val MORPH_STIFFNESS = 520f
@@ -527,7 +542,12 @@ fun MeloDialogFrame(
     ) {
         val frost = rememberPopupFrost()
         val progress = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { progress.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 600f)) }
+        val brutal = `in`.melo.ui.theme.isBrutalDesign()
+        val reducedMotion = `in`.melo.presentation.utils.LocalReducedMotion.current
+        LaunchedEffect(Unit) {
+            if (brutal && reducedMotion) progress.snapTo(1f)
+            else progress.animateTo(1f, if (brutal) tween(BrutalOpenMillis) else spring(dampingRatio = 0.8f, stiffness = 600f))
+        }
         PopupWindowEffects(frost, AlertBlur) { progress.value }
         val colors = meloMenuColors()
         val scrim = menuScrimColor()
@@ -555,14 +575,17 @@ fun MeloDialogFrame(
                         .fillMaxWidth()
                         .graphicsLayer {
                             val p = progress.value
-                            val scale = lerp(1.12f, 1f, p)
+                            val scale = if (brutal) 1f else lerp(1.12f, 1f, p)
                             scaleX = scale
                             scaleY = scale
                             alpha = p.coerceIn(0f, 1f)
                         }
-                        .meloPopupPanel(MeloAlertShape, frost, colors),
+                        .then(
+                            if (brutal) Modifier.brutalPanel(colors.fill, `in`.melo.ui.theme.BrutalTokens.ShadowLarge)
+                            else Modifier.meloPopupPanel(MeloAlertShape, frost, colors)
+                        ),
                 ) {
-                    content(colors)
+                    MenuContent { content(colors) }
                 }
             }
         }
@@ -617,12 +640,13 @@ fun MeloAlertDialog(
         )
         return
     }
-    MeloDialogFrame(onDismissRequest, properties, AlertMaxWidth, modifier) { colors ->
+    val brutal = `in`.melo.ui.theme.isBrutalDesign()
+    MeloDialogFrame(onDismissRequest, properties, if (brutal) 360.dp else AlertMaxWidth, modifier) { colors ->
         Column(
             Modifier
                 .weight(1f, fill = false)
                 .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = if (brutal) Alignment.Start else Alignment.CenterHorizontally,
         ) {
             if (icon != null) {
                 CompositionLocalProvider(LocalContentColor provides iconContentColor.orElse(colors.label)) {
@@ -635,13 +659,13 @@ fun MeloAlertDialog(
                     LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(
                         fontSize = MeloTextSize.Title,
                         lineHeight = 22.sp,
-                        fontWeight = if (`in`.melo.ui.theme.isBrutalDesign()) FontWeight.Bold else FontWeight.SemiBold,
+                        fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
-                    ),
+                    ).let { if (brutal) MaterialTheme.typography.headlineSmall else it },
                 ) {
                     Box(
                         Modifier.fillMaxWidth().padding(bottom = if (text != null) 8.dp else 0.dp),
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = if (brutal) Alignment.CenterStart else Alignment.Center,
                     ) { title() }
                 }
             }
@@ -654,22 +678,12 @@ fun MeloAlertDialog(
                 }
             }
         }
-        if (`in`.melo.ui.theme.isBrutalDesign()) {
-            // Neo-Brutalism: the two buttons as blocks side by side under the text, no hairlines.
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (dismissButton != null) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        CompositionLocalProvider(LocalMeloAlertAction provides MeloAlertAction.Dismiss) { dismissButton() }
-                    }
-                }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    CompositionLocalProvider(LocalMeloAlertAction provides MeloAlertAction.Confirm) { confirmButton() }
-                }
-            }
+        if (brutal) {
+            // The way out first, joined to the other under the text.
+            `in`.melo.presentation.brutal.BrutalAnswers(
+                dismiss = dismissButton?.let { button -> { CompositionLocalProvider(LocalMeloAlertAction provides MeloAlertAction.Dismiss) { button() } } },
+                confirm = { CompositionLocalProvider(LocalMeloAlertAction provides MeloAlertAction.Confirm) { confirmButton() } },
+            )
             return@MeloDialogFrame
         }
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))

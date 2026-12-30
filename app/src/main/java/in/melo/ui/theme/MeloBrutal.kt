@@ -8,6 +8,7 @@
  */
 package `in`.melo.ui.theme
 
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -20,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -36,15 +36,14 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.offset
 
 /**
- * The Neo-Brutalism theme's palette: a warm off-white page, black ink, and four loud accents.
+ * The Neo-Brutalism theme's palette: a warm off-white page, black ink, and loud flat colours that
+ * each have one job. Yellow is what plays, or plays when pressed; every tab owns one of the others.
  * Every colour the theme draws comes from here, through [brutalColorScheme], so a screen asks
  * the colour scheme for a role and never names one of these itself.
  */
@@ -54,82 +53,76 @@ object BrutalPalette {
     val PaperRaised = Color(0xFFFFFFFF)
     val PaperSunk = Color(0xFFFFF0CC)
     val Yellow = Color(0xFFFFD84D)
-    val Cobalt = Color(0xFF2F5BFF)
     val Lime = Color(0xFFB8F23E)
     val Coral = Color(0xFFFF6B3D)
+    val Sky = Color(0xFF7FB2FF)
+    val Lilac = Color(0xFFC3A6FF)
     val Red = Color(0xFFD1213B)
+    val SecondInk = Color(0xFF4A4438)
 
     // The dark variant: warm near-black paper and cream ink.
     val NightPaper = Color(0xFF16140F)
     val NightRaised = Color(0xFF24211A)
     val NightInk = Color(0xFFFFF3DA)
-    val NightCobalt = Color(0xFF5B7FFF)
+    val NightSunk = Color(0xFF2E2A20)
+    val NightSecondInk = Color(0xFFCFC4A8)
+    val NightShadow = Color(0xFF7A7058)
+    val NightRed = Color(0xFFFF8A7A)
 }
 
 /**
  * The Neo-Brutalism theme's border, shadow, corner and press tokens. Borders are thick and
- * solid; shadows are offset blocks of the ink colour with no blur; corners are only slightly
- * rounded; a press pushes a control down into its own shadow.
+ * solid; shadows are offset blocks with no blur; corners are square; a press pushes a loose
+ * block down into its own shadow.
  */
 object BrutalTokens {
-    /** The border round every card, button, field and container. */
+    /** The line round a block, and between the cells inside it. */
     val Border: Dp = 2.dp
 
-    /** A thinner rule, for dividers inside a bordered container. */
-    val Rule: Dp = 1.5.dp
+    /** The line round the largest panels: a title band, the player's panels and covers. */
+    val Heavy: Dp = 3.dp
 
-    /** Hard shadow offsets (right and down), from small controls to the player's artwork. */
+    /** A divider inside a container drawn by a shared component. */
+    val Rule: Dp = 2.dp
+
+    /** Hard shadow offsets (right and down), from small controls to a page's main cover. */
     val ShadowSmall: Dp = 2.dp
-    val Shadow: Dp = 3.dp
-    val ShadowLarge: Dp = 5.dp
+    val Shadow: Dp = 4.dp
+    val ShadowLarge: Dp = 6.dp
 
-    /** Corner steps: friendly rectangles, rounded enough to feel handmade rather than harsh. */
-    val CornerSmall: Dp = 6.dp
-    val Corner: Dp = 10.dp
-    val CornerLarge: Dp = 16.dp
-
-    /** Corners at or above this are Melo's "make it round" radii, and stay round. */
-    val RoundFrom: Dp = 48.dp
+    /** The one corner of the theme. */
+    val Corner: Dp = 0.dp
 
     /** How long a press takes to sink into the shadow and come back: quick and mechanical. */
     const val PressMillis = 70
 
-    private val steps = listOf(0.dp, CornerSmall, Corner, CornerLarge)
+    /** Every corner Melo set by eye becomes the theme's own. */
+    @Suppress("UNUSED_PARAMETER")
+    fun snap(corner: Dp): Dp = Corner
 
-    /**
-     * A corner Melo set by eye, on the Neo-Brutalism scale: the nearest of 0, 6, 10 and 16dp,
-     * a tie taking the smaller, so every surface reads as a slightly rounded rectangle.
-     */
-    fun snap(corner: Dp): Dp = steps.minBy { kotlin.math.abs(it.value - corner.value) }
-
-    /** The shape for a corner Melo asked for: round where Melo made it round, else [snap]ped. */
-    fun shape(corner: Dp): CornerBasedShape =
-        if (corner >= RoundFrom) RoundedCornerShape(percent = 50) else RoundedCornerShape(snap(corner))
+    /** The shape for a corner Melo asked for. Pictures of people ask for a circle by name and keep it. */
+    @Suppress("UNUSED_PARAMETER")
+    fun shape(corner: Dp): CornerBasedShape = RoundedCornerShape(Corner)
 
     /** Material's shape roles in this theme. */
-    val shapes: Shapes = Shapes(
-        extraSmall = RoundedCornerShape(CornerSmall),
-        small = RoundedCornerShape(CornerSmall),
-        medium = RoundedCornerShape(Corner),
-        large = RoundedCornerShape(Corner),
-        extraLarge = RoundedCornerShape(CornerLarge),
-    )
+    val shapes: Shapes = RoundedCornerShape(Corner).let { Shapes(it, it, it, it, it) }
 }
 
 /**
  * The Neo-Brutalism colour scheme. The ink (borders, shadows and text) is [ColorScheme.outline]
- * and [ColorScheme.onSurface]; the accents live in the container roles so a filled control is
- * yellow, lime or coral with ink on it; [ColorScheme.primary] is cobalt (yellow in the dark),
- * which reads as text on the page in both.
+ * and [ColorScheme.onSurface]; [ColorScheme.primary] is the ink too, since a chosen control is a
+ * solid ink block; [ColorScheme.primaryContainer] is yellow, for what plays. The tabs' own
+ * colours are not roles: see [BrutalPalette].
  */
 fun brutalColorScheme(dark: Boolean): ColorScheme = if (dark) BrutalDarkColorScheme else BrutalLightColorScheme
 
 /**
- * The player page: the app's paper with ink, its accent kept for the play button. The page is
- * drawn from primaryContainer, so that becomes the paper.
+ * The player page with no colour from the cover: yellow with ink by day, so the mini player opens
+ * into the same yellow, and the dark page at night. The page is drawn from primaryContainer.
  */
 fun brutalPlayerScheme(dark: Boolean): ColorScheme = brutalColorScheme(dark).let {
-    it.copy(primaryContainer = it.background, onPrimaryContainer = it.onBackground)
+    val page = if (dark) it.background else BrutalPalette.Yellow
+    it.copy(primaryContainer = page, onPrimaryContainer = it.onBackground, background = page)
 }
 
 /**
@@ -176,6 +169,16 @@ fun brutalReadablePage(page: Color, dark: Boolean): Color {
     return shade
 }
 
+/** [ink] at 62% over [page], or as much more as it takes to stay readable as large text on a cover's colour. */
+fun brutalQuietInk(page: Color, ink: Color): Color {
+    var share = 0.62f
+    while (share < 1f && contrastRatio(ink.copy(alpha = share).compositeOver(page), page) < BrutalQuietContrast) share += 0.04f
+    return ink.copy(alpha = share.coerceAtMost(1f))
+}
+
+/** What a lyric that is not being sung keeps at least; large text needs 3. */
+const val BrutalQuietContrast = 3.5f
+
 /** The WCAG contrast ratio between two opaque colours, from 1 to 21. */
 internal fun contrastRatio(a: Color, b: Color): Float {
     val la = a.luminance()
@@ -194,20 +197,20 @@ fun brutalMiniPlayerScheme(): ColorScheme = BrutalLightColorScheme.copy(
 )
 
 private val BrutalLightColorScheme = lightColorScheme(
-    primary = BrutalPalette.Cobalt, onPrimary = Color.White,
+    primary = BrutalPalette.Ink, onPrimary = BrutalPalette.Paper,
     primaryContainer = BrutalPalette.Yellow, onPrimaryContainer = BrutalPalette.Ink,
     inversePrimary = BrutalPalette.Yellow,
     secondary = BrutalPalette.Ink, onSecondary = BrutalPalette.Paper,
-    secondaryContainer = BrutalPalette.Lime, onSecondaryContainer = BrutalPalette.Ink,
-    tertiary = Color(0xFFB8321E), onTertiary = Color.White,
-    tertiaryContainer = BrutalPalette.Coral, onTertiaryContainer = BrutalPalette.Ink,
+    secondaryContainer = BrutalPalette.PaperSunk, onSecondaryContainer = BrutalPalette.Ink,
+    tertiary = BrutalPalette.Ink, onTertiary = BrutalPalette.Paper,
+    tertiaryContainer = BrutalPalette.PaperSunk, onTertiaryContainer = BrutalPalette.Ink,
     background = BrutalPalette.Paper, onBackground = BrutalPalette.Ink,
     surface = BrutalPalette.Paper, onSurface = BrutalPalette.Ink,
-    surfaceVariant = BrutalPalette.PaperSunk, onSurfaceVariant = Color(0xFF4A4438),
+    surfaceVariant = BrutalPalette.PaperSunk, onSurfaceVariant = BrutalPalette.SecondInk,
     surfaceTint = Color.Transparent,
     inverseSurface = BrutalPalette.Ink, inverseOnSurface = BrutalPalette.Paper,
     error = BrutalPalette.Red, onError = Color.White,
-    errorContainer = BrutalPalette.Coral, onErrorContainer = BrutalPalette.Ink,
+    errorContainer = BrutalPalette.PaperRaised, onErrorContainer = BrutalPalette.Red,
     outline = BrutalPalette.Ink, outlineVariant = Color(0xFFD8CCAE),
     scrim = BrutalPalette.Ink,
     surfaceBright = BrutalPalette.PaperRaised, surfaceDim = BrutalPalette.PaperSunk,
@@ -223,20 +226,20 @@ private val BrutalLightColorScheme = lightColorScheme(
 )
 
 private val BrutalDarkColorScheme = darkColorScheme(
-    primary = BrutalPalette.Yellow, onPrimary = BrutalPalette.Ink,
+    primary = BrutalPalette.NightInk, onPrimary = BrutalPalette.NightPaper,
     primaryContainer = BrutalPalette.Yellow, onPrimaryContainer = BrutalPalette.Ink,
-    inversePrimary = BrutalPalette.Cobalt,
+    inversePrimary = BrutalPalette.Yellow,
     secondary = BrutalPalette.NightInk, onSecondary = BrutalPalette.NightPaper,
-    secondaryContainer = BrutalPalette.Lime, onSecondaryContainer = BrutalPalette.Ink,
-    tertiary = BrutalPalette.Coral, onTertiary = BrutalPalette.Ink,
-    tertiaryContainer = BrutalPalette.Coral, onTertiaryContainer = BrutalPalette.Ink,
+    secondaryContainer = BrutalPalette.NightSunk, onSecondaryContainer = BrutalPalette.NightInk,
+    tertiary = BrutalPalette.NightInk, onTertiary = BrutalPalette.NightPaper,
+    tertiaryContainer = BrutalPalette.NightSunk, onTertiaryContainer = BrutalPalette.NightInk,
     background = BrutalPalette.NightPaper, onBackground = BrutalPalette.NightInk,
     surface = BrutalPalette.NightPaper, onSurface = BrutalPalette.NightInk,
-    surfaceVariant = Color(0xFF2E2A20), onSurfaceVariant = Color(0xFFD3C8AE),
+    surfaceVariant = BrutalPalette.NightSunk, onSurfaceVariant = BrutalPalette.NightSecondInk,
     surfaceTint = Color.Transparent,
     inverseSurface = BrutalPalette.NightInk, inverseOnSurface = BrutalPalette.NightPaper,
-    error = BrutalPalette.Coral, onError = BrutalPalette.Ink,
-    errorContainer = BrutalPalette.Coral, onErrorContainer = BrutalPalette.Ink,
+    error = BrutalPalette.NightRed, onError = BrutalPalette.Ink,
+    errorContainer = BrutalPalette.NightRaised, onErrorContainer = BrutalPalette.NightRed,
     outline = BrutalPalette.NightInk, outlineVariant = Color(0xFF4A4436),
     scrim = Color.Black,
     surfaceBright = Color(0xFF302C22), surfaceDim = BrutalPalette.NightPaper,
@@ -249,24 +252,6 @@ private val BrutalDarkColorScheme = darkColorScheme(
     onSecondaryFixed = BrutalPalette.Ink, onSecondaryFixedVariant = BrutalPalette.Ink,
     tertiaryFixed = BrutalPalette.Coral, tertiaryFixedDim = BrutalPalette.Coral,
     onTertiaryFixed = BrutalPalette.Ink, onTertiaryFixedVariant = BrutalPalette.Ink,
-)
-
-/**
- * The Neo-Brutalism type scale: Melo's own sizes and font, set heavier and tighter, so headings
- * are bold and confident without shouting. Running text keeps its weight so it stays easy to read.
- */
-fun brutalTypography(base: Typography): Typography = base.copy(
-    displayLarge = base.displayLarge.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
-    displayMedium = base.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp),
-    displaySmall = base.displaySmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp),
-    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp),
-    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp),
-    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
-    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
-    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.Bold),
-    titleSmall = base.titleSmall.copy(fontWeight = FontWeight.Bold),
-    labelLarge = base.labelLarge.copy(fontWeight = FontWeight.Bold),
-    labelSmall = base.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
 )
 
 /** The ink borders and shadows are drawn in: black on the light paper, cream on the dark. */
@@ -320,10 +305,12 @@ fun Modifier.brutalBox(
     fill: Color? = null,
     shadow: Dp = BrutalTokens.Shadow,
     interactionSource: InteractionSource? = null,
+    shadowColor: Color? = null,
 ): Modifier = composed {
     val ink = brutalInk()
+    val behind = shadowColor ?: if (ink.luminance() > 0.5f) BrutalPalette.NightShadow else ink
     val ground = fill ?: MaterialTheme.colorScheme.surfaceContainer
-    if (interactionSource == null) return@composed brutalSurface(shape, ground, ink, shadow = shadow)
+    if (interactionSource == null) return@composed brutalSurface(shape, ground, ink, behind, shadow)
     val pressed by interactionSource.collectIsPressedAsState()
     val reduced = `in`.melo.presentation.utils.LocalReducedMotion.current
     val sink by animateDpAsState(
@@ -332,7 +319,7 @@ fun Modifier.brutalBox(
         label = "brutalPress",
     )
     offset { IntOffset(sink.roundToPx(), sink.roundToPx()) }
-        .brutalSurface(shape, ground, ink, shadow = shadow - sink)
+        .brutalSurface(shape, ground, ink, behind, shadow - sink)
 }
 
 /**

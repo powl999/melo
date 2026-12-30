@@ -61,6 +61,12 @@ fun MeloLargeTopBar(
         )
         return
     }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        // The band stays where it is, so scrolling must not wait for a bar to fold.
+        androidx.compose.runtime.SideEffect { scrollBehavior.state.heightOffsetLimit = 0f }
+        `in`.melo.presentation.brutal.BrutalPageBand(title, modifier, navigation = { navigationIcon() }, actions = actions)
+        return
+    }
     val colors = MaterialTheme.colorScheme
     // Neo-Brutalism rules the collapsed bar off with a full ink line instead of a hairline.
     val brutal = `in`.melo.ui.theme.isBrutalDesign()

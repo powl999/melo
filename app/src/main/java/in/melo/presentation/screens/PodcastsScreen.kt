@@ -8,6 +8,9 @@
  */
 package `in`.melo.presentation.screens
 
+import `in`.melo.presentation.components.ListScrollBar
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
 import `in`.melo.sharedui.components.longPressMenuClickable
 import `in`.melo.presentation.components.MeloTopBar
 import `in`.melo.presentation.components.MeloPullToRefreshBox
@@ -71,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import `in`.melo.MeloModel
+import `in`.melo.presentation.components.underBar
 import `in`.melo.R
 import `in`.melo.data.Music
 import `in`.melo.data.youtube.YTM_PODCAST_PREFIX
@@ -151,46 +155,61 @@ fun PodcastsScreen(model: MeloModel, navController: NavHostController, paddingVa
     val visibleShelves = if (showingSearch) searchShelves else feed?.shelves.orEmpty()
     val bottomPadding = paddingValues.calculateBottomPadding() + 38.dp + if (hasSong) MiniPlayerHeight else 0.dp
 
-    // The title scrolls away with the page rather than staying as a filled bar over
-    // it, leaving only a soft fade under the status bar.
+    // The title and the buttons stay: clear at the top, the page blurred behind them once it scrolls.
+    val fixedBar = `in`.melo.ui.theme.isMaterialDesign() || `in`.melo.ui.theme.isBrutalDesign()
+    val brutal = `in`.melo.ui.theme.isBrutalDesign()
+    val barPage = `in`.melo.presentation.components.rememberBarBackdrop()
     val topBarScroll = `in`.melo.presentation.components.rememberScrolledUnder()
+    val tabBar: @Composable () -> Unit = {
+        HomeGradientTopBar(
+            tab = Screen.Podcasts.route,
+            onSettingsClick = { navController.navigateSafely(Screen.Settings.route) },
+            onHistoryClick = { navController.navigateSafely(Screen.History.route) },
+            profileImageUrl = youtubeAccount?.photoUrl,
+            spotifyConnected = discovery.spotifyEnabled,
+            spotifyProfile = spotifyProfile,
+            onProfileClick = { navController.navigateSafely(Screen.SettingsCategory.createRoute("account")) },
+            transparentContainer = true,
+            // Podcasts has no options of its own, so the button is Settings itself, not a menu holding only it.
+            settingsButtonDirect = true,
+            title = stringResource(R.string.podcasts_title),
+            below = if (brutal) ({
+                `in`.melo.presentation.brutal.BrutalField(
+                    query, { query = it }, stringResource(R.string.podcasts_search_hint), Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 13.dp),
+                )
+            }) else null,
+        )
+    }
     Scaffold(
-        modifier = Modifier.fillMaxSize().nestedScroll(topBarScroll.connection),
+        modifier = Modifier.fillMaxSize().then(if (fixedBar) Modifier else Modifier.nestedScroll(topBarScroll.connection)),
         containerColor = `in`.melo.presentation.components.pageBackground(),
         topBar = {
-            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(0, topBarScroll.offsetPx.toInt()) }) {
-            HomeGradientTopBar(
-                onSettingsClick = { navController.navigateSafely(Screen.Settings.route) },
-                onHistoryClick = { navController.navigateSafely(Screen.History.route) },
-                profileImageUrl = youtubeAccount?.photoUrl,
-                spotifyConnected = discovery.spotifyEnabled,
-                spotifyProfile = spotifyProfile,
-                onProfileClick = { navController.navigateSafely(Screen.SettingsCategory.createRoute("account")) },
-                transparentContainer = true,
-                // Podcasts has no options of its own, so the button is Settings itself, not a menu holding only it.
-                settingsButtonDirect = true,
-                title = stringResource(R.string.podcasts_title),
-            )
-            }
-            `in`.melo.presentation.components.StatusBarFade { topBarScroll.fraction }
+            if (brutal) `in`.melo.presentation.brutal.BrutalStatusStrip(
+                `in`.melo.presentation.brutal.brutalTabColor(Screen.Podcasts.route), { listState.canScrollBackward },
+            ) else if (fixedBar) tabBar() else `in`.melo.presentation.components.StayingBar(topBarScroll, barPage, tabBar)
         },
     ) { innerPadding ->
         MeloPullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { model.refreshPodcastFeed() },
-            modifier = Modifier.fillMaxSize().background(`in`.melo.presentation.components.pageBackground()),
+            modifier = Modifier.fillMaxSize().background(`in`.melo.presentation.components.pageBackground()).then(if (fixedBar) Modifier else Modifier.underBar(barPage)),
             indicatorTop = innerPadding.calculateTopPadding(),
         ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding() + 12.dp,
+                    top = if (brutal) 0.dp else innerPadding.calculateTopPadding() + 12.dp,
                     bottom = bottomPadding,
                 ),
-                verticalArrangement = Arrangement.spacedBy(MeloLayout.SectionGap),
+                verticalArrangement = Arrangement.spacedBy(if (brutal) `in`.melo.presentation.brutal.BrutalSectionGap else MeloLayout.SectionGap),
             ) {
-                item(key = "podcasts_header") {
+                if (brutal) item(key = "podcasts_header") {
+                    Column {
+                        tabBar()
+                        if (!showingSearch && settings.audiobooksEnabled) AudiobooksEntry { navController.navigateSafely(Screen.Audiobooks.route) }
+                    }
+                } else item(key = "podcasts_header") {
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = MeloLayout.PageGutter),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -309,6 +328,14 @@ fun PodcastsScreen(model: MeloModel, navController: NavHostController, paddingVa
 /** The way into LibriVox's free audiobooks, which sit beside the podcasts as spoken word. */
 @Composable
 private fun AudiobooksEntry(onClick: () -> Unit) {
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalEntryRow(MeloIcons.LibraryMusic, stringResource(R.string.audiobooks_title), stringResource(R.string.audiobooks_entry_subtitle), onClick)
+        return
+    }
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GoogleEntryRow(MeloIcons.LibraryMusic, stringResource(R.string.audiobooks_title), stringResource(R.string.audiobooks_entry_subtitle), onClick)
+        return
+    }
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -339,7 +366,21 @@ private fun PodcastShelfSection(
     onPlayEpisode: (Music) -> Unit,
     onLongPress: (Music) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(MeloLayout.Space3)) {
+    if (`in`.melo.ui.theme.isBrutalDesign() && !shelf.episodes) {
+        val open by androidx.compose.runtime.rememberUpdatedState(onOpenShow)
+        val hold by androidx.compose.runtime.rememberUpdatedState(onLongPress)
+        val cards = remember(shelf) {
+            shelf.items.distinctBy(Music::id).map { item ->
+                `in`.melo.presentation.brutal.BrutalCard(item.id, item.title, item.subtitle, item.imageUrl, icon = MeloIcons.Mic, onClick = { open(item) }, onLongClick = { hold(item) })
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(`in`.melo.presentation.brutal.BrutalHeadingGap)) {
+            `in`.melo.presentation.brutal.BrutalHeading(shelf.title)
+            `in`.melo.presentation.brutal.BrutalShelf(cards)
+        }
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(if (`in`.melo.ui.theme.isBrutalDesign()) `in`.melo.presentation.brutal.BrutalHeadingGap else MeloLayout.Space3)) {
         `in`.melo.presentation.components.MeloSectionHeader(shelf.title)
         LazyRow(
             contentPadding = PaddingValues(horizontal = MeloLayout.PageGutter),
@@ -365,6 +406,14 @@ private fun PodcastCard(
     onClick: () -> Unit,
     onLongPress: () -> Unit,
 ) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GooglePodcastCard(item, episode, onClick, onLongPress)
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalEpisodeCard(item.title, episodeLine(item), item.imageUrl, onClick, onLongPress)
+        return
+    }
     val interactions = remember { MutableInteractionSource() }
     val titleBlockHeight = with(LocalDensity.current) { 44.sp.toDp() }
     val subtitleBlockHeight = with(LocalDensity.current) { 40.sp.toDp() }
@@ -465,6 +514,106 @@ fun PodcastDetailScreen(model: MeloModel, navController: NavHostController, brow
             term.isEmpty() || episode.title.lowercase(Locale.ROOT).contains(term)
         }
     }
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val settings by ui.settings.collectAsStateWithLifecycle()
+        val dark = `in`.melo.ui.theme.LocalMeloDarkTheme.current
+        val palette = rememberPagePalette(podcast?.item?.imageUrl.takeIf { settings.detailPageTint }, dark)
+        MaterialTheme(colorScheme = pageScheme(palette, settings.detailPageTint, dark)) {
+            MeloPullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = { retry += 1 },
+                modifier = Modifier.fillMaxSize(),
+                indicatorTop = 88.dp,
+            ) {
+                `in`.melo.presentation.material.GoogleDetailPage(
+                    title = podcast?.item?.title ?: stringResource(R.string.podcasts_title),
+                    listState = listState,
+                    onBack = { navController.navigateUp() },
+                    bottomPadding = MiniPlayerHeight + 24.dp,
+                    header = {
+                        podcast?.item?.let { `in`.melo.presentation.material.GoogleCoverHeader(it.imageUrl, it.title, it.subtitle, "") }
+                    },
+                ) {
+                    val show = podcast
+                    if (show != null) {
+                        item(key = "podcast_episodes_title") { `in`.melo.presentation.material.GoogleSectionHeader(stringResource(R.string.podcasts_episodes)) }
+                        item(key = "podcast_episode_search") {
+                            `in`.melo.presentation.material.GoogleSearchField(episodeQuery, { episodeQuery = it }, stringResource(R.string.podcasts_search_episode_hint),
+                                Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp))
+                        }
+                        itemsIndexed(visibleEpisodes, key = { index, item -> "${item.id}:$index" }) { index, episode ->
+                            `in`.melo.presentation.components.RowSlot(index, visibleEpisodes.size) {
+                                `in`.melo.presentation.material.GoogleArtworkRow(
+                                    episode.title, episodeLine(episode), episode.imageUrl,
+                                    { ui.playItem(episode) }, onLongClick = { optionsFor = episode }, subtitleLines = 2,
+                                ) {
+                                    `in`.melo.presentation.material.GoogleIconButton({ ui.playItem(episode) }) { Icon(MeloIcons.PlayArrow, stringResource(R.string.podcasts_play_episode)) }
+                                }
+                            }
+                        }
+                        if (visibleEpisodes.isEmpty() && !loading) item(key = "podcast_no_episodes") {
+                            `in`.melo.presentation.material.GoogleStateView(MeloIcons.Search, stringResource(if (show.episodes.isEmpty()) R.string.podcasts_no_episodes else R.string.podcasts_no_episode_matches))
+                        }
+                    } else if (error != null) item(key = "podcast_error") {
+                        ListeningStatusCard(
+                            title = stringResource(R.string.podcasts_load_error_title),
+                            message = error.orEmpty(),
+                            action = stringResource(R.string.podcasts_retry),
+                            onAction = { retry += 1 },
+                        )
+                    } else item(key = "podcast_loading") { `in`.melo.presentation.material.GoogleRowSkeleton(6) }
+                }
+            }
+        }
+        MusicOptionsHost(ui, navController, optionsFor) { optionsFor = null }
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val settings by ui.settings.collectAsStateWithLifecycle()
+        val palette = rememberPagePalette(podcast?.item?.imageUrl.takeIf { settings.detailPageTint }, `in`.melo.ui.theme.LocalMeloDarkTheme.current)
+        MeloPullToRefreshBox(
+            isRefreshing = refreshing, onRefresh = { retry += 1 }, modifier = Modifier.fillMaxSize(),
+            indicatorTop = 56.dp + androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+        ) {
+            `in`.melo.presentation.brutal.BrutalDetailPage(
+                title = podcast?.item?.title ?: stringResource(R.string.podcasts_title),
+                pair = `in`.melo.presentation.brutal.brutalCoverBand(palette.seed.takeIf { settings.detailPageTint }),
+                listState = listState,
+                onBack = { navController.navigateUp() },
+                bottomPadding = MiniPlayerHeight + 24.dp,
+                header = { podcast?.item?.let { `in`.melo.presentation.brutal.BrutalCoverHeader(it.imageUrl, it.title, it.subtitle, "") } },
+            ) {
+                val show = podcast
+                if (show != null) {
+                    item(key = "podcast_episodes_title") { `in`.melo.presentation.brutal.BrutalHeading(stringResource(R.string.podcasts_episodes), Modifier.padding(top = 10.dp)) }
+                    item(key = "podcast_episode_search") {
+                        `in`.melo.presentation.brutal.BrutalField(episodeQuery, { episodeQuery = it }, stringResource(R.string.podcasts_search_episode_hint),
+                            Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp))
+                    }
+                    itemsIndexed(visibleEpisodes, key = { index, item -> "${item.id}:$index" }) { index, episode ->
+                        `in`.melo.presentation.components.RowSlot(index, visibleEpisodes.size) {
+                            `in`.melo.presentation.brutal.BrutalArtworkRow(
+                                episode.title, episodeLine(episode), episode.imageUrl, { ui.playItem(episode) },
+                                onLongClick = { optionsFor = episode }, subtitleLines = 2,
+                            ) { `in`.melo.presentation.brutal.BareKey(MeloIcons.PlayArrow, stringResource(R.string.podcasts_play_episode), { ui.playItem(episode) }) }
+                        }
+                    }
+                    if (visibleEpisodes.isEmpty() && !loading) item(key = "podcast_no_episodes") {
+                        `in`.melo.presentation.brutal.BrutalStateView(MeloIcons.Search, stringResource(if (show.episodes.isEmpty()) R.string.podcasts_no_episodes else R.string.podcasts_no_episode_matches))
+                    }
+                } else if (error != null) item(key = "podcast_error") {
+                    `in`.melo.presentation.brutal.BrutalStateView(
+                        MeloIcons.Mic, stringResource(R.string.podcasts_load_error_title), message = error.orEmpty(),
+                        action = stringResource(R.string.podcasts_retry), onAction = { retry += 1 },
+                    )
+                } else item(key = "podcast_loading") { `in`.melo.presentation.brutal.BrutalRowSkeleton(6) }
+            }
+        }
+        MusicOptionsHost(ui, navController, optionsFor) { optionsFor = null }
+        return
+    }
     `in`.melo.presentation.components.MeloPageScaffold(
         topBar = {
             MeloTopBar(
@@ -487,78 +636,83 @@ fun PodcastDetailScreen(model: MeloModel, navController: NavHostController, brow
             modifier = Modifier.fillMaxSize(),
             indicatorTop = innerPadding.calculateTopPadding(),
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = MeloLayout.PageGutter,
-                    end = MeloLayout.PageGutter,
-                    top = innerPadding.calculateTopPadding() + 12.dp,
-                    bottom = 38.dp + MiniPlayerHeight,
-                ),
-                verticalArrangement = Arrangement.spacedBy(MeloLayout.Space4),
-            ) {
-                podcast?.let { show ->
-                    item(key = "podcast_info") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space4), verticalAlignment = Alignment.CenterVertically) {
-                            SmartImage(
-                                model = show.item.imageUrl,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                shape = MeloLayout.ArtworkShape,
-                                modifier = Modifier.size(108.dp),
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            Box(Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = MeloLayout.PageGutter,
+                        end = MeloLayout.PageGutter,
+                        top = innerPadding.calculateTopPadding() + 12.dp,
+                        bottom = 38.dp + MiniPlayerHeight,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(MeloLayout.Space4),
+                ) {
+                    podcast?.let { show ->
+                        item(key = "podcast_info") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space4), verticalAlignment = Alignment.CenterVertically) {
+                                SmartImage(
+                                    model = show.item.imageUrl,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    shape = MeloLayout.ArtworkShape,
+                                    modifier = Modifier.size(108.dp),
+                                )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2)) {
+                                    Text(show.item.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                    Text(show.item.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                        item(key = "podcast_episodes_title") {
+                            Text(stringResource(R.string.podcasts_episodes), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        }
+                        item(key = "podcast_episode_search") {
+                            MeloTextField(
+                                value = episodeQuery,
+                                onValueChange = { episodeQuery = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                shape = CircleShape,
+                                leadingIcon = { Icon(MeloIcons.Search, contentDescription = null) },
+                                trailingIcon = if (episodeQuery.isNotEmpty()) {
+                                    { `in`.melo.presentation.components.MeloRowIconButton(onClick = { episodeQuery = "" }) { Icon(MeloIcons.Close, stringResource(R.string.action_cancel)) } }
+                                } else null,
+                                placeholder = { Text(stringResource(R.string.podcasts_search_episode_hint)) },
                             )
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2)) {
-                                Text(show.item.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                Text(show.item.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        }
+                        itemsIndexed(visibleEpisodes, key = { index, item -> "${item.id}:$index" }) { _, episode ->
+                            PodcastEpisodeRow(
+                                episode = episode,
+                                onClick = { ui.playItem(episode) },
+                                onLongPress = { optionsFor = episode },
+                            )
+                        }
+                        if (show.episodes.isEmpty() && !loading) {
+                            item(key = "podcast_no_episodes") {
+                                Text(stringResource(R.string.podcasts_no_episodes), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        } else if (show.episodes.isNotEmpty() && visibleEpisodes.isEmpty()) {
+                            item(key = "podcast_no_episode_matches") {
+                                Text(stringResource(R.string.podcasts_no_episode_matches), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
-                    item(key = "podcast_episodes_title") {
-                        Text(stringResource(R.string.podcasts_episodes), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    if (loading && podcast == null) item(key = "podcast_loading") {
+                        ListeningShelfPlaceholder(label = stringResource(R.string.podcasts_loading_show))
                     }
-                    item(key = "podcast_episode_search") {
-                        MeloTextField(
-                            value = episodeQuery,
-                            onValueChange = { episodeQuery = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            shape = CircleShape,
-                            leadingIcon = { Icon(MeloIcons.Search, contentDescription = null) },
-                            trailingIcon = if (episodeQuery.isNotEmpty()) {
-                                { `in`.melo.presentation.components.MeloRowIconButton(onClick = { episodeQuery = "" }) { Icon(MeloIcons.Close, stringResource(R.string.action_cancel)) } }
-                            } else null,
-                            placeholder = { Text(stringResource(R.string.podcasts_search_episode_hint)) },
+                    if (error != null && podcast == null) item(key = "podcast_error") {
+                        ListeningStatusCard(
+                            title = stringResource(R.string.podcasts_load_error_title),
+                            message = error.orEmpty(),
+                            action = stringResource(R.string.podcasts_retry),
+                            onAction = { retry += 1 },
                         )
                     }
-                    itemsIndexed(visibleEpisodes, key = { index, item -> "${item.id}:$index" }) { _, episode ->
-                        PodcastEpisodeRow(
-                            episode = episode,
-                            onClick = { ui.playItem(episode) },
-                            onLongPress = { optionsFor = episode },
-                        )
-                    }
-                    if (show.episodes.isEmpty() && !loading) {
-                        item(key = "podcast_no_episodes") {
-                            Text(stringResource(R.string.podcasts_no_episodes), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    } else if (show.episodes.isNotEmpty() && visibleEpisodes.isEmpty()) {
-                        item(key = "podcast_no_episode_matches") {
-                            Text(stringResource(R.string.podcasts_no_episode_matches), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
                 }
-                if (loading && podcast == null) item(key = "podcast_loading") {
-                    ListeningShelfPlaceholder(label = stringResource(R.string.podcasts_loading_show))
-                }
-                if (error != null && podcast == null) item(key = "podcast_error") {
-                    ListeningStatusCard(
-                        title = stringResource(R.string.podcasts_load_error_title),
-                        message = error.orEmpty(),
-                        action = stringResource(R.string.podcasts_retry),
-                        onAction = { retry += 1 },
-                    )
-                }
+                ListScrollBar(listState, top = innerPadding.calculateTopPadding(), bottom = MiniPlayerHeight)
             }
         }
     }
@@ -605,3 +759,8 @@ private fun PodcastEpisodeRow(episode: Music, onClick: () -> Unit, onLongPress: 
 private fun PlayerViewModel.stablePlayerStateHasSongForPodcasts() = remember(this) {
     derivedHasSong
 }.collectAsStateWithLifecycle()
+
+/** An episode's show and length on one line. Either can arrive with a separator of its own at its end. */
+internal fun episodeLine(item: Music): String =
+    listOf(item.subtitle, item.note).map { part -> part.trim { it.isWhitespace() || it == '•' || it == '·' } }
+        .filter(String::isNotEmpty).joinToString(" · ")

@@ -55,7 +55,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import `in`.melo.ui.theme.brutalBox
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -137,8 +136,19 @@ object TourAnchors {
 }
 
 /** Marks a control as one the first-run tour points at; see [OnboardingHost]. */
-fun Modifier.tourAnchor(target: TourTarget): Modifier =
-    onGloballyPositioned { TourAnchors.bounds[target] = it.boundsInRoot() }
+fun Modifier.tourAnchor(target: TourTarget): Modifier = this then TourAnchorElement(target)
+
+/** Equal from one recomposition to the next, so marking a control does not keep it from being skipped. */
+private data class TourAnchorElement(val target: TourTarget) : androidx.compose.ui.node.ModifierNodeElement<TourAnchorNode>() {
+    override fun create() = TourAnchorNode(target)
+    override fun update(node: TourAnchorNode) { node.target = target }
+}
+
+private class TourAnchorNode(var target: TourTarget) : Modifier.Node(), androidx.compose.ui.node.GlobalPositionAwareModifierNode {
+    override fun onGloballyPositioned(coordinates: androidx.compose.ui.layout.LayoutCoordinates) {
+        TourAnchors.bounds[target] = coordinates.boundsInRoot()
+    }
+}
 
 /**
  * Melo's first run, over the app itself: whether to share usage statistics, a welcome with the
@@ -367,7 +377,7 @@ private fun CardIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
         modifier = Modifier
             .padding(bottom = 14.dp)
             .size(52.dp)
-            .clip(CircleShape)
+            .clip(MeloLayout.PillShape)
             .background(primary.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
     ) {
@@ -381,23 +391,7 @@ private fun PrimaryButton(label: String, onClick: () -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
     val ink = if (primary.luminance() > 0.5f) Color.Black else Color.White
     if (`in`.melo.ui.theme.isBrutalDesign()) {
-        // Neo-Brutalism: the accent block with the ink border and the hard shadow it sinks into.
-        val fill = MaterialTheme.colorScheme.primaryContainer
-        val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(PRIMARY_BUTTON_HEIGHT)
-                .brutalBox(RoundedCornerShape(`in`.melo.ui.theme.BrutalTokens.Corner), fill, interactionSource = press)
-                .clickable(interactionSource = press, indication = null, role = Role.Button, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                label,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = MeloTextSize.Title, fontWeight = FontWeight.Bold),
-                color = `in`.melo.ui.theme.brutalContentOn(fill),
-            )
-        }
+        `in`.melo.presentation.brutal.BrutalButton(label, onClick, Modifier.fillMaxWidth(), `in`.melo.presentation.brutal.BrutalFill.PLAY)
         return
     }
     Box(

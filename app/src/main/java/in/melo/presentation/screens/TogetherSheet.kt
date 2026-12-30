@@ -607,9 +607,16 @@ private fun Context.findActivity(): Activity? {
 
 @Composable
 private fun Hero(title: String, subtitle: String) {
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        Column(Modifier.fillMaxWidth()) {
+            `in`.melo.presentation.brutal.StretchText(title, `in`.melo.ui.theme.BrutalNames.Large, Modifier.fillMaxWidth(), twoLines = true, heading = true)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondaryLabel)
+        }
+        return
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space3)) {
         Box(
-            Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+            Modifier.size(52.dp).clip(MeloLayout.PillShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(meloPainter(R.drawable.rounded_group_24), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
@@ -625,7 +632,8 @@ private fun Hero(title: String, subtitle: String) {
 @Composable
 private fun Section(title: String, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.label,
+        if (`in`.melo.ui.theme.isBrutalDesign()) `in`.melo.presentation.brutal.StretchText(title, `in`.melo.ui.theme.BrutalNames.Header, Modifier.fillMaxWidth(), heading = true)
+        else Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.label,
             modifier = Modifier.semantics { heading() })
         if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondaryLabel)
         content()

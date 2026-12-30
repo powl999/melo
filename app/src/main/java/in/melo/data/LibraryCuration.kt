@@ -192,6 +192,8 @@ data class LocalScan(
     val allIds: Set<String>,
     /** How many files each excluded folder hides, by its normalized `volume:path`. */
     val excludedCounts: Map<String, Int>,
+    /** Files Melo itself saved to the Music folder from downloads it still keeps: left out of [tracks], where they would be listed twice. */
+    val copies: Set<String> = emptySet(),
 )
 
 internal fun MediaStoreFolder.key(): String = "${volume.lowercase(java.util.Locale.ROOT)}:${normalizedFolderPath(relativePath)}"

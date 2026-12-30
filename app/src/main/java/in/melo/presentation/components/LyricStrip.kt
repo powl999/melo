@@ -97,8 +97,14 @@ internal fun CurrentLyricStrip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // The scrubber's touch target reaches above the drawn bar, so the strip sits in that dead space.
-    Box(modifier = modifier.fillMaxWidth().offset(y = 6.dp)) {
+    // With nothing to sing the strip says so for a moment, then leaves the page bare.
+    var bare by remember(trackKey) { mutableStateOf(false) }
+    val ground: @Composable (@Composable () -> Unit) -> Unit = { line ->
+        if (`in`.melo.ui.theme.isBrutalDesign()) `in`.melo.presentation.brutal.BrutalSungStrip(shown = !bare || !synced.isNullOrEmpty() || hasPlainLyrics, modifier, line)
+        // The scrubber's touch target reaches above the drawn bar, so the strip sits in that dead space.
+        else Box(modifier = modifier.fillMaxWidth().offset(y = 6.dp)) { line() }
+    }
+    ground {
         when {
             !synced.isNullOrEmpty() -> SyncedStripLine(
                 lines = synced,
@@ -124,12 +130,12 @@ internal fun CurrentLyricStrip(
             loading -> Text(
                 text = stringResource(R.string.lyrics_loading),
                 style = MaterialTheme.typography.titleMedium,
-                color = ink.copy(alpha = StripDimAlpha),
+                color = ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).graphicsLayer { alpha = StripDimAlpha },
             )
-            else -> UnavailableLine(trackKey, ink)
+            else -> UnavailableLine(trackKey, ink) { bare = true }
         }
     }
 }
@@ -176,8 +182,10 @@ private fun SyncedStripLine(
     ink: Color,
     onClick: () -> Unit,
 ) {
-    val clock = rememberLyricClock(positionFlow, offsetMs, null, isPlaying)
     val song = remember(lines) { StripSong(lines) }
+    val barWidthPx = with(androidx.compose.ui.platform.LocalDensity.current) { BreakBarWidth.toPx() }
+    val pace = remember(song, durationMs, barWidthPx) { LyricPace { song.restMs(it, durationMs, barWidthPx) } }
+    val clock = rememberLyricClock(positionFlow, offsetMs, null, isPlaying, pace)
     val index by remember(song) { derivedStateOf { song.lines.indexOfLast { it.time <= clock.value } } }
     val current = song.lines.getOrNull(index)
     val instrumental = current == null || current.isGap
@@ -261,6 +269,8 @@ private fun SyncedStripLine(
                             rtl = it.lineCount > 0 && it.getParagraphDirection(0) == ResolvedTextDirection.Rtl
                         },
                         modifier = Modifier.lyricMarquee { viewport, width ->
+                            // Asked only of a line too long for the strip.
+                            stripSong.crossing = lineIndex
                             val across = lineMarqueeOffset(from, until, clock.value, viewport, width)
                             if (rtl) (width - viewport) - across else across
                         },
@@ -278,6 +288,39 @@ private fun SyncedStripLine(
  */
 internal class StripSong(val lines: List<SyncedLine>) {
     private val firstSung = lines.indexOfFirst { !it.isGap }
+
+    /** The line without word timing last seen crossing the strip, being too long for it. */
+    var crossing: Int = -1
+    private val sung = HashMap<Int, LongRange?>()
+
+    /** When the words of line [at] are swept over; null for a line timed only as a whole. */
+    private fun sungSpan(at: Int, durationMs: Long): LongRange? = sung.getOrPut(at) {
+        lines[at].takeIf { !it.isGap && !it.words.isNullOrEmpty() }
+            ?.let { SweptLine.of(it, lines.getOrNull(at + 1)?.time ?: durationMs.toInt()) }
+            ?.takeIf { it.hasWords }
+            ?.let { it.startMs..it.endMs }
+    }
+
+    /**
+     * How long the strip stays as it is from [positionMs]: not at all while words are swept or a
+     * long line crosses, a pixel of its [barWidthPx] at a time through a break, else until the next line.
+     */
+    fun restMs(positionMs: Long, durationMs: Long, barWidthPx: Float): Long {
+        val at = lines.indexOfLast { it.time <= positionMs }
+        val next = lines.getOrNull(at + 1)?.let { it.time - positionMs } ?: Long.MAX_VALUE
+        breakSpan(at, lines.getOrNull(at))?.let { (from, until) ->
+            val pixelMs = ((until - from) / barWidthPx.coerceAtLeast(1f)).toLong()
+            return minOf(next, if (pixelMs < SMOOTH_STEP_MS) 0L else pixelMs)
+        }
+        if (at < 0) return next
+        val words = sungSpan(at, durationMs)
+        return when {
+            words == null -> if (crossing == at) 0L else next
+            positionMs < words.first -> minOf(next, words.first - positionMs)
+            positionMs <= words.last -> 0L
+            else -> next
+        }
+    }
 
     fun isIntro(at: Int): Boolean = firstSung >= 0 && at < firstSung
 
@@ -302,6 +345,9 @@ internal class StripSong(val lines: List<SyncedLine>) {
         else -> null
     }?.takeIf { (from, until) -> until > from }
 }
+
+/** A bar whose pixels go by faster than this is drawn on every frame instead. */
+private const val SMOOTH_STEP_MS = 17L
 
 /** The strip's current line: where it is in [song], and what it shows. */
 internal data class StripLine(val song: StripSong, val index: Int, val item: SyncedLine?, val text: String) {
@@ -371,11 +417,13 @@ private fun SweptStripText(line: SweptLine, clock: State<Long>, ink: Color) {
         Text(
             text = line.text,
             style = style,
-            color = ink.copy(alpha = StripDimAlpha),
+            color = ink,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Clip,
             onTextLayout = { layout = it },
+            // Dimmed as a layer: letters that overlap would show their seams through a see-through ink.
+            modifier = Modifier.graphicsLayer { alpha = StripDimAlpha },
         )
         Text(
             text = line.text,
@@ -401,15 +449,16 @@ private fun SweptStripText(line: SweptLine, clock: State<Long>, ink: Color) {
 
 /** Shown for a few seconds once a lookup came back empty, then left to fade. */
 @Composable
-private fun UnavailableLine(trackKey: Any, ink: Color) {
+private fun UnavailableLine(trackKey: Any, ink: Color, onGone: () -> Unit) {
     var visible by remember(trackKey) { mutableStateOf(true) }
     LaunchedEffect(trackKey) {
         delay(UnavailableHoldMs)
         visible = false
+        onGone()
     }
     val alpha by animateFloatAsState(
         targetValue = if (visible) StripDimAlpha else 0f,
-        animationSpec = tween(UnavailableFadeMs),
+        animationSpec = if (`in`.melo.ui.theme.isBrutalDesign()) androidx.compose.animation.core.snap() else tween(UnavailableFadeMs),
         label = "lyricsUnavailable",
     )
     Text(

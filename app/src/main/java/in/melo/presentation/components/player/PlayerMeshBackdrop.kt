@@ -64,9 +64,14 @@ private val FallbackColors = listOf(
     Color(0xFFFFAF7B),
 )
 
-/** The four mesh colours and every colour found in the cover (most common first). */
+/** The four mesh colours, every colour found in the cover (most common first), its accent and its one quiet shade. */
 @Immutable
-internal data class MeshPalette(val colors: List<Color>, val art: List<Color> = emptyList(), val accent: Color? = null)
+internal data class MeshPalette(
+    val colors: List<Color>,
+    val art: List<Color> = emptyList(),
+    val accent: Color? = null,
+    val calm: Color = CalmFallback,
+)
 
 private val paletteCache = LruCache<String, MeshPalette>(64)
 
@@ -202,7 +207,7 @@ private fun paletteOf(bitmap: Bitmap): MeshPalette {
     // can be everything there is.
     val found = swatches(clearFilters = false).map { Color(it.rgb) }.ifEmpty { art }
     val accent = all.takeIf { it.isNotEmpty() }?.let { swatchList -> Color(pickAccentSwatch(swatchList.map { it.rgb to it.population })) }
-    return MeshPalette(found.meshColors(), art, accent)
+    return MeshPalette(found.meshColors(), art, accent, calmShadeOf(all.map { Color(it.rgb) to it.population }))
 }
 
 /**

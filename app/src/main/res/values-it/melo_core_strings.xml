@@ -35,7 +35,13 @@
     <string name="lyrics_provider_lyricsplus">Tempi sillabici su mirror della community</string>
     <string name="lyrics_provider_unison">Testi inviati dagli ascoltatori</string>
     <string name="lyrics_provider_lrclib">Database aperto di testi sincronizzati</string>
-    <string name="lyrics_provider_kugou">Righe intere, completo per le uscite asiatiche</string>
+    <string name="lyrics_provider_kugou">Parola per parola nella maggior parte dei brani, completo per le uscite asiatiche</string>
+    <string name="lyrics_provider_amll">Tempi per parola della community, trovati tramite ID Spotify</string>
+    <string name="lyrics_provider_apple">Tempi per parola di Apple Music tramite Lyrically</string>
+    <string name="lyrics_provider_lrcmux">Tempi di Deezer e YouTube Music, completo per i brani indiani</string>
+    <string name="lyrics_provider_qq">Tempi karaoke, completo per i brani cinesi e popolari</string>
+    <string name="lyrics_provider_netease">Tempi karaoke, a righe per la maggior parte degli altri brani</string>
+    <string name="lyrics_provider_synclrc">Tempi karaoke raccolti da più servizi</string>
     <string name="lyrics_return_to_player">Torna al lettore</string>
     <string name="settings_cache_images_title">Copertine in cache</string>
     <string name="settings_cache_lyrics_title">Testi salvati</string>
@@ -127,7 +133,6 @@
     <string name="home_dial_tile_style_glass">Vetro</string>
     <string name="home_dial_new_release_tags">Segna nuove uscite</string>
     <string name="home_dial_reorder">Disponi elementi</string>
-    <string name="home_dial_reorder_pins">Riordina elementi fissati</string>
     <string name="home_dial_reorder_hint">Trascina gli elementi per cambiarne l\’ordine. Fissa i preferiti per tenerli all\’inizio dell\’Accesso rapido.</string>
     <string name="home_dial_no_items">Non ci sono ancora elementi disponibili da disporre.</string>
     <string name="explore_title">Esplora</string>
@@ -269,9 +274,6 @@
     <string name="download_waiting_network">In attesa di connessione</string>
     <string name="download_retry_needed">Riprova download incompleti</string>
     <string name="home_downloads">Scaricati su questo dispositivo</string>
-    <string name="downloads_singles">Brani scaricati singolarmente</string>
-    <string name="downloads_playlists">Playlist scaricate</string>
-    <string name="downloads_albums">Album scaricati</string>
     <string name="download_progress">Download… %1$d %%</string>
     <string name="download_preparing">Preparazione del download…</string>
     <string name="track_download_complete">%1$s: scaricato</string>
@@ -329,7 +331,6 @@
     <string name="playlist_add_failed">Impossibile aggiungere il brano.</string>
     <string name="playlist_add_tracks_to">Aggiungi a “%1$s”</string>
     <string name="playlist_add_tracks">Aggiungi brani</string>
-    <string name="playlist_export_csv_short">Esporta CSV</string>
     <string name="detail_more_actions">Altre azioni</string>
     <string name="detail_share">Condividi</string>
     <string name="detail_edit">Modifica</string>
@@ -341,6 +342,8 @@
     <string name="settings_pages_tint_subtitle">Colora le pagine di album, playlist e artisti con i colori della loro copertina</string>
     <string name="settings_full_screen_cover_art_title">Copertina a schermo intero</string>
     <string name="settings_full_screen_cover_art_subtitle">Estende la copertina fino ai bordi del lettore invece di una scheda quadrata</string>
+    <string name="settings_player_hide_status_bar_title">Nascondi barra di stato</string>
+    <string name="settings_player_hide_status_bar_subtitle">Nasconde ora, segnale e batteria mentre il lettore è aperto</string>
     <string name="settings_album_cover_mix_title">Fusione copertine album</string>
     <string name="settings_album_cover_mix_subtitle">Fonde la copertina successiva con la precedente al cambio di brano</string>
     <string name="settings_pages_album">Album e artisti</string>
@@ -449,7 +452,6 @@
     <string name="artist_world_rank">#%1$d nel mondo</string>
     <string name="artist_subscribers">%1$s iscritti</string>
     <string name="artist_stats_failed">Dati non caricati. Tocca per riprovare</string>
-    <string name="artist_show_less">Mostra meno</string>
     <string name="artist_recent_album">Album recente</string>
     <string name="artist_recent_single">Singolo recente</string>
     <string name="artist_recent_ep">EP recente</string>
@@ -484,8 +486,6 @@
     <string name="addons_add_one_first">Aggiungi prima un\’estensione</string>
     <string name="addons_lossless_upgrade">Passa a lossless durante la riproduzione</string>
     <string name="addons_lossless_upgrade_subtitle">Passa un brano in riproduzione da YouTube Music alla copia lossless della stessa registrazione di un componente aggiuntivo, o ai 320 kbps di JioSaavn quando è chiaramente migliore</string>
-    <string name="upgrade_quality">Migliora qualità</string>
-    <string name="upgrade_searching">Ricerca lossless…</string>
     <string name="addons_direct_stream_footer">Un brano che nessuna estensione possiede, o già scaricato, continua a essere riprodotto da YouTube Music. Se un flusso dell\’estensione non riesce, la riproduzione prosegue da YouTube Music. Il passaggio avviene solo verso una copia della stessa durata e riproducibile, con una breve interruzione dell\’audio.</string>
     <string name="addons_tolerance">Tolleranza durata</string>
     <string name="addons_tolerance_value">%1$d s</string>
@@ -707,7 +707,6 @@
     <string name="settings_preferred_canvas_subtitle">Di chi è la clip riprodotta quando entrambi ne hanno una. L’altra viene comunque usata quando la tua scelta non ne ha</string>
     <string name="canvas_source_apple">Apple Music</string>
     <string name="canvas_source_spotify">Spotify</string>
-    <string name="player_canvas_source">Canvas: %1$s</string>
     <string name="settings_fold_mini_player_title">Riduci nella barra delle schede</string>
     <string name="settings_fold_mini_player_subtitle">Scorrendo verso il basso, la barra delle schede si riduce alla pagina in cui sei e il mini player si aggancia accanto</string>
     <string name="settings_side_player_title">Lettore accanto alle pagine</string>
@@ -746,12 +745,9 @@
     <string name="song_menu_dislike_removed">Segno rimosso</string>
     <string name="song_menu_info">Info brano</string>
     <string name="song_menu_audio_effects">Effetti audio</string>
-    <string name="song_menu_lyrics_offset">Sfasamento testo</string>
-    <string name="song_menu_fixes">Correzioni del brano</string>
     <string name="song_menu_fixes_reset_lyrics">Reimposta testo</string>
     <string name="song_menu_tile_artist">Artista</string>
     <string name="song_menu_tile_album">Album</string>
-    <string name="song_menu_tile_like">Mi piace</string>
     <string name="song_info_release_date">Data di uscita</string>
     <string name="song_info_views">Visualizzazioni</string>
     <string name="song_info_likes">Mi piace</string>
@@ -759,7 +755,6 @@
     <string name="song_info_unavailable">Non disponibile</string>
     <string name="song_info_error">Impossibile caricare alcuni dettagli.</string>
     <string name="song_info_retry">Riprova</string>
-    <string name="song_menu_tile_unlike">Non mi piace più</string>
     <string name="menu_add_to_playlist">Aggiungi a playlist</string>
     <string name="menu_start_radio">Avvia radio</string>
     <string name="menu_add_speed_dial">Aggiungi ad Accesso rapido</string>

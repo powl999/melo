@@ -142,6 +142,8 @@ internal data class PagePalette(
     val onBackgroundVariant: Color,
     val divider: Color,
     val topLuminance: Float?,
+    /** The cover's own accent, unadjusted, for a design that builds its scheme from one colour. */
+    val seed: Color? = null,
 )
 
 private data class PageSeed(val dominant: Color, val vibrant: Color, val edge: Color, val topLuminance: Float)
@@ -192,7 +194,18 @@ internal fun rememberPagePalette(imageUrl: String?, dark: Boolean): PagePalette 
         onBackgroundVariant = animateColorAsState(target.onBackgroundVariant, spec, label = "pageOnVariant").value,
         divider = animateColorAsState(target.divider, spec, label = "pageDivider").value,
         topLuminance = target.topLuminance,
+        seed = target.seed,
     )
+}
+
+/** The scheme of a page tinted by its cover: Material's own from the cover's accent under Google, the page's colours over the app's elsewhere. */
+@Composable
+internal fun pageScheme(palette: PagePalette, tint: Boolean, dark: Boolean): ColorScheme = when {
+    !tint -> MaterialTheme.colorScheme
+    `in`.melo.ui.theme.isMaterialDesign() -> `in`.melo.presentation.material.googleCoverScheme(palette.seed, dark)
+    // Neo-Brutalism colours the page's band alone; its lists stay black on white.
+    `in`.melo.ui.theme.isBrutalDesign() -> MaterialTheme.colorScheme
+    else -> MaterialTheme.colorScheme.tintedBy(palette)
 }
 
 /**
@@ -314,6 +327,7 @@ private fun PageSeed.toPalette(dark: Boolean): PagePalette = if (dark) PagePalet
     onBackgroundVariant = Color.White.copy(alpha = 0.80f),
     divider = Color.White.copy(alpha = 0.12f),
     topLuminance = topLuminance,
+    seed = vibrant,
 ) else PagePalette(
     background = dominant.withHsl({ adapted(it, 0.14f, 0.50f) }, { 0.91f }),
     wash = edge.withHsl({ adapted(it, 0.12f, 0.46f) }, { it.coerceIn(0.78f, 0.90f) }),
@@ -323,6 +337,7 @@ private fun PageSeed.toPalette(dark: Boolean): PagePalette = if (dark) PagePalet
     onBackgroundVariant = Color.Black.copy(alpha = 0.70f),
     divider = Color.Black.copy(alpha = 0.10f),
     topLuminance = topLuminance,
+    seed = vibrant,
 )
 
 /** A grey stays grey: HSL's grey has hue zero, and lifting it would invent a maroon. */
@@ -443,6 +458,19 @@ internal fun GlassCircleButton(
     iconSize: Dp = 22.dp,
     enabled: Boolean = true,
 ) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        // In a bar a plain icon button; over a picture or the page, one on a solid circle.
+        if (`in`.melo.presentation.material.LocalInGoogleBar.current) androidx.compose.material3.IconButton(onClick, modifier, enabled) { Icon(icon, contentDescription) }
+        else `in`.melo.presentation.material.GoogleIconButton(onClick, modifier, enabled = enabled, size = if (size <= 50.dp) `in`.melo.presentation.material.GoogleTokens.BarButton else size) {
+            Icon(icon, contentDescription, Modifier.size(minOf(iconSize, 22.dp)))
+        }
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        // A key of the band's joined row, or one by itself.
+        `in`.melo.presentation.brutal.BrutalIconKey(icon, contentDescription, onClick, modifier, enabled = enabled, loose = !`in`.melo.presentation.brutal.LocalInBrutalKeys.current)
+        return
+    }
     val dent = rememberPressDent()
     Box(
         modifier = modifier
@@ -536,6 +564,14 @@ internal fun DetailPlayRow(
     /** A round glass button right of Play (an artist's star); it is drawn to the row's height. */
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GooglePlayRow(onPlay, onShuffle, enabled, search, modifier, trailing)
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalPlayRow(onPlay, onShuffle, enabled, search, modifier, trailing)
+        return
+    }
     val dim = if (enabled) 1f else 0.45f
     val shuffleLabel = stringResource(R.string.common_shuffle)
     var open by rememberSaveable { mutableStateOf(search?.query?.isNotEmpty() == true) }
@@ -732,7 +768,9 @@ private val PLAY_ROW_GAP = 12.dp
  * back when the page leaves. [enabled] false (the page is not tinted) leaves the bars as they are.
  */
 @Composable
-internal fun ProvidePageChrome(palette: PagePalette, enabled: Boolean) {
+internal fun ProvidePageChrome(palette: PagePalette, tinted: Boolean) {
+    // Google's and Neo-Brutalism's bars and mini players keep their own colours.
+    val enabled = tinted && !`in`.melo.ui.theme.isMaterialDesign() && !`in`.melo.ui.theme.isBrutalDesign()
     val owner = remember { Any() }
     val fill = `in`.melo.sharedui.theme.whiteReads(
         palette.accent.copy(alpha = 0.70f).compositeOver(palette.wash.copy(alpha = 1f)),

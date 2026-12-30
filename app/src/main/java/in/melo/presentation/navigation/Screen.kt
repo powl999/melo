@@ -48,4 +48,8 @@ sealed class Screen(val route: String) {
     object ArtistDetail : Screen("artist_detail/{artistId}") {
         fun createRoute(artistId: Long) = "artist_detail/$artistId"
     }
+    object RecentSearches : Screen("recent_searches")
+    object ArtistReleases : Screen("artist_releases/{artistId}/{section}") {
+        fun createRoute(artistId: Long, section: `in`.melo.data.ReleaseSection) = "artist_releases/$artistId/${section.name}"
+    }
 }

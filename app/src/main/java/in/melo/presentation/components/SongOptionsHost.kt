@@ -81,6 +81,7 @@ fun MusicOptionsHost(
             item = item,
             playerViewModel = ui,
             onOpen = { navController.openMusic(ui, item) },
+            onOpenArtist = { onDismiss(); ui.openArtistOfAlbum(item) },
             onStartRadio = { onDismiss(); ui.startRadio(item) { navController.openMusic(ui, it) } },
             onRemoveFromDial = onRemoveFromDial,
             held = lifted,

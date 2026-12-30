@@ -10,13 +10,17 @@ package `in`.melo.data.repository
 
 import android.content.Context
 import `in`.melo.data.SpotifyLyricsSource
+import `in`.melo.data.canonicalMusicUri
 import `in`.melo.data.model.Lyrics
 import `in`.melo.data.model.Song
 import `in`.melo.utils.LyricsUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -42,7 +46,7 @@ data class LyricsSearchResult(val record: LrcLibRecord, val lyrics: Lyrics, val 
 
 /**
  * Spotify's own lyrics when the track comes from Spotify, and the [LyricsProvider]s the user left on.
- * A provider only ever receives a title, an artist, an album and a duration.
+ * A provider only ever receives a title, an artist, an album and a duration, or the track's Spotify ID.
  */
 class LyricsRepository(context: Context) {
     private val directory = File(context.applicationContext.filesDir, "lyrics").apply { mkdirs() }
@@ -67,47 +71,27 @@ class LyricsRepository(context: Context) {
     suspend fun clear() = withContext(Dispatchers.IO) { directory.listFiles()?.forEach(File::delete); Unit }
 
     /**
-     * Every enabled source is asked at once; their answers are read in priority order (Spotify, then
-     * [enabled] as given). The first word-timed answer wins. Until one arrives, the first line-timed
-     * answer is passed to [show] so the screen is not left empty while slower sources finish.
-     * The answer kept is saved as its source wrote it, word timings included.
+     * Asks Spotify, then [enabled], as [firstWordTimed] describes. The answer kept is saved as its
+     * source wrote it, word timings included.
      */
     suspend fun find(
         song: Song,
         spotify: SpotifyLyricsSource?,
         enabled: List<LyricsProvider>,
         show: (Lyrics) -> Unit = {},
-    ): Lyrics? = coroutineScope {
-        val query = LyricsQuery(song.title, song.artist, song.album, (song.duration / 1000).toInt())
-        val asks = buildList<suspend () -> String?> {
+    ): Lyrics? {
+        val query = LyricsQuery(song.title, song.artist, song.album, (song.duration / 1000).toInt(),
+            spotifyId = canonicalMusicUri(song.id)?.takeIf { it.startsWith("spotify:track:") }?.substringAfterLast(':').orEmpty())
+        val (late, early) = enabled.distinct().partition { it.late }
+        fun ask(provider: LyricsProvider): suspend () -> String? =
+            { if (provider == LyricsProvider.LRCLIB) lrcLibRaw(song) else providers.fetch(provider, query) }
+        val first = buildList<suspend () -> String?> {
             if (!song.isLocal && spotify != null) add { runCatching { spotify.fetch(song.id)?.toStoredText() }.getOrNull() }
-            enabled.distinct().forEach { provider ->
-                add { if (provider == LyricsProvider.LRCLIB) lrcLibRaw(song) else providers.fetch(provider, query) }
-            }
+            early.forEach { add(ask(it)) }
         }
-        val jobs = asks.map { ask ->
-            async(Dispatchers.Default) {
-                val raw = runCatching { ask() }.getOrNull()?.takeIf(String::isNotBlank) ?: return@async null
-                LyricsUtils.parseLyrics(raw).takeIf(::hasContent)?.let { raw to it }
-            }
-        }
-        var timed: Pair<String, Lyrics>? = null
-        var plain: Pair<String, Lyrics>? = null
-        try {
-            for (job in jobs) {
-                val (raw, lyrics) = job.await() ?: continue
-                when {
-                    lyrics.synced.orEmpty().any { !it.words.isNullOrEmpty() } -> { timed = raw to lyrics; break }
-                    !lyrics.synced.isNullOrEmpty() -> if (timed == null) { timed = raw to lyrics; show(lyrics) }
-                    else -> if (plain == null) plain = raw to lyrics
-                }
-            }
-        } finally {
-            jobs.forEach { it.cancel() }
-        }
-        val kept = timed ?: plain ?: return@coroutineScope null
+        val kept = firstWordTimed(first, late.map(::ask), show) ?: return null
         store(song.id, kept.first)
-        kept.second
+        return kept.second
     }
 
     /** The exact LRCLIB lookup first, then its text search, keeping results close in duration. */
@@ -151,7 +135,43 @@ class LyricsRepository(context: Context) {
         syncedLyrics = json.optString("syncedLyrics").takeUnless { it.isBlank() || it == "null" },
     )
 
-    private fun hasContent(lyrics: Lyrics) = !lyrics.synced.isNullOrEmpty() || !lyrics.plain.isNullOrEmpty()
+}
+
+private fun hasContent(lyrics: Lyrics) = !lyrics.synced.isNullOrEmpty() || !lyrics.plain.isNullOrEmpty()
+
+/**
+ * Asks every source in [early] at once and those in [late] when the early ones are done, or after
+ * [lateMs] at most. Answers are read in the order given and the first word-timed one wins, which
+ * calls off whatever has not been asked yet. Until one arrives, the first line-timed answer is
+ * passed to [show] so the screen is not left empty while slower sources finish.
+ */
+internal suspend fun firstWordTimed(
+    early: List<suspend () -> String?>,
+    late: List<suspend () -> String?>,
+    show: (Lyrics) -> Unit = {},
+    lateMs: Long = 2_500,
+): Pair<String, Lyrics>? = coroutineScope {
+    fun start(ask: suspend () -> String?) = async(Dispatchers.Default) {
+        val raw = try { ask() } catch (stopped: CancellationException) { throw stopped } catch (_: Exception) { null }
+        raw?.takeIf(String::isNotBlank)?.let { text -> LyricsUtils.parseLyrics(text).takeIf(::hasContent)?.let { text to it } }
+    }
+    val sooner = early.map(::start)
+    val jobs = sooner + late.map { ask -> start { withTimeoutOrNull(lateMs) { sooner.joinAll() }; ask() } }
+    var timed: Pair<String, Lyrics>? = null
+    var plain: Pair<String, Lyrics>? = null
+    try {
+        for (job in jobs) {
+            val (raw, lyrics) = job.await() ?: continue
+            when {
+                lyrics.synced.orEmpty().any { !it.words.isNullOrEmpty() } -> { timed = raw to lyrics; break }
+                !lyrics.synced.isNullOrEmpty() -> if (timed == null) { timed = raw to lyrics; show(lyrics) }
+                else -> if (plain == null) plain = raw to lyrics
+            }
+        }
+    } finally {
+        jobs.forEach { it.cancel() }
+    }
+    timed ?: plain
 }
 
 private fun Lyrics.toStoredText(): String = synced?.joinToString("\n") { line ->

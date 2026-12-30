@@ -90,10 +90,13 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
     /**
      * Where one of the add-on's own track ids can be played from. The id goes in as
      * a path segment, so an id holding `/` or `?` cannot turn into another endpoint.
+     * [fresh] asks again even if an answer is kept, for an address that has run out.
      */
-    suspend fun stream(trackId: String, tier: String): Result<AddonStream> {
+    suspend fun stream(trackId: String, tier: String, fresh: Boolean = false): Result<AddonStream> {
         val params = settingsFor(tier)
-        return streams.get(keyOf(trackId, params.toString())) {
+        val key = keyOf(trackId, params.toString())
+        if (fresh) streams.forget(key)
+        return streams.get(key) {
             fetch<AddonStream>(endpoint(listOf("stream", trackId), params))
         }
     }
@@ -144,13 +147,17 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         runCatching { JSON.decodeFromString<T>(body(url)) }
             .onFailure { failure ->
                 if (failure is CancellationException) throw failure
-                if (failure !is AddonNotFound) Log.w(TAG, "add-on call failed ${redact(url)}: ${failure.message}")
+                if (failure !is AddonNotFound) Log.w(TAG, "add-on call failed: ${reasonOf(failure)}")
             }
 
     private suspend fun body(url: String): String = withContext(Dispatchers.IO) {
         var attempt = 0
         while (true) {
-            (quietUntilMs - System.currentTimeMillis()).takeIf { it > 0 }?.let { delay(it) }
+            (quietUntilMs - System.currentTimeMillis()).takeIf { it > 0 }?.let { left ->
+                // Asked to stay away for longer than anyone waits, as when a day's searches are used up.
+                if (left > BACKOFF_CAP_MS) throw AddonUnavailable("HTTP 429, resting for ${left / 1000}s")
+                delay(left)
+            }
             val request = Request.Builder().url(url)
                 .header("Accept", "application/json")
                 .header("User-Agent", USER_AGENT)
@@ -164,21 +171,17 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                     response.code == 404 -> throw AddonNotFound()
                     response.code >= 500 -> throw AddonUnavailable("HTTP ${response.code}")
                     response.code != 429 -> throw AddonException(AddonProblem.Refused, "HTTP ${response.code}")
-                    attempt >= MAX_RETRIES -> throw AddonUnavailable("rate limited")
+                    attempt >= MAX_RETRIES -> throw AddonUnavailable("HTTP 429")
                     else -> retryAfterMs(response.header("Retry-After"), attempt)
                 }
             }
-            quietUntilMs = System.currentTimeMillis() + wait
+            quietUntilMs = maxOf(quietUntilMs, System.currentTimeMillis() + wait)
             attempt++
         }
         @Suppress("UNREACHABLE_CODE")
         throw IllegalStateException()
     }
 
-    private fun retryAfterMs(header: String?, attempt: Int): Long {
-        val stated = header?.trim()?.toDoubleOrNull()?.times(1000)?.toLong()
-        return (stated ?: (BACKOFF_BASE_MS shl attempt)).coerceIn(BACKOFF_BASE_MS, BACKOFF_CAP_MS)
-    }
 
     /** Forgets every answer, for a Test button that must really ask. */
     fun clear() {
@@ -207,6 +210,13 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         private const val BACKOFF_BASE_MS = 500L
         private const val BACKOFF_CAP_MS = 8_000L
         private const val PROBE_QUERY = "music"
+
+        /** How long a 429 asks to be left alone: what it states, up to an hour, or a short wait that grows. */
+        internal fun retryAfterMs(header: String?, attempt: Int): Long {
+            val stated = header?.trim()?.toDoubleOrNull()?.times(1000)?.toLong()
+            return stated?.coerceIn(BACKOFF_BASE_MS, CopyMemory.MOST_QUIET_MS)
+                ?: (BACKOFF_BASE_MS shl attempt).coerceAtMost(BACKOFF_CAP_MS)
+        }
 
         private val USER_AGENT = "Melo/${BuildConfig.VERSION_NAME}"
 
@@ -274,6 +284,9 @@ internal class SharedCalls<T>(private val ttlMs: Long, private val scope: Corout
         }
         return call.await().result
     }
+
+    /** Drops the answer kept for [key]; a request still in flight is as fresh as another would be. */
+    fun forget(key: String) = synchronized(entries) { if (entries[key]?.isCompleted == true) entries.remove(key) }
 
     private fun Deferred<Done<T>>.finished(): Done<T>? =
         if (isCompleted && !isCancelled) runCatching { @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class) getCompleted() }.getOrNull() else null

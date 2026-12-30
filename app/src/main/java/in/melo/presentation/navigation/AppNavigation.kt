@@ -78,6 +78,7 @@ fun AppNavigation(
         composable(Screen.Home.route) { HomeScreen(model, navController, paddingValues) }
         composable(Screen.Explore.route) { YouTubeExploreScreen(model, navController, paddingValues) }
         composable(Screen.Search.route) { SearchScreen(model, navController, paddingValues, onSearchBarActiveChange) }
+        composable(Screen.RecentSearches.route) { `in`.melo.presentation.screens.RecentSearchesScreen(model, navController) }
         composable(Screen.Library.route) { LibraryScreen(model, navController, paddingValues) }
         composable(Screen.Podcasts.route) {
             // With podcasts off, the tab is the audiobooks on their own.
@@ -134,5 +135,15 @@ fun AppNavigation(
             Screen.ArtistDetail.route,
             arguments = listOf(navArgument("artistId") { type = NavType.LongType }),
         ) { entry -> ArtistDetailScreen(model, navController, entry.arguments?.getLong("artistId") ?: -1L) }
+        composable(
+            Screen.ArtistReleases.route,
+            arguments = listOf(navArgument("artistId") { type = NavType.LongType }, navArgument("section") { type = NavType.StringType }),
+        ) { entry ->
+            val section = entry.arguments?.getString("section")
+            `in`.melo.presentation.screens.ArtistReleasesScreen(
+                model, navController, entry.arguments?.getLong("artistId") ?: -1L,
+                `in`.melo.data.ReleaseSection.entries.firstOrNull { it.name == section } ?: `in`.melo.data.ReleaseSection.ALL,
+            )
+        }
     }
 }

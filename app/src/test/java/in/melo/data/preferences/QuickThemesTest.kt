@@ -58,14 +58,48 @@ class QuickThemesTest {
     @Test fun onlyTheGoogleThemeTurnsOnMaterialDesign() {
         assertEquals(AppSettings.DESIGN_MATERIAL, QuickThemes.apply(AppSettings(), QuickTheme.GOOGLE).designSystem)
         assertEquals(AppSettings.DESIGN_MELO, QuickThemes.apply(AppSettings(), QuickTheme.MELO).designSystem)
-        assertEquals(AppSettings.DESIGN_MELO, QuickThemes.apply(AppSettings(), QuickTheme.APPLE).designSystem)
+        assertEquals(AppSettings.DESIGN_APPLE, QuickThemes.apply(AppSettings(), QuickTheme.APPLE).designSystem)
+    }
+
+    /** What an install on the Apple theme had saved while it was still Melo's design. */
+    private fun oldApple(change: (AppSettings) -> AppSettings = { it }): JSONObject =
+        change(QuickThemes.apply(AppSettings(), QuickTheme.APPLE).copy(designSystem = AppSettings.DESIGN_MELO))
+            .toJson().apply { remove("appleDesignKnown") }
+
+    @Test fun whoeverWasOnAppleMovesToItsOwnDesign() {
+        for (mode in listOf(AppSettings.THEME_SYSTEM, AppSettings.THEME_LIGHT, AppSettings.THEME_DARK)) {
+            val read = AppSettings.fromJson(oldApple { it.copy(themeMode = mode, homeDialRows = 3) })
+            assertEquals(AppSettings.DESIGN_APPLE, read.designSystem)
+            assertEquals(QuickTheme.APPLE, QuickThemes.matching(read))
+            assertEquals(mode, read.themeMode)
+            assertEquals(3, read.homeDialRows)
+        }
+    }
+
+    @Test fun nobodyElseIsMoved() {
+        assertEquals(AppSettings.DESIGN_MELO, AppSettings.fromJson(oldApple { it.copy(surfaceStyle = "frost") }).designSystem)
+        for (theme in QuickTheme.entries - QuickTheme.APPLE) {
+            val saved = QuickThemes.apply(AppSettings(), theme)
+            val old = saved.toJson().apply { remove("appleDesignKnown") }
+            assertEquals(saved, AppSettings.fromJson(JSONObject(old.toString())))
+        }
+    }
+
+    @Test fun meloSetUpLikeAppleAfterTheMoveStaysMelo() {
+        val melo = QuickThemes.apply(AppSettings(), QuickTheme.APPLE).copy(designSystem = AppSettings.DESIGN_MELO)
+        assertEquals(melo, AppSettings.fromJson(JSONObject(melo.toJson().toString())))
+    }
+
+    @Test fun theAppleThemeSurvivesSavingAndReloading() {
+        val apple = QuickThemes.apply(AppSettings(), QuickTheme.APPLE)
+        assertEquals(apple, AppSettings.fromJson(JSONObject(apple.toJson().toString())))
     }
 
     @Test fun leavingGoogleForMeloOrAppleTurnsMaterialDesignOffAgain() {
         val google = QuickThemes.apply(AppSettings(), QuickTheme.GOOGLE)
         for (theme in listOf(QuickTheme.MELO, QuickTheme.APPLE)) {
             val back = QuickThemes.apply(google, theme)
-            assertEquals(AppSettings.DESIGN_MELO, back.designSystem)
+            assertEquals(QuickThemes.values(theme).designSystem, back.designSystem)
             assertEquals(theme, QuickThemes.matching(back))
         }
     }
@@ -127,7 +161,7 @@ class QuickThemesTest {
         val brutal = QuickThemes.apply(AppSettings(), QuickTheme.NEO_BRUTALISM)
         val expected = mapOf(
             QuickTheme.MELO to AppSettings.DESIGN_MELO,
-            QuickTheme.APPLE to AppSettings.DESIGN_MELO,
+            QuickTheme.APPLE to AppSettings.DESIGN_APPLE,
             QuickTheme.GOOGLE to AppSettings.DESIGN_MATERIAL,
         )
         for ((theme, design) in expected) {
@@ -139,7 +173,7 @@ class QuickThemesTest {
 
     @Test fun theOtherThemesAreUnchangedByNeoBrutalism() {
         assertEquals(AppSettings.DESIGN_MELO, QuickThemes.apply(AppSettings(), QuickTheme.MELO).designSystem)
-        assertEquals(AppSettings.DESIGN_MELO, QuickThemes.apply(AppSettings(), QuickTheme.APPLE).designSystem)
+        assertEquals(AppSettings.DESIGN_APPLE, QuickThemes.apply(AppSettings(), QuickTheme.APPLE).designSystem)
         assertEquals(AppSettings.DESIGN_MATERIAL, QuickThemes.apply(AppSettings(), QuickTheme.GOOGLE).designSystem)
     }
 }

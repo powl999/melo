@@ -8,6 +8,15 @@
  */
 package `in`.melo.presentation.components
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.compositeOver
+import `in`.melo.presentation.screens.foldedBar
+import `in`.melo.ui.glass.backdrop.backdrops.layerBackdrop
+import `in`.melo.presentation.brutal.brutalSheet
 import `in`.melo.ui.theme.brutalSurface
 import `in`.melo.ui.theme.brutalSurfaceFlat
 import `in`.melo.ui.glass.meloLightGlass
@@ -15,6 +24,7 @@ import `in`.melo.ui.glass.meloGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.layout.layout
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -46,9 +56,11 @@ val LocalMeloGrouped = staticCompositionLocalOf { false }
  */
 @Composable
 fun MeloGroupedList(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalTable(modifier, content = content)
+        return
+    }
     val fill = pageCardColor(MaterialTheme.colorScheme.surfaceContainer)
-    // Neo-Brutalism: each row is its own outlined card, one ink border apart.
-    val brutalInk = if (`in`.melo.ui.theme.isBrutalDesign()) `in`.melo.ui.theme.brutalInk() else null
     androidx.compose.ui.layout.SubcomposeLayout(modifier.fillMaxWidth()) { constraints ->
         val loose = constraints.copy(minWidth = constraints.maxWidth, minHeight = 0,
             maxHeight = androidx.compose.ui.unit.Constraints.Infinity)
@@ -61,10 +73,7 @@ fun MeloGroupedList(modifier: Modifier = Modifier, content: @Composable () -> Un
         val segments = subcompose("segments") {
             rows.forEachIndexed { index, _ ->
                 val segment = `in`.melo.sharedui.components.segmentShape(index, rows.size)
-                Box(
-                    if (brutalInk != null) Modifier.fillMaxSize().brutalSurfaceFlat(segment, fill, brutalInk)
-                    else Modifier.fillMaxSize().background(fill, segment)
-                )
+                Box(Modifier.fillMaxSize().background(fill, segment))
             }
         }.mapIndexed { index, it -> it.measure(androidx.compose.ui.unit.Constraints.fixed(constraints.maxWidth, rows[index].height)) }
         val height = rows.sumOf { it.height } + gap * (rows.size - 1).coerceAtLeast(0)
@@ -108,7 +117,7 @@ fun Modifier.meloPanel(shape: Shape = MeloLayout.PanelShape, color: Color? = nul
  * band's value), the same in every screen: a faint wash of the ink under Melo and Apple,
  * Material's secondary container under Google, and a thin-ruled sticker under Neo-Brutalism.
  */
-fun Modifier.meloTagSurface(shape: Shape = androidx.compose.foundation.shape.CircleShape): Modifier = composed {
+fun Modifier.meloTagSurface(shape: Shape = MeloLayout.PillShape): Modifier = composed {
     val colors = MaterialTheme.colorScheme
     when {
         `in`.melo.ui.theme.isMaterialDesign() -> clip(shape).background(colors.secondaryContainer, shape)
@@ -147,7 +156,7 @@ fun Modifier.meloBarMaterial(shape: Shape, elevation: Dp = BarShadow): Modifier 
  */
 fun Modifier.meloPageGlass(shape: Shape): Modifier = composed {
     // Material: the one neutral container every round button and capsule wears.
-    if (`in`.melo.ui.theme.isMaterialDesign()) return@composed background(MaterialTheme.colorScheme.surfaceContainerHighest, shape)
+    if (`in`.melo.ui.theme.isMaterialDesign()) return@composed background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
     if (`in`.melo.ui.theme.isBrutalDesign()) return@composed brutalSurface(shape, MaterialTheme.colorScheme.surfaceContainer, `in`.melo.ui.theme.brutalInk(), shadow = `in`.melo.ui.theme.BrutalTokens.ShadowSmall)
     if (`in`.melo.ui.glass.LocalAppBackdrop.current != null) meloGlass(shape)
     else with(Modifier) { meloLightGlass(shape) }
@@ -156,28 +165,80 @@ fun Modifier.meloPageGlass(shape: Shape): Modifier = composed {
 /**
  * Every pushed page's frame (Settings and its pages, History, the audio cache, a show):
  * [pageBackground] under it, so the colour background shows through as it does on the tabs,
- * and [topBar] riding up with the content as it scrolls, with the soft fade under the status
- * bar rather than a filled bar. Give the bar [meloPageBarColors].
+ * and [topBar] staying where it is: clear at the top, with the page blurred behind it once the
+ * page scrolls. Give the bar [meloPageBarColors].
  */
 @Composable
 fun MeloPageScaffold(
     topBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    /** False keeps the bar in place while the page scrolls, for a page with something held under it. */
-    barScrollsAway: Boolean = true,
+    /** False for a page with something held under its bar: nothing passes under it, and Google's title stays small. */
+    scrollsUnderBar: Boolean = true,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GooglePageScaffold(topBar, modifier, collapsing = scrollsUnderBar, content = content)
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        // The band stays: the page passes under its line.
+        Scaffold(modifier.fillMaxSize(), topBar = topBar, containerColor = MaterialTheme.colorScheme.background, content = content)
+        return
+    }
     val scrolled = rememberScrolledUnder()
+    val page = rememberBarBackdrop()
     Scaffold(
-        modifier = modifier.fillMaxSize().then(if (barScrollsAway) Modifier.nestedScroll(scrolled.connection) else Modifier),
+        modifier = modifier.fillMaxSize().then(if (scrollsUnderBar) Modifier.nestedScroll(scrolled.connection) else Modifier),
         containerColor = pageBackground(),
-        topBar = {
-            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(0, scrolled.offsetPx.toInt()) }) { topBar() }
-            StatusBarFade { scrolled.fraction }
-        },
-        content = content,
-    )
+        topBar = { StayingBar(scrolled, page, topBar) },
+    ) { inner -> Box(Modifier.fillMaxSize().underBar(page)) { content(inner) } }
 }
+
+/** The page recorded for a [StayingBar] to blur, or null where nothing is blurred. */
+@Composable
+internal fun rememberBarBackdrop(): `in`.melo.ui.glass.backdrop.backdrops.LayerBackdrop? =
+    `in`.melo.presentation.screens.rememberPageBackdrop(blurAllowed = !`in`.melo.ui.glass.LocalMeloSurface.current.blurOff)
+
+/** Marks the page that passes under a [StayingBar]. */
+internal fun Modifier.underBar(page: `in`.melo.ui.glass.backdrop.backdrops.LayerBackdrop?): Modifier =
+    if (page == null) this else layerBackdrop(page)
+
+/**
+ * A page's bar that stays while the page scrolls under it: nothing behind it at the top, then the
+ * page blurred up to the clock. Melo's is washed in the colour background's light; Apple's is plain,
+ * over a thin line.
+ */
+@Composable
+internal fun StayingBar(
+    scrolled: ScrolledUnder,
+    page: `in`.melo.ui.glass.backdrop.backdrops.LayerBackdrop?,
+    bar: @Composable () -> Unit,
+) {
+    Box {
+        BarGlass(scrolled, page, Modifier.matchParentSize())
+        bar()
+    }
+}
+
+@Composable
+private fun BarGlass(scrolled: ScrolledUnder, page: `in`.melo.ui.glass.backdrop.backdrops.LayerBackdrop?, modifier: Modifier) {
+    val shown = scrolled.fraction
+    if (shown <= 0f) return
+    val colors = MaterialTheme.colorScheme
+    val apple = `in`.melo.ui.theme.isAppleDesign()
+    val light = LocalAmbientAccent.current.takeUnless { apple }
+    val fill = light?.copy(alpha = BarLight)?.compositeOver(colors.background) ?: colors.background
+    Box(modifier) {
+        Box(Modifier.fillMaxSize().foldedBar(page, fill, shown))
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(MeloLayout.Hairline)
+                .background(colors.separator.copy(alpha = colors.separator.alpha * shown * if (apple) 1f else 0.5f)),
+        )
+    }
+}
+
+/** How much of the colour background's light the bar takes on. */
+private const val BarLight = 0.12f
 
 /** A see-through top bar for [MeloPageScaffold], also once content has scrolled under it. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -202,6 +263,20 @@ fun barMaterialColor(): Color {
 
 private const val BarAlpha = 0.88f
 private val BarShadow = 3.dp
+
+/**
+ * Keeps what fills a sheet from reaching under the status bar: the most height it may take is the
+ * sheet's, less the bar. Goes before the scroll, so what does not fit scrolls.
+ */
+@Composable
+fun Modifier.belowStatusBar(): Modifier {
+    val bar = WindowInsets.statusBars
+    return layout { measurable, constraints ->
+        val most = if (constraints.hasBoundedHeight) (constraints.maxHeight - bar.getTop(this)).coerceAtLeast(constraints.minHeight) else constraints.maxHeight
+        val placed = measurable.measure(constraints.copy(maxHeight = most))
+        layout(placed.width, placed.height) { placed.place(0, 0) }
+    }
+}
 
 /**
  * Keeps Material's dismissal, focus, insets and drag behavior with Melo's shared surface.
@@ -231,11 +306,10 @@ fun MeloBottomSheet(
         `in`.melo.ui.glass.LocalMeloSurface.current.style != `in`.melo.ui.glass.MeloSurfaceStyle.SOLID &&
         `in`.melo.ui.glass.isGlassSupported()
     val scrim = `in`.melo.ui.glass.menuScrimColor()
-    if (`in`.melo.ui.theme.isBrutalDesign() && containerColor == null) {
-        // Neo-Brutalism: a solid paper sheet with the ink border along its top and sides.
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        // Neo-Brutalism: a solid sheet under one heavy line, right to the screen's edges.
         val insets = contentWindowInsets()
-        val ink = `in`.melo.ui.theme.brutalInk()
-        val fill = sheetColor()
+        val fill = containerColor ?: sheetColor()
         ModalBottomSheet(
             onDismissRequest = onDismissRequest,
             modifier = modifier,
@@ -250,12 +324,15 @@ fun MeloBottomSheet(
         ) {
             Column(
                 Modifier.fillMaxWidth()
-                    .brutalSurface(shape, fill, ink, shadow = 0.dp)
+                    .brutalSheet(fill)
                     .windowInsetsPadding(insets),
                 horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
             ) {
                 dragHandle?.invoke()
-                androidx.compose.runtime.CompositionLocalProvider(LocalMeloGrouped provides false, LocalAmbientBackground provides false) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalMeloGrouped provides false, LocalAmbientBackground provides false,
+                    `in`.melo.presentation.brutal.LocalBrutalOnPage provides false,
+                ) {
                     Column(Modifier.fillMaxWidth(), content = content)
                 }
             }
@@ -320,8 +397,8 @@ fun MeloBottomSheet(
 fun sheetColor(): Color =
     // Material: the sheet's own container role.
     if (`in`.melo.ui.theme.isMaterialDesign()) MaterialTheme.colorScheme.surfaceContainerLow
-    // Neo-Brutalism: the page's own paper, so a sheet reads as another sheet of it.
-    else if (`in`.melo.ui.theme.isBrutalDesign()) MaterialTheme.colorScheme.background
+    // Neo-Brutalism: the cells its rows are made of.
+    else if (`in`.melo.ui.theme.isBrutalDesign()) MaterialTheme.colorScheme.surfaceContainer
     else if (`in`.melo.ui.theme.LocalMeloDarkTheme.current) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface
 
 /** The small grey bar at the top of a sheet that says it can be dragged down. */
@@ -334,13 +411,7 @@ fun MeloSheetGrabber(color: Color = MaterialTheme.colorScheme.onSurface.copy(alp
         return
     }
     if (`in`.melo.ui.theme.isBrutalDesign()) {
-        // A chunky ink tab rather than a faint line.
-        Box(
-            Modifier.padding(top = MeloLayout.Space3, bottom = MeloLayout.Space3)
-                .size(width = 44.dp, height = 6.dp)
-                .clip(MeloLayout.PillShape)
-                .background(`in`.melo.ui.theme.brutalInk()),
-        )
+        `in`.melo.presentation.brutal.BrutalGrabber()
         return
     }
     Box(

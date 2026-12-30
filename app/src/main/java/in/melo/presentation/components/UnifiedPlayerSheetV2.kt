@@ -178,12 +178,11 @@ fun UnifiedPlayerSheetV2(
 
     val playerConfig by playerViewModel.playerConfigSlice.collectAsStateWithLifecycle()
     // The Material design always draws the full-width navigation bar, as the main screen does.
-    val navBarStyle = if (`in`.melo.ui.theme.isMaterialDesign()) `in`.melo.data.preferences.NavBarStyle.FULL_WIDTH else playerConfig.navBarStyle
+    val navBarStyle = if (`in`.melo.ui.theme.isMaterialDesign() || `in`.melo.ui.theme.isBrutalDesign()) `in`.melo.data.preferences.NavBarStyle.FULL_WIDTH else playerConfig.navBarStyle
     val carouselStyle = playerConfig.carouselStyle
     val fullPlayerLoadingTweaks = playerConfig.fullPlayerLoadingTweaks
     val tapBackgroundClosesPlayer = playerConfig.tapBackgroundClosesPlayer
     val useSmoothCorners = playerConfig.useSmoothCorners
-    val playerThemePreference = playerConfig.playerThemePreference
 
     val density = LocalDensity.current
     val window = `in`.melo.sharedui.adaptive.currentWindowLayout
@@ -488,7 +487,7 @@ fun UnifiedPlayerSheetV2(
     val sheetThemeState = rememberSheetThemeState(
         activePlayerSchemePair = activePlayerSchemePair,
         isDarkTheme = isDarkTheme,
-        playerThemePreference = playerThemePreference,
+        songColours = playerConfig.songColours,
         currentSong = currentSong,
         themedAlbumArtUri = themedAlbumArtUri,
         systemColorScheme = MaterialTheme.colorScheme
@@ -498,7 +497,9 @@ fun UnifiedPlayerSheetV2(
     val miniReadyAlpha = sheetThemeState.miniReadyAlpha
     val miniAppearScale = sheetThemeState.miniAppearScale
     val playerAreaBackground = sheetThemeState.playerAreaBackground
-    val miniCardColor = miniPlayerColor()
+    // Google's card is the player's own surface at both ends, with no line or shadow around it.
+    val googleCard = `in`.melo.ui.theme.isMaterialDesign()
+    val miniCardColor = if (googleCard) playerAreaBackground else miniPlayerColor()
     // The pages are recorded (Glass or Frost): the collapsed card is the same material as the
     // tab bar, and fills in with the player colour as it opens.
     val miniGlass = `in`.melo.ui.glass.LocalAppBackdrop.current != null
@@ -516,13 +517,14 @@ fun UnifiedPlayerSheetV2(
     val playerFullyOpen by remember(pillUntil) {
         derivedStateOf { playerFill(playerContentExpansionFraction.value) >= 1f }
     }
-    // Neo-Brutalism: the yellow card carries an ink outline and a hard offset shadow instead.
+    // Neo-Brutalism: a yellow row from edge to edge with a line along its top, down to the window's
+    // edge where no tab bar stands under it.
     val brutalCard = `in`.melo.ui.theme.isBrutalDesign()
-    val brutalCardShadow = `in`.melo.ui.theme.brutalInk()
-    val visualCardShadowElevation by remember(showQueueSheet, miniReadyAlpha, isDragging, brutalCard) {
+    val brutalLine = `in`.melo.ui.theme.brutalInk()
+    val visualCardShadowElevation by remember(showQueueSheet, miniReadyAlpha, isDragging, brutalCard, googleCard) {
         derivedStateOf {
             if (
-                brutalCard ||
+                brutalCard || googleCard ||
                 showQueueSheet ||
                 isDragging ||
                 playerContentExpansionFraction.isRunning ||
@@ -662,22 +664,20 @@ fun UnifiedPlayerSheetV2(
                                 val open = playerFill(playerContentExpansionFraction.value)
                                 val outline = sheetInteractionState.playerShadowShape
                                     .createOutline(size, layoutDirection, this)
-                                if (brutalCard && open < 1f && !isDragging) {
-                                    val offset = `in`.melo.ui.theme.BrutalTokens.Shadow.toPx()
-                                    translate(offset, offset) {
-                                        drawOutline(outline, brutalCardShadow, alpha = (1f - open) * miniReadyAlpha)
-                                    }
+                                if (brutalCard) {
+                                    val card = androidx.compose.ui.graphics.lerp(miniCardColor, playerAreaBackground, open)
+                                    // Past the row's own end too: the tab bar covers this where there is one.
+                                    drawRect(card, size = size.copy(height = size.height + `in`.melo.presentation.components.MaxNavigationBarBottomInset.toPx()))
+                                    if (playerContentExpansionFraction.value < 1f) drawRect(brutalLine, size = size.copy(height = `in`.melo.ui.theme.BrutalTokens.Heavy.toPx()))
+                                    return@drawBehind
                                 }
                                 if (miniGlass) drawOutline(outline, playerAreaBackground, alpha = open)
                                 else drawOutline(outline, androidx.compose.ui.graphics.lerp(miniCardColor, playerAreaBackground, open))
-                                if (open < 1f) drawOutline(
+                                if (open < 1f && !googleCard) drawOutline(
                                     outline,
-                                    if (brutalCard) `in`.melo.ui.theme.BrutalPalette.Ink else miniCardHairline,
+                                    miniCardHairline,
                                     alpha = 1f - open,
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                        if (brutalCard) `in`.melo.ui.theme.BrutalTokens.Border.toPx()
-                                        else `in`.melo.ui.theme.MeloLayout.Hairline.toPx()
-                                    ),
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(`in`.melo.ui.theme.MeloLayout.Hairline.toPx()),
                                 )
                             }
                             .clip(sheetInteractionState.playerShadowShape)

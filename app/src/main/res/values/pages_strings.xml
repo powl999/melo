@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Search before anything is typed, and the page of old searches. -->
+    <string name="search_recent">Recent</string>
+    <string name="search_see_all">See all</string>
+    <string name="search_all_moods">All</string>
+    <string name="search_explore_offline">Connect to the internet and try again.</string>
+    <string name="search_recent_empty_title">No recent searches</string>
+    <string name="search_recent_empty_body">What you open from search shows up here.</string>
+    <string name="search_cleared">Searches cleared</string>
+    <!-- The Downloaded section: what is going on, and what is kept. -->
+    <plurals name="downloads_running">
+        <item quantity="one">Downloading %1$d item</item>
+        <item quantity="other">Downloading %1$d items</item>
+    </plurals>
+    <plurals name="downloads_waiting">
+        <item quantity="one">%1$d download will continue by itself</item>
+        <item quantity="other">%1$d downloads will continue by themselves</item>
+    </plurals>
+    <plurals name="downloads_failed">
+        <item quantity="one">%1$d song didn’t finish</item>
+        <item quantity="other">%1$d songs didn’t finish</item>
+    </plurals>
+    <string name="downloads_failed_hint">Tap Retry, or X to give up</string>
+    <string name="downloads_retry">Retry</string>
+    <string name="downloads_retry_all">Retry all</string>
+    <string name="downloads_give_up">Give up on %1$s</string>
+    <string name="downloads_percent">%1$d%%</string>
+    <string name="downloads_percent_eta">%1$d%% · %2$s</string>
+    <string name="downloads_songs_of">%1$d of %2$s</string>
+    <string name="downloads_cancel_all">Cancel all…</string>
+    <string name="downloads_cancel_named">Cancel download of %1$s</string>
+    <string name="downloads_cancel_one_title">Cancel “%1$s”?</string>
+    <string name="downloads_cancel_all_title">Cancel all downloads?</string>
+    <string name="downloads_cancel_text">Songs already downloaded stay, under Songs.</string>
+    <string name="downloads_cancel_confirm">Cancel download</string>
+    <string name="downloads_keep">Keep downloading</string>
+    <string name="downloads_show_all">Show all %1$d</string>
+    <string name="downloads_list_open">List open</string>
+    <string name="downloads_list_closed">List closed</string>
+    <string name="downloads_row_running">Downloading · %1$d of %2$d</string>
+    <string name="downloads_row_waiting">Waiting · %1$d of %2$d</string>
+    <string name="downloads_row_failed">%1$d of %2$d · %3$d didn’t finish</string>
+    <string name="downloads_empty_title">No downloaded tracks</string>
+    <string name="downloads_empty_body">Songs you download play without a connection.</string>
+    <string name="downloads_browse">Browse your library</string>
+    <string name="library_manage_storage">Manage storage</string>
+    <string name="library_cd_filter_on">Sort options, filter on</string>
+    <!-- Bars, the small settings preview and Home’s menu. -->
+    <string name="settings_preview_hint">Changes as you choose. Tap it to see it large.</string>
+    <string name="settings_preview_open">See the preview large</string>
+    <string name="settings_preview_hide_short">Hide</string>
+    <string name="settings_preview_show_short">Show</string>
+    <string name="home_menu_reorder_pins">Reorder pins</string>
+    <string name="home_menu_all_settings">All layout settings</string>
+    <string name="home_menu_in_use">In use</string>
+    <string name="home_menu_connect_spotify">Connect Spotify first</string>
+    <!-- The menus of songs, albums, artists and playlists, and the player’s. -->
+    <string name="menu_play_named">Play %1$s</string>
+    <string name="menu_liked">Liked</string>
+    <string name="menu_like">Like</string>
+    <string name="menu_in_library">In library</string>
+    <string name="menu_playlist">Playlist</string>
+    <string name="menu_queue">Queue</string>
+    <string name="menu_download_preparing">Preparing</string>
+    <string name="menu_download_again">Try again</string>
+    <string name="menu_download_failed">The download didn’t finish</string>
+    <string name="menu_downloaded">Downloaded</string>
+    <string name="menu_remove_download_title">Remove this download?</string>
+    <string name="menu_remove_download_text">“%1$s” will need a connection to play.</string>
+    <string name="menu_go_to_artist">Go to artist</string>
+    <string name="menu_go_to_album">Go to album</string>
+    <string name="menu_open">Open</string>
+    <string name="menu_quality_source">Quality and source</string>
+    <string name="menu_more">More</string>
+    <string name="menu_sound">Sound</string>
+    <string name="menu_lyrics">Lyrics</string>
+    <string name="menu_off">Off</string>
+    <string name="menu_playing_now">Playing now</string>
+    <string name="menu_playing_from">%1$s, from %2$s</string>
+    <string name="menu_lossless">Lossless</string>
+    <string name="menu_better_copy">Look for a better copy</string>
+    <string name="menu_searching_addons">Searching your add-ons…</string>
+    <string name="menu_can_close">You can close this menu</string>
+    <string name="menu_change_source_hint">Pick another copy of this song</string>
+    <string name="menu_audio_effects_hint">Equalizer, bass and more</string>
+    <string name="menu_automix_hint">Blends one song into the next</string>
+    <string name="menu_lyrics_timing">Lyrics timing</string>
+    <string name="menu_lyrics_timing_hint">Move the words earlier or later</string>
+    <string name="menu_reset_lyrics_hint">Go back to Melo’s own pick</string>
+    <string name="menu_seconds">%1$s s</string>
+    <string name="menu_moving_cover">Moving cover</string>
+    <string name="menu_canvas_source">Canvas source</string>
+    <string name="menu_on_this_phone">On this phone</string>
+    <string name="menu_in_your_library">In your library</string>
+</resources>

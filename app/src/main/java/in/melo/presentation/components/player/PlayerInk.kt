@@ -52,7 +52,7 @@ internal fun rememberPlayerInk(): Color {
     return ink
 }
 
-private fun Color.toHsl(): Triple<Float, Float, Float> {
+internal fun Color.toHsl(): Triple<Float, Float, Float> {
     val maxC = max(red, max(green, blue))
     val minC = min(red, min(green, blue))
     val l = (maxC + minC) / 2f

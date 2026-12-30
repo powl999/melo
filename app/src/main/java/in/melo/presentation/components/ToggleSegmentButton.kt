@@ -60,6 +60,10 @@ fun ToggleSegmentButton(
     iconId: Int,
     contentDesc: String
 ) {
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalToggle(active, onClick, contentDesc, modifier, enabled) { Icon(meloPainter(iconId), contentDescription = null, Modifier.size(24.dp)) }
+        return
+    }
     ToggleSegmentButtonContainer(
         modifier = modifier,
         active = active,
@@ -92,6 +96,10 @@ fun ToggleSegmentButton(
     imageVector: ImageVector,
     contentDesc: String
 ) {
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalToggle(active, onClick, contentDesc, modifier, enabled) { Icon(imageVector, contentDescription = null, Modifier.size(24.dp)) }
+        return
+    }
     ToggleSegmentButtonContainer(
         modifier = modifier,
         active = active,

@@ -20,8 +20,8 @@ import kotlin.math.round
 /**
  * Lossless PCM representation changes only: no gain, dithering or resampling.
  *
- * Mornye decodes FLAC and WAV itself, so its integer samples arrive here
- * untouched. Ours come out of Media3's decoders, and those hand a 24-bit FLAC
+ * A decoder of our own would hand its integer samples over
+ * untouched. These come out of Media3's decoders, and those hand a 24-bit FLAC
  * over as float — `c2.android.flac.decoder` and the FFmpeg renderer emit only
  * 16-bit or float, and float is the one that carries 24 bits. Float input is
  * therefore taken back to the integer it was made from. Two scalings reach

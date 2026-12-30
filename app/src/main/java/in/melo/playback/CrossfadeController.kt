@@ -62,7 +62,7 @@ import java.util.Locale
 
 /**
  * A real crossfade: two tracks audible at once, the outgoing one falling as the
- * incoming one rises, the way Spotify and Apple Music do it.
+ * incoming one rises.
  *
  * ## Why there are two players
  *
@@ -154,6 +154,10 @@ class CrossfadeController(
      * class always ran before Automix existed.
      */
     private val analysisFor: (MediaItem) -> TrackAnalysis = { TrackAnalysis() },
+    /** The speed an item plays at; see [PlaybackSpeed]. */
+    private val speedFor: (MediaItem?) -> Float = { 1f },
+    /** Whether silences are to be left out. */
+    private val skipSilence: () -> Boolean = { false },
     /**
      * Queues background analysis for a media item that will soon need it.
      * Cheap to call on every tick: a track already analysed, already in
@@ -395,7 +399,7 @@ class CrossfadeController(
 
     /**
      * The tempo-stretch ratio applied to the incoming track for the
-     * transition, stacked on top of whatever [MixSettings.playbackSpeed] the
+     * transition, stacked on top of whatever [speedFor] the
      * listener already has set — 1.0 is a no-op. This is what actually
      * beatmatches a BEATMATCHED-tier plan: without it, the two tracks blend
      * at their own unrelated tempi and the result is a crossfade with
@@ -686,15 +690,49 @@ class CrossfadeController(
      */
     fun isTransitioning(): Boolean = phase != Phase.IDLE
 
-    /** Applies the listener's speed without exposing AudioTrack's parameter-change click. */
-    fun applyPlaybackSpeed(speed: Float) {
-        if (isTransitioning()) return
-        // User-controlled speed must track the slider immediately. A previous
-        // gain-notch wrapper restarted for every slider emission and sounded
-        // like repeated stalls while dragging.
-        for (player in listOf(active(), standby()).distinct()) {
-            player.setPlaybackSpeed(speed)
+    /** The speed what is on [player] was set to. Each deck's is its own: a song may follow a podcast. */
+    private fun speedOf(player: ExoPlayer): Float = speedFor(player.currentMediaItem)
+
+    /** Whether the next track plays at the speed this one does, as anything that blends the two needs. */
+    private fun sameSpeedNext(player: ExoPlayer): Boolean {
+        val next = player.nextMediaItemIndex
+        return next == C.INDEX_UNSET || speedFor(player.getMediaItemAt(next)) == speedOf(player)
+    }
+
+    /** A speed that changed during a loop mix, which only runs at 1x: it waits for the mix to end. */
+    private var speedWaiting = false
+
+    /**
+     * Puts both decks on the speed of what they hold, at once, with whatever a blend has stretched
+     * them by on top. Called whenever a speed was set or may no longer be used.
+     */
+    fun applyPlaybackSpeed() {
+        if (phase == Phase.LOOP_ARMING || phase == Phase.LOOP_RUNNING) {
+            speedWaiting = true
+            return
         }
+        speedWaiting = false
+        // Not heard yet, so it can still become a plain change.
+        if (phase == Phase.ARMING && !sameSpeedNext(active())) bail()
+        for (player in listOf(active(), standby()).distinct()) {
+            val stretch = when {
+                player === easing -> easeRate
+                phase == Phase.IDLE -> 1.0
+                player === incoming -> incomingPlaybackRate
+                player === outgoing && rampSteps > 0 -> 1.0 + (outgoingPlaybackRate - 1.0) * rampStep / rampSteps
+                else -> 1.0
+            }
+            player.setPlaybackSpeed((speedOf(player) * stretch).toFloat())
+        }
+    }
+
+    /** Leaves silences out, or stops doing so, on both decks. A sink that can't answers by turning it off again. */
+    fun applySkipSilence() {
+        if (phase == Phase.LOOP_ARMING || phase == Phase.LOOP_RUNNING) {
+            speedWaiting = true
+            return
+        }
+        for (player in listOf(active(), standby()).distinct()) player.skipSilenceEnabled = skipSilence()
     }
 
     /**
@@ -797,6 +835,14 @@ class CrossfadeController(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val deck = listeningTo
+            trackChanged(reason)
+            // Another track on the same deck may have another speed. Not one that has just been
+            // blended in: it is on another deck, and coming off its stretch.
+            if (deck != null && deck === active()) deck.setPlaybackSpeed(speedOf(deck))
+        }
+
+        private fun trackChanged(reason: Int) {
             // Something replaced the queue out from under the fade — a new
             // album, a new search result — or the user seeked, so the tail
             // still playing is a leftover of a session that no longer exists.
@@ -993,10 +1039,10 @@ class CrossfadeController(
         onBlendHeadroom(1f)
 
         val play = out.playWhenReady
-        into.skipSilenceEnabled = out.skipSilenceEnabled
+        into.skipSilenceEnabled = skipSilence()
         into.repeatMode = out.repeatMode
         into.shuffleModeEnabled = false
-        into.setPlaybackSpeed(MixSettings.playbackSpeed.value)
+        into.setPlaybackSpeed(speedOf(into))
         into.volume = 1f
         into.playWhenReady = play
 
@@ -1081,10 +1127,10 @@ class CrossfadeController(
         StandbyQueueTransfer.prepare(out, into, nextIndex, 0L)
         into.volume = 0f
         into.playWhenReady = false
-        into.skipSilenceEnabled = out.skipSilenceEnabled
+        into.skipSilenceEnabled = skipSilence()
         into.repeatMode = out.repeatMode
         into.shuffleModeEnabled = false
-        into.setPlaybackSpeed(MixSettings.playbackSpeed.value)
+        into.setPlaybackSpeed(speedOf(into))
         val after = into.nextMediaItemIndex
         val afterId = if (after in 0 until out.mediaItemCount) out.getMediaItemAt(after).mediaId else null
         onArmIncoming(target, afterId)
@@ -1132,6 +1178,10 @@ class CrossfadeController(
         expireMixPreview()
 
         if (easing != null && phase == Phase.IDLE) driveEase()
+        if (speedWaiting && phase == Phase.IDLE) {
+            applyPlaybackSpeed()
+            applySkipSilence()
+        }
 
         when (phase) {
             Phase.IDLE -> {
@@ -1188,6 +1238,10 @@ class CrossfadeController(
         pausedMarkerAt = now
         if (versionSwapActive() || false) return
         if (!player.hasNextMediaItem() || player.repeatMode == Player.REPEAT_MODE_ONE) return
+        if (!sameSpeedNext(player)) {
+            MixSettings.smartTransitionWindow.value = null
+            return
+        }
         // A queue restored paused is not prepared yet, so the player has no
         // duration until play: the runtime the item was queued with stands in,
         // then the analysed one.
@@ -1280,6 +1334,13 @@ class CrossfadeController(
             // Stale otherwise: the marker would keep describing the transition
             // planned for this pair before the loop went on, at a point the
             // playhead now runs past on every lap without anything happening.
+            MixSettings.smartTransitionWindow.value = null
+            return
+        }
+
+        // One track can't be laid over another that runs at a different speed, so they change over
+        // plainly. The sleep timer's fade is of this track alone.
+        if (!sameSpeedNext(player) && !SleepTimer.endsWithThisSong()) {
             MixSettings.smartTransitionWindow.value = null
             return
         }
@@ -1751,13 +1812,13 @@ class CrossfadeController(
 
         // Carried across so the incoming track inherits the listener's own
         // settings rather than whatever the standby was left on last time.
-        into.skipSilenceEnabled = out.skipSilenceEnabled
+        into.skipSilenceEnabled = skipSilence()
         into.repeatMode = out.repeatMode
         into.shuffleModeEnabled = false
         // Stacks on top of the listener's speed control rather than replacing
         // it, so a beatmatched transition and "play everything at 1.25x" don't
         // fight each other. Undone in [finish].
-        into.setPlaybackSpeed((MixSettings.playbackSpeed.value * incomingPlaybackRate).toFloat())
+        into.setPlaybackSpeed(incomingBaseSpeed(into))
         into.volume = 0f
         // Before `prepare`, so the standby's per-player audio state is right
         // for the incoming track from its very first decoded frame rather than
@@ -1966,7 +2027,7 @@ class CrossfadeController(
         // on the incoming tempo.
         if (rampSteps > 0 && rampStep < rampSteps) {
             rampStep = rampSteps
-            out.setPlaybackSpeed((MixSettings.playbackSpeed.value * outgoingPlaybackRate).toFloat())
+            out.setPlaybackSpeed((speedOf(out) * outgoingPlaybackRate).toFloat())
         }
         outgoingAnalysis = out.currentMediaItem?.let(analysisFor) ?: TrackAnalysis()
         incomingAnalysis = into.currentMediaItem?.let(analysisFor) ?: TrackAnalysis()
@@ -2756,7 +2817,7 @@ class CrossfadeController(
     /** Why [current] -> [next] can't be a loop mix right now, or null when it can. */
     private fun loopRefusalFor(player: ExoPlayer, current: MediaItem, next: MediaItem, state: SmartAnalysis): String? = when {
         !LoopMixRenderer.available -> "no renderer"
-        MixSettings.playbackSpeed.value != 1f -> "playback speed is not 1x"
+        speedOf(player) != 1f || !sameSpeedNext(player) -> "playback speed is not 1x"
         player.skipSilenceEnabled -> "skip silence is on"
         SleepTimer.endsWithThisSong() -> "sleep timer"
         state.current != TrackAnalysisState.ANALYSED || state.next != TrackAnalysisState.ANALYSED -> "waiting on analysis"
@@ -2930,7 +2991,7 @@ class CrossfadeController(
         into.skipSilenceEnabled = false
         into.repeatMode = out.repeatMode
         into.shuffleModeEnabled = false
-        into.setPlaybackSpeed(MixSettings.playbackSpeed.value)
+        into.setPlaybackSpeed(speedOf(into))
         // Silent through its own sink until the handover, so the player's
         // volume stays where the listener's ear expects it.
         into.volume = 1f
@@ -3398,7 +3459,7 @@ class CrossfadeController(
         // the session: a hold left on it would pause every track at its end.
         player.pauseAtEndOfMediaItems = false
         player.volume = 1f
-        player.setPlaybackSpeed(MixSettings.playbackSpeed.value)
+        player.setPlaybackSpeed(speedOf(player))
     }
 
     // ---- Numbers ------------------------------------------------------------
@@ -3918,7 +3979,7 @@ class CrossfadeController(
             // A pause mid-pulse ends it early; the next reading picks up the rest.
             if (now < nudgeUntil && into.isPlaying) return
             nudgeUntil = 0L
-            into.setPlaybackSpeed(incomingBaseSpeed())
+            into.setPlaybackSpeed(incomingBaseSpeed(into))
             lockQuietUntil = now + LOCK_SETTLE_MS
             lockCount = 0
             return
@@ -3940,7 +4001,7 @@ class CrossfadeController(
             lockQuietUntil = now + LOCK_IN_PHASE_MS
             return
         }
-        val base = incomingBaseSpeed()
+        val base = incomingBaseSpeed(into)
         // Ahead slows down, behind speeds up; the pulse lasts as long as it
         // takes that offset in speed to cover the error.
         // Speeding up is capped so a nudge stacked on a large stretch never
@@ -3955,7 +4016,7 @@ class CrossfadeController(
         nudgeUntil = now + (abs(median) / (base * abs(factor - 1f)) * 1000).roundToLong().coerceIn(1L, MAX_NUDGE_MS)
     }
 
-    private fun incomingBaseSpeed(): Float = (MixSettings.playbackSpeed.value * incomingPlaybackRate).toFloat()
+    private fun incomingBaseSpeed(into: ExoPlayer): Float = (speedOf(into) * incomingPlaybackRate).toFloat()
 
     /**
      * How far the incoming beat sits ahead (positive) or behind the outgoing
@@ -4041,7 +4102,7 @@ class CrossfadeController(
     private fun beginEase(player: ExoPlayer, rate: Double, analysis: TrackAnalysis) {
         val stretch = rate - 1.0
         if (abs(stretch) < EASE_DONE) {
-            player.setPlaybackSpeed(MixSettings.playbackSpeed.value)
+            player.setPlaybackSpeed(speedOf(player))
             return
         }
         val beat = when {
@@ -4057,7 +4118,7 @@ class CrossfadeController(
         easeNextAtMs = player.currentPosition + easeStepMs
         easing = player
         // Drops any phase-lock nudge still in flight back onto the plain stretch.
-        player.setPlaybackSpeed((MixSettings.playbackSpeed.value * rate).toFloat())
+        player.setPlaybackSpeed((speedOf(player) * rate).toFloat())
     }
 
     /**
@@ -4085,7 +4146,7 @@ class CrossfadeController(
             endEase(clickless = false)
             return
         }
-        player.setPlaybackSpeed((MixSettings.playbackSpeed.value * easeRate).toFloat())
+        player.setPlaybackSpeed((speedOf(player) * easeRate).toFloat())
         easeNextAtMs += easeStepMs
     }
 
@@ -4101,7 +4162,7 @@ class CrossfadeController(
         if (due <= rampStep) return
         rampStep = due
         val rate = 1.0 + (outgoingPlaybackRate - 1.0) * due / rampSteps
-        out.setPlaybackSpeed((MixSettings.playbackSpeed.value * rate).toFloat())
+        out.setPlaybackSpeed((speedOf(out) * rate).toFloat())
     }
 
     /** Beats a tempo change of [rate] takes at [TEMPO_STEP_PER_BEAT]; 0 for none. */
@@ -4115,12 +4176,12 @@ class CrossfadeController(
         val player = easing ?: return
         easing = null
         if (clickless) {
-            setPlaybackSpeedClickless(player, MixSettings.playbackSpeed.value)
+            setPlaybackSpeedClickless(player, speedOf(player))
         } else {
             softSpeedJob?.cancel()
             softSpeedJob = null
             player.volume = 1f
-            player.setPlaybackSpeed(MixSettings.playbackSpeed.value)
+            player.setPlaybackSpeed(speedOf(player))
         }
     }
 
@@ -4145,7 +4206,8 @@ class CrossfadeController(
                     player.volume = level * (1f - step.toFloat() / SPEED_NOTCH_STEPS)
                     delay(SPEED_NOTCH_STEP_MS)
                 }
-                player.setPlaybackSpeed(target)
+                // Asked again: the track or its speed may have changed meanwhile.
+                player.setPlaybackSpeed(speedOf(player))
                 delay(SPEED_NOTCH_HOLD_MS)
                 for (step in 1..SPEED_NOTCH_STEPS) {
                     player.volume = level * step.toFloat() / SPEED_NOTCH_STEPS

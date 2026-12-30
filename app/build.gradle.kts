@@ -48,8 +48,8 @@ android {
         applicationId = providers.gradleProperty("meloTestApplicationId").getOrElse("in.melo")
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.6.0"
+        versionCode = 14
+        versionName = "1.7.0"
         // Fork: release builds set their own version (see .github/workflows/fork-release.yml).
         providers.gradleProperty("meloVersionCode").orNull?.let { versionCode = it.toInt() }
         providers.gradleProperty("meloVersionName").orNull?.let { versionName = it }
@@ -122,6 +122,15 @@ android {
         }
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("meloRelease")
     }
+    // A trial of a smaller APK, for :app:assemblePhoneShrunk only. Release itself is not shrunk: what is
+    // left out here has to be tried on a phone first. See proguard-rules.pro.
+    buildTypes.create("shrunk") {
+        initWith(buildTypes.getByName("release"))
+        matchingFallbacks += "release"
+        isMinifyEnabled = true
+        isShrinkResources = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+    }
     // Release downloads: one APK per phone architecture next to the universal one the updater fetches.
     if (project.hasProperty("meloAbiSplits")) splits.abi {
         isEnable = true
@@ -148,8 +157,11 @@ val islandFirebase = file("src/island/google-services.json").isFile ||
     file("google-services.json").takeIf { it.isFile }?.readText()?.contains("\"com.netease.cloudmusic\"") == true
 tasks.configureEach {
     val withoutFirebase = name.contains("TvDebug") || name.contains("TvRelease") ||
-        (!islandFirebase && (name.contains("IslandDebug") || name.contains("IslandRelease")))
+        name.contains("TvShrunk") ||
+        (!islandFirebase && (name.contains("IslandDebug") || name.contains("IslandRelease") || name.contains("IslandShrunk")))
     if (withoutFirebase && name.contains("GoogleServices")) enabled = false
+    // A trial build sends nothing to Crashlytics.
+    if (name.contains("Shrunk") && name.contains("uploadCrashlytics", ignoreCase = true)) enabled = false
 }
 
 val newPipeExtractorRaw: Configuration by configurations.creating {
@@ -241,6 +253,9 @@ dependencies {
     val automixOnnx = file("libs/onnxruntime-android-1.28.0-automix.aar")
     if (automixOnnx.exists()) implementation(files(automixOnnx))
     else implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
+    // Reads Japanese with the dictionary fetched on request, see JapaneseDictionary; the tests carry their own copy.
+    implementation("com.atilika.kuromoji:kuromoji-core:0.9.0")
+    testImplementation("com.atilika.kuromoji:kuromoji-ipadic:0.9.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit:2.3.20")
     testImplementation("org.json:json:20250517")

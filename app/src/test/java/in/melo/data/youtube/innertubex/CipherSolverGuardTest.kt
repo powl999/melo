@@ -8,7 +8,10 @@
  */
 package `in`.melo.data.youtube.innertubex
 
+import android.app.ApplicationExitInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** When repeated crashes in the cipher solver switch it off for a while. */
@@ -38,5 +41,16 @@ class CipherSolverGuardTest {
         val until = CipherSolverGuard.pausedUntil(history, 13 * hour)
         // Past its end the crashes are older than the window, so nothing pauses it any more.
         assertEquals(0L, CipherSolverGuard.pausedUntil(history, until + 1))
+    }
+
+    @Test
+    fun onlyACrashCounts() {
+        assertTrue(CipherSolverGuard.countsAsCrash(ApplicationExitInfo.REASON_CRASH_NATIVE))
+        assertTrue(CipherSolverGuard.countsAsCrash(null))
+        // An update, the app swiped away, and the system taking the memory back.
+        assertFalse(CipherSolverGuard.countsAsCrash(ApplicationExitInfo.REASON_PACKAGE_UPDATED))
+        assertFalse(CipherSolverGuard.countsAsCrash(ApplicationExitInfo.REASON_USER_REQUESTED))
+        assertFalse(CipherSolverGuard.countsAsCrash(ApplicationExitInfo.REASON_LOW_MEMORY))
+        assertFalse(CipherSolverGuard.countsAsCrash(ApplicationExitInfo.REASON_OTHER))
     }
 }

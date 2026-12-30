@@ -69,6 +69,8 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
@@ -84,7 +86,10 @@ import `in`.melo.presentation.components.snapping.rememberLazyListSnapperLayoutI
 import `in`.melo.presentation.components.snapping.rememberSnapperFlingBehavior
 import `in`.melo.data.model.SyncedLine
 import `in`.melo.utils.BubblesLine
+import `in`.melo.data.settings.MixSettings
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -109,6 +114,14 @@ private val FalloffBlur = floatArrayOf(0f, 1f, 1f, 1.7f, 2.4f)
 
 /** What the words still to be sung read at, against the full ink of the ones sung. */
 private const val UnsungAlpha = 0.45f
+
+/**
+ * This ink at [share] of its strength. Over a plain [ground] it is the solid colour that comes to:
+ * letters that overlap, as Devanagari's do, show their seams through a see-through one. Over a
+ * picture there is no such colour, and it stays see-through.
+ */
+internal fun Color.quieted(share: Float, ground: Color): Color =
+    copy(alpha = alpha * share).let { if (ground.isSpecified) it.compositeOver(ground) else it }
 /** Every row at one brightness while the list is read by hand. */
 private const val BrowsingAlpha = 0.8f
 
@@ -290,6 +303,8 @@ internal class SweptLine(
  * The playhead as the lyrics read it: the player's position, carried forward frame by frame
  * between its updates while playing, so the sweep moves smoothly rather than in quarter-second
  * steps. Small backward corrections are held rather than shown, so the sweep never twitches back.
+ * Where [pace] says nothing moves for a while, it sleeps until something does; a report from the
+ * player wakes it early, so a seek shows at once.
  */
 @Composable
 internal fun rememberLyricClock(
@@ -297,29 +312,35 @@ internal fun rememberLyricClock(
     offsetMs: Int,
     overrideMs: Long?,
     isPlaying: Boolean,
+    pace: LyricPace = LyricPace.EveryFrame,
 ): State<Long> {
     val clock = remember { mutableLongStateOf((positionFlow.value + offsetMs).coerceAtLeast(0L)) }
-    LaunchedEffect(positionFlow, offsetMs, overrideMs, isPlaying) {
+    LaunchedEffect(positionFlow, offsetMs, overrideMs, isPlaying, pace) {
         if (overrideMs != null) {
             clock.longValue = overrideMs
             return@LaunchedEffect
         }
         var anchor = positionFlow.value
         var anchorNanos = System.nanoTime()
+        val reported = Channel<Unit>(Channel.CONFLATED)
         launch {
             positionFlow.collect {
                 anchor = it
                 anchorNanos = System.nanoTime()
                 if (!isPlaying) clock.longValue = (it + offsetMs).coerceAtLeast(0L)
+                reported.trySend(Unit)
             }
         }
         if (!isPlaying) return@LaunchedEffect
         while (true) {
+            val speed = MixSettings.playbackSpeed.value
             withFrameNanos { now ->
-                val target = (anchor + (now - anchorNanos) / 1_000_000L + offsetMs).coerceAtLeast(0L)
+                val target = (carriedPosition(anchor, now - anchorNanos, speed) + offsetMs).coerceAtLeast(0L)
                 val shown = clock.longValue
                 clock.longValue = if (target < shown && shown - target < 250L) shown else target
             }
+            val rest = pace.restMs(clock.longValue)
+            if (rest > 0L) withTimeoutOrNull(realRestMs(rest, speed)) { reported.receive() }
         }
     }
     return clock
@@ -349,15 +370,22 @@ fun SyncedLyricsList(
     positionOverrideMs: Long? = null,
     isPlaying: Boolean,
     ink: Color,
+    /** The one colour behind the lines, or none where a picture is. */
+    ground: Color = Color.Unspecified,
     textStyle: TextStyle,
     onLineClick: (SyncedLine) -> Unit,
     highlightOffsetFraction: Float,
     blurEnabled: Boolean = true,
     blurStrength: Float = BaseBlurStrength,
+    /** Whether the sung line gives off light. It is made of blur, so it goes with the app's blur. */
+    glowEnabled: Boolean = true,
+    /** The size of the words beside their usual one; [textStyle] has it already, what stands under a line does not. */
+    textScale: Float = 1f,
+    /** The space over and under each line. */
+    lineRoom: Dp = 2.dp,
     reducedMotion: Boolean = false,
     lyricsAlignment: String = "left",
     showTranslation: Boolean = true,
-    showRomanization: Boolean = true,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     /** Lines chosen for a share card, by index. */
@@ -368,11 +396,12 @@ fun SyncedLyricsList(
     onLineToggle: (Int) -> Unit = {},
     footer: LazyListScope.() -> Unit = {}
 ) {
-    val clock = rememberLyricClock(playbackPositionFlow, lyricsSyncOffset, positionOverrideMs, isPlaying)
-    val isPreviewSeeking = positionOverrideMs != null
     val swept = remember(lines) {
         lines.mapIndexed { i, line -> SweptLine.of(line, lines.getOrNull(i + 1)?.time ?: Int.MAX_VALUE) }
     }
+    val pace = remember(lines, swept) { listPace(lines, swept, LeadMaxMs) }
+    val clock = rememberLyricClock(playbackPositionFlow, lyricsSyncOffset, positionOverrideMs, isPlaying, pace)
+    val isPreviewSeeking = positionOverrideMs != null
     val linesState = rememberUpdatedState(lines)
     // Where the list is heading: a beat ahead of the singing, so the line is under the eye by
     // the time it starts rather than arriving after it.
@@ -461,6 +490,18 @@ fun SyncedLyricsList(
             animateToSnapIndex(listState, snapperLayoutInfo, target, spec)
         }
 
+        // Lines of another size move the sung one off its place; once they are laid out it goes back.
+        val settledSize = remember { mutableStateOf(textScale to lineRoom) }
+        LaunchedEffect(textScale, lineRoom) {
+            if (settledSize.value == textScale to lineRoom) return@LaunchedEffect
+            settledSize.value = textScale to lineRoom
+            repeat(2) { withFrameNanos { } }
+            if (aligned && !browsing && !picking && focusLine in lines.indices) {
+                if (listState.layoutInfo.visibleItemsInfo.none { it.index == focusLine }) listState.scrollToItem(focusLine)
+                snapToSnapIndex(listState, snapperLayoutInfo, focusLine)
+            }
+        }
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = listState,
@@ -495,13 +536,16 @@ fun SyncedLyricsList(
                             else -> FalloffAlpha[step]
                         },
                         blur = if (blurEnabled && !browsing && !picking) (FalloffBlur[step] * blurStrength / BaseBlurStrength).dp else 0.dp,
+                        glowing = glowEnabled,
                         picked = picking && index in picks,
                         picking = picking,
                         ink = ink,
+                        ground = ground,
                         style = textStyle,
+                        textScale = textScale,
+                        lineRoom = lineRoom,
                         lyricsAlignment = lyricsAlignment,
                         showTranslation = showTranslation,
-                        showRomanization = showRomanization,
                         modifier = stagger.fillMaxWidth().testTag("synced_line_${line.time}"),
                         onClick = { if (picking) onLineToggle(index) else onLineClick(line) },
                         onLongClick = { onLineLongPress(index) },
@@ -512,7 +556,8 @@ fun SyncedLyricsList(
                         time = line.time,
                         color = ink.copy(alpha = 0.5f),
                         nextTime = lines.getOrNull(index + 1)?.time ?: Int.MAX_VALUE,
-                        modifier = stagger.fillMaxWidth().padding(vertical = 8.dp)
+                        moving = isPlaying,
+                        modifier = stagger.fillMaxWidth().padding(vertical = 8.dp, horizontal = if (`in`.melo.ui.theme.isBrutalDesign()) 16.dp else 0.dp)
                     )
                 }
             }
@@ -530,11 +575,14 @@ private fun FocusedLyricRow(
     lineAlpha: Float,
     blur: Dp,
     ink: Color,
+    ground: Color,
     style: TextStyle,
     lyricsAlignment: String,
     showTranslation: Boolean,
-    showRomanization: Boolean,
     modifier: Modifier = Modifier,
+    textScale: Float = 1f,
+    lineRoom: Dp = 2.dp,
+    glowing: Boolean = true,
     picked: Boolean = false,
     picking: Boolean = false,
     onClick: () -> Unit,
@@ -544,7 +592,7 @@ private fun FocusedLyricRow(
     val pickFill by animateFloatAsState(if (picked) 1f else 0f, tween(MeloMotion.Fast), label = "lyricPicked")
     val alpha by animateFloatAsState(lineAlpha, settle, label = "lyricAlpha")
     val blurPx by animateFloatAsState(blur.value, settle, label = "lyricBlur")
-    val glow by animateFloatAsState(if (isFocused && !picking) GlowAlpha else 0f, tween(MeloMotion.Slow), label = "lyricGlow")
+    val glow by animateFloatAsState(if (glowing && isFocused && !picking && !`in`.melo.ui.theme.isMaterialDesign()) GlowAlpha else 0f, tween(MeloMotion.Slow), label = "lyricGlow")
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -571,8 +619,36 @@ private fun FocusedLyricRow(
         "right" -> Alignment.End
         else -> Alignment.Start
     }
-    val subStyle = remember(style) {
-        style.copy(fontSize = MeloTextSize.Heading, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
+    val subStyle = remember(style, textScale) {
+        style.copy(fontSize = MeloTextSize.Heading * textScale, lineHeight = 25.sp * textScale, fontWeight = FontWeight.Bold)
+    }
+
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        // The sung line is a block across the page; the others are the page's ink, quieter. Nothing glows or shrinks.
+        val sung = isFocused && !picking
+        val quiet = `in`.melo.presentation.brutal.quietLyricInk()
+        val chosen = `in`.melo.presentation.brutal.Brutal.run { `in`.melo.presentation.brutal.LyricPaint(this.ink, page, page) }
+        val paint = when {
+            picked || pressed -> chosen
+            sung -> `in`.melo.presentation.brutal.sungLinePaint()
+            else -> `in`.melo.presentation.brutal.LyricPaint(Color.Transparent, quiet, quiet)
+        }
+        Column(
+            modifier
+                .background(paint.ground)
+                .combinedClickable(interaction, indication = null, onClick = onClick, onLongClick = onLongClick)
+                .padding(horizontal = 6.dp, vertical = lineRoom),
+            horizontalAlignment = horizontal,
+        ) {
+            if (sung && !pressed) SweptText(swept, clock, style, paint.words, textAlign, room = GlowRoom, waiting = paint.waiting, still = true)
+            else Text(swept.text, Modifier.fillMaxWidth().padding(GlowRoom), color = paint.words, style = style, textAlign = textAlign)
+            val under: @Composable (String) -> Unit = {
+                Text(it, Modifier.padding(start = GlowRoom, end = GlowRoom, bottom = GlowRoom), color = paint.waiting, style = subStyle, textAlign = textAlign)
+            }
+            line.romanization?.takeIf { it.isNotBlank() }?.let { under(it) }
+            line.translation?.takeIf { showTranslation && it.isNotBlank() }?.let { under(it) }
+        }
+        return
     }
 
     Column(
@@ -593,7 +669,7 @@ private fun FocusedLyricRow(
                 onLongClick = onLongClick,
             )
             // The line's own glow room makes up the rest of the row's padding.
-            .padding(vertical = 2.dp),
+            .padding(vertical = lineRoom),
         horizontalAlignment = horizontal,
     ) {
         SweptText(
@@ -602,15 +678,16 @@ private fun FocusedLyricRow(
             glowAlpha = glow,
             feather = isFocused,
             room = GlowRoom,
+            waiting = ink.quieted(UnsungAlpha, ground),
         )
         val romanization = line.romanization
-        if (showRomanization && !romanization.isNullOrBlank()) {
-            Text(romanization, style = subStyle, color = ink.copy(alpha = 0.85f), textAlign = textAlign,
+        if (!romanization.isNullOrBlank()) {
+            Text(romanization, style = subStyle, color = ink.quieted(0.85f, ground), textAlign = textAlign,
                 modifier = Modifier.padding(start = GlowRoom, end = GlowRoom, bottom = GlowRoom))
         }
         val translation = line.translation
         if (showTranslation && !translation.isNullOrBlank()) {
-            Text(translation, style = subStyle, color = ink.copy(alpha = 0.6f), textAlign = textAlign,
+            Text(translation, style = subStyle, color = ink.quieted(0.6f, ground), textAlign = textAlign,
                 modifier = Modifier.padding(start = GlowRoom, end = GlowRoom, bottom = GlowRoom))
         }
     }
@@ -637,6 +714,9 @@ private fun SweptText(
     glowAlpha: Float = 0f,
     feather: Boolean = false,
     room: Dp = 0.dp,
+    /** The words not sung yet, and whether the sung ones stay where they are. */
+    waiting: Color,
+    still: Boolean = false,
 ) {
     var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
     val growth = remember { CharGrowth() }
@@ -659,7 +739,7 @@ private fun SweptText(
     }
     val roomed = if (room > 0.dp) Modifier.padding(room) else Modifier
     val riseAgainst: (Modifier) -> Modifier = { inner ->
-        if (lit) inner else Modifier
+        if (lit || still) inner else Modifier
             .drawWithContent {
                 val measured = layout
                 if (measured == null || !line.hasWords) drawContent()
@@ -684,7 +764,7 @@ private fun SweptText(
         Text(
             text = line.text,
             style = style,
-            color = ink.copy(alpha = ink.alpha * UnsungAlpha),
+            color = waiting,
             textAlign = textAlign,
             onTextLayout = { layout = it },
             modifier = Modifier.fillMaxWidth().then(riseAgainst(roomed)),

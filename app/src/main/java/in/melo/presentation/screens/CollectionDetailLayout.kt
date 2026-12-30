@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,9 +57,11 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.res.stringResource
+import `in`.melo.R
 import `in`.melo.data.Music
 import `in`.melo.data.model.toAlbum
+import `in`.melo.presentation.components.ListScrollBar
 import `in`.melo.presentation.components.MiniPlayerHeight
 import `in`.melo.ui.theme.LocalMeloDarkTheme
 import `in`.melo.presentation.viewmodel.PlayerViewModel
@@ -74,34 +77,76 @@ internal fun CollectionDetailLayout(
     lazyListState: LazyListState,
     /** Buttons at the bar's right end, over the picture. */
     trailing: @Composable () -> Unit = {},
+    /** Given for a list with no picture of its own, whose page then keeps the theme's background. */
+    plain: PlainHead? = null,
+    /** What the scroll bar says while the songs are dragged past. */
+    labels: `in`.melo.presentation.components.ScrollLabels? = null,
+    /** How many things one row of the list holds. */
+    perRow: Int = 1,
+    /** The line under the name, where it is not how many tracks there are. */
+    meta: String? = null,
+    /** How long everything here plays, in milliseconds; 0 when not known. */
+    runtime: Long = 0,
     content: LazyListScope.() -> Unit,
 ) {
     val isDarkTheme = LocalMeloDarkTheme.current
+    val year = item.toAlbum().year.takeIf { it > 0 }?.toString()
+    val length = if (runtime > 0) runtimeText(runtime) else null
+    val line = meta ?: listOfNotNull(year, formatSongCount(count), length).joinToString(" · ")
     val settings by ui.settings.collectAsStateWithLifecycle()
-    val palette = rememberPagePalette(item.imageUrl.takeIf { settings.detailPageTint }, isDarkTheme)
-    val base = if (settings.detailPageTint) MaterialTheme.colorScheme.tintedBy(palette, `in`.melo.ui.theme.isBrutalDesign()) else MaterialTheme.colorScheme
-    ProvidePageChrome(palette, settings.detailPageTint)
-    val window = `in`.melo.sharedui.adaptive.currentWindowLayout
+    val palette = rememberPagePalette(item.imageUrl.takeIf { settings.detailPageTint && plain == null }, isDarkTheme)
+    val base = pageScheme(palette, settings.detailPageTint, isDarkTheme)
+    if (`in`.melo.ui.theme.isMaterialDesign() || `in`.melo.ui.theme.isBrutalDesign()) ProvidePageChrome(palette, settings.detailPageTint)
     val density = LocalDensity.current
     val hasSong by ui.derivedHasSong.collectAsStateWithLifecycle()
     val fabBottomPadding by animateDpAsState(if (hasSong) MiniPlayerHeight + 16.dp else 16.dp, label = "detailBottom")
-    MaterialTheme(colorScheme = base) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        val album = item.toAlbum()
+        MaterialTheme(colorScheme = base) {
+            `in`.melo.presentation.material.GoogleDetailPage(
+                title = album.title,
+                listState = lazyListState,
+                onBack = { navController.popBackStack() },
+                bottomPadding = fabBottomPadding + 16.dp,
+                actions = { trailing() },
+                labels = labels, perRow = perRow,
+                header = {
+                    if (plain != null) `in`.melo.presentation.material.GooglePlainHeader(plain.icon, album.title, album.artist, line)
+                    else `in`.melo.presentation.material.GoogleCoverHeader(item.imageUrl, album.title, album.artist, line)
+                },
+                content = content,
+            )
+        }
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        val album = item.toAlbum()
+        `in`.melo.presentation.brutal.BrutalDetailPage(
+            title = album.title,
+            pair = if (plain?.banded == true) `in`.melo.presentation.brutal.CoralBand else `in`.melo.presentation.brutal.brutalCoverBand(palette.seed.takeIf { settings.detailPageTint }),
+            listState = lazyListState,
+            onBack = { navController.popBackStack() },
+            bottomPadding = if (hasSong) MiniPlayerHeight + 32.dp else 32.dp,
+            actions = { trailing() },
+            labels = labels, perRow = perRow,
+            header = {
+                if (plain != null) `in`.melo.presentation.brutal.BrutalPlainHeader(plain.icon, album.title, album.artist, line)
+                else `in`.melo.presentation.brutal.BrutalCoverHeader(item.imageUrl, album.title, album.artist, line, if (meta != null) emptyList() else listOfNotNull(
+                    year?.let { stringResource(R.string.collection_year) to it },
+                    stringResource(R.string.collection_tracks) to count.toString(),
+                    length?.let { stringResource(R.string.collection_length) to it },
+                ))
+            },
+            content = content,
+        )
+        return
+    }
+    // The page keeps the theme's background and buttons; the cover stands on it and, in the Melo look, glows behind the name.
+    run {
         val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val minTopBarHeight = 64.dp + statusBarHeight
-        // The cover sits behind the list and the list scrolls over it: the cover rises a fraction
-        // of the scroll and fades while the title climbs, then holds under the bar. It is shown
-        // whole, below the status bar, with the title under it rather than over its foot.
-        // As wide as the screen on a phone; a tablet or a turned screen caps it by height, so
-        // the title and the play button stay in view under it.
-        val screenWidth = window.width
-        val coverSize = minOf(screenWidth, window.height * `in`.melo.ui.theme.MeloLayout.ArtMaxScreenShare)
-        val cover = CoverFrame(statusBarHeight, coverSize, narrow = coverSize < screenWidth - 1.dp)
-        val artHeight = statusBarHeight + coverSize + 56.dp
-        val artHeightPx = with(density) { (statusBarHeight + coverSize).toPx() }
-        val stopPx = (artHeightPx - with(density) { minTopBarHeight.toPx() }).coerceAtLeast(1f)
-        val requestSize = remember(coverSize, density.density, artHeightPx) {
-            Size(with(density) { coverSize.roundToPx() }, with(density) { coverSize.roundToPx() })
-        }
+        val coverSize = collectionCoverSize()
+        val stopPx = with(density) { (if (plain != null) PlainHeadFold else coverSize + 8.dp).toPx() }
         val scrolledPx by remember(stopPx) {
             derivedStateOf {
                 if (lazyListState.firstVisibleItemIndex == 0) lazyListState.firstVisibleItemScrollOffset.toFloat() else stopPx
@@ -109,24 +154,17 @@ internal fun CollectionDetailLayout(
         }
         val collapseFraction by remember(stopPx) { derivedStateOf { (scrolledPx / stopPx).coerceIn(0f, 1f) } }
         val album = item.toAlbum()
-        val metaLine = listOfNotNull(album.year.takeIf { it > 0 }?.toString(), formatSongCount(count)).joinToString(" · ")
 
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            val listBackdrop = rememberPageBackdrop(blurAllowed = !settings.disableBlur)
+            val listBackdrop = rememberPageBackdrop(blurAllowed = !settings.disableBlur && `in`.melo.presentation.utils.PerformancePause.BLUR !in `in`.melo.presentation.utils.LocalPerformancePauses.current)
             Box(
                 Modifier
                     .fillMaxSize()
                     .then(if (listBackdrop != null) Modifier.layerBackdrop(listBackdrop) else Modifier),
             ) {
-                ArtistArtLayer(
-                    url = item.imageUrl,
-                    artHeight = artHeight,
-                    requestSize = requestSize,
-                    scrolled = { scrolledPx },
-                    stop = stopPx,
-                    wash = MaterialTheme.colorScheme.background,
-                    soften = !settings.disableBlur && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S,
-                    cover = cover,
+                if (settings.detailPageTint) PlainHeadGlow(
+                    plain?.covers ?: listOfNotNull(item.imageUrl?.takeIf(String::isNotBlank)), !settings.disableBlur, { scrolledPx }, stopPx,
+                    strong = plain == null, seed = palette.seed,
                 )
                 LazyColumn(
                     state = lazyListState,
@@ -142,48 +180,22 @@ internal fun CollectionDetailLayout(
                     verticalArrangement = Arrangement.spacedBy(`in`.melo.presentation.components.listSpacing()),
                 ) {
                     item(key = "collection_header") {
-                        Box(Modifier.fillMaxWidth().padding(top = statusBarHeight + coverSize), contentAlignment = Alignment.BottomCenter) {
-                            Column(
-                                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Text(
-                                    text = album.title,
-                                    style = MaterialTheme.typography.displaySmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (album.artist.isNotBlank()) Text(
-                                    text = album.artist,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = metaLine,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
+                        if (plain != null) PlainCollectionHead(plain, album.title, album.artist, line, minTopBarHeight)
+                        else CoverCollectionHead(item.imageUrl, album.title, album.artist, line, minTopBarHeight, coverSize)
                     }
                     content()
                 }
             }
+            ListScrollBar(lazyListState, labels, minTopBarHeight, fabBottomPadding + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), perRow = perRow)
             CustomCollapsingTopBar(
                 title = album.title,
                 collapseFraction = collapseFraction,
                 height = minTopBarHeight,
-                artTopLuminance = palette.topLuminance,
+                artTopLuminance = null,
                 listBackdrop = listBackdrop,
                 onBackPressed = { navController.popBackStack() },
                 trailing = trailing,
+                cover = item.imageUrl.takeIf { plain == null },
             )
         }
     }

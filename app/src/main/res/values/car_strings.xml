@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Car settings, and what Melo shows on a car's screen. -->
+<resources>
+    <string name="settings_car_title">Car</string>
+    <string name="settings_car_subtitle">Android Auto tabs and buttons, and the screen in a Bluetooth car</string>
+    <string name="settings_car_tabs_section">Tabs in the car</string>
+    <string name="settings_car_tabs_footer">A car shows up to four tabs. To add another, turn one off first. Everything without a tab is in Library.</string>
+    <string name="settings_car_tab_shown">On the car’s screen</string>
+    <string name="settings_car_tab_hidden">Not on the car’s screen</string>
+    <string name="settings_car_tab_in_library">In Library</string>
+    <string name="settings_car_tab_library_hidden">Off. Lists without a tab can’t be opened in the car</string>
+    <string name="settings_car_tab_unavailable">Turned off in Layout</string>
+    <string name="settings_car_buttons_section">Buttons in the car</string>
+    <string name="settings_car_buttons_footer">Beside the playback controls, in this order. The player’s notification on the phone uses the same buttons.</string>
+    <string name="settings_car_button_shown">Shown</string>
+    <string name="settings_car_button_hidden">Hidden</string>
+    <string name="settings_car_driving_section">While driving</string>
+    <string name="settings_car_hold_title">Hold to seek</string>
+    <string name="settings_car_hold_subtitle">With Android Auto, hold Next or Previous to move through the song. Two quick presses count as holding, so skip two songs with a pause between presses</string>
+    <string name="settings_car_screen_section">Keep the screen on</string>
+    <string name="settings_car_screen_footer">For a car without Android Auto. The screen stays on while music plays through a marked device and Melo is open.</string>
+    <string name="settings_car_screen_connected">Connected</string>
+    <string name="settings_car_screen_away">Not connected</string>
+    <string name="settings_car_screen_none_title">No Bluetooth device</string>
+    <string name="settings_car_screen_none_subtitle">Connect the phone to the car, then mark it here</string>
+    <string name="car_button_like">Like</string>
+    <string name="car_button_shuffle">Shuffle</string>
+    <string name="car_button_repeat">Repeat</string>
+    <string name="car_button_lyrics">Lyrics</string>
+    <string name="car_skip_back">Back 10 seconds</string>
+    <string name="car_skip_ahead">Ahead 30 seconds</string>
+    <string name="car_lyrics_on">Lyrics On</string>
+    <string name="car_lyrics_off">Lyrics Off</string>
+    <string name="auto_empty_podcasts">Podcasts could not be loaded. Check the connection.</string>
+    <string name="auto_empty_audiobooks">Audiobooks could not be loaded. Check the connection.</string>
+</resources>

@@ -109,6 +109,21 @@ for source_root in source_roots:
                 line = source.count("\n", 0, match.start()) + 1
                 failures.append(f"{relative}:{line}: raw {check} token")
 
+# The Google and Brutalist looks each draw their own parts: neither may use the other's.
+looks = source_roots[0]
+crossovers = {
+    looks / "brutal": re.compile(r"\bpresentation\.material\b|\bGoogle[A-Z]\w*\s*\(|\bMaterialLoadingIndicator\b"),
+    looks / "material": re.compile(r"\bpresentation\.brutal\b|\bBrutal[A-Z]\w*"),
+}
+for look, pattern in crossovers.items():
+    if not look.is_dir():
+        sys.exit(f"UI token check failed: {look} is missing.")
+    for path in sorted(look.rglob("*.kt")):
+        source = without_comments(path.read_text(encoding="utf-8"))
+        for match in pattern.finditer(source):
+            line = source.count("\n", 0, match.start()) + 1
+            failures.append(f"{path.relative_to(root).as_posix()}:{line}: part of another look")
+
 if failures:
     print("UI token check failed:", file=sys.stderr)
     print("\n".join(failures), file=sys.stderr)

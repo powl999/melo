@@ -34,6 +34,10 @@ data class Music(
     val addedAt: Long = 0,
     /** A music video or a user's upload rather than the catalogue song: shown on search's Videos tab and marked there. */
     val isVideo: Boolean = false,
+    /** Picked on search's Videos tab, so it plays as the video; any other video plays as its song when it has one. */
+    val playAsVideo: Boolean = false,
+    /** The podcast an episode was opened from, for its speed; null for music. */
+    val showId: String? = null,
 )
 
 /**

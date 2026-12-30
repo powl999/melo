@@ -8,7 +8,8 @@
  */
 package `in`.melo.presentation.components
 
-import `in`.melo.ui.theme.brutalSurface
+import `in`.melo.ui.theme.brutalShadow
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -254,10 +255,11 @@ fun AlbumCarouselSection(
 
     val corner = itemCornerRadius
     // Neo-Brutalism frames each cover in ink on a hard shadow. The carousel clips every item to its
-    // rounded slot, so the cover gives up a shadow's width on the right and bottom of the slot and the
+    // slot, so the cover gives up a shadow's width on the right and bottom of the slot and the
     // shadow fills that band, inside the clip.
-    val brutalFrame = `in`.melo.ui.theme.isBrutalDesign() && !fillHeight && corner > 0.dp
-    val brutalInk = `in`.melo.ui.theme.brutalInk()
+    val brutalFrame = `in`.melo.ui.theme.isBrutalDesign() && !fillHeight
+    val brutalInk = `in`.melo.presentation.brutal.Brutal.ink
+    val brutalShade = `in`.melo.presentation.brutal.Brutal.shadow
 
     BoxWithConstraints(modifier = modifier) {
         val availableWidth = this.maxWidth
@@ -281,12 +283,8 @@ fun AlbumCarouselSection(
                         .then(
                             if (brutalFrame) Modifier
                                 .padding(end = `in`.melo.ui.theme.BrutalTokens.ShadowLarge, bottom = `in`.melo.ui.theme.BrutalTokens.ShadowLarge)
-                                .brutalSurface(
-                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(corner),
-                                    fill = Color.Transparent,
-                                    borderColor = brutalInk,
-                                    shadow = `in`.melo.ui.theme.BrutalTokens.ShadowLarge,
-                                )
+                                .brutalShadow(androidx.compose.ui.graphics.RectangleShape, brutalShade, `in`.melo.ui.theme.BrutalTokens.ShadowLarge)
+                                .border(`in`.melo.ui.theme.BrutalTokens.Heavy, brutalInk)
                             else Modifier
                         )
                         .clickable(

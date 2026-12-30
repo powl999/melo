@@ -8,6 +8,7 @@
  */
 package `in`.melo.presentation.screens
 
+import androidx.compose.runtime.getValue
 import `in`.melo.sharedui.components.longPressMenuClickable
 import `in`.melo.presentation.icons.MeloIcons
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -145,6 +146,26 @@ internal fun ShelfListRow(item: Music, ui: PlayerViewModel, onClick: () -> Unit,
     }
 }
 
+/** [items] as the cards of a Neo-Brutalism shelf. Liked songs have a heart where others have a cover. */
+@Composable
+internal fun brutalCards(
+    items: List<Music>, ui: PlayerViewModel, onClick: (Music) -> Unit, onLongClick: (Music) -> Unit,
+): List<`in`.melo.presentation.brutal.BrutalCard> {
+    val liked = ui.likedSongs.id
+    val click by androidx.compose.runtime.rememberUpdatedState(onClick)
+    val hold by androidx.compose.runtime.rememberUpdatedState(onLongClick)
+    return androidx.compose.runtime.remember(items, liked) {
+        items.map { item ->
+            val round = item.kind == MusicKind.Artist
+            `in`.melo.presentation.brutal.BrutalCard(
+                item.id, item.title, item.subtitle.ifBlank { item.kind.label }, if (item.id == liked) null else item.imageUrl ?: item.artwork.takeIf { it != 0 }, round,
+                icon = if (item.id == liked) MeloIcons.Favorite else if (round) MeloIcons.Person else MeloIcons.MusicNote,
+                onClick = { click(item) }, onLongClick = { hold(item) },
+            )
+        }
+    }
+}
+
 /** The narrowest a pill or grid card gets before a wide screen fits another to the row. */
 internal val PillMinWidth = 170.dp
 
@@ -158,6 +179,17 @@ internal fun ShelfItems(
     onLongClick: (Music) -> Unit,
     pill: @Composable (Music, Modifier) -> Unit,
 ) {
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        when (style) {
+            ShelfStyle.CAROUSEL, ShelfStyle.LARGE -> `in`.melo.presentation.brutal.BrutalShelf(
+                brutalCards(items, ui, onClick, onLongClick), width = if (style == ShelfStyle.LARGE) 196.dp else `in`.melo.presentation.brutal.BrutalCardWidth,
+            )
+            ShelfStyle.GRID -> `in`.melo.presentation.brutal.BrutalCardGrid(brutalCards(items, ui, onClick, onLongClick))
+            ShelfStyle.LIST -> CompactTrackShelf(items, onClick, onLongClick)
+            else -> `in`.melo.presentation.brutal.BrutalPairs(brutalCards(items, ui, onClick, onLongClick))
+        }
+        return
+    }
     when (style) {
         ShelfStyle.CAROUSEL, ShelfStyle.LARGE -> {
             val large = style == ShelfStyle.LARGE

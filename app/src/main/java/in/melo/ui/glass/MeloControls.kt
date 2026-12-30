@@ -211,7 +211,13 @@ fun MeloSwitch(
         return
     }
     if (`in`.melo.ui.theme.isBrutalDesign()) {
-        BrutalSwitch(checked, onCheckedChange, modifier, enabled, interactionSource)
+        val haptics = LocalHapticFeedback.current
+        var settled by remember { mutableStateOf(false) }
+        LaunchedEffect(checked) {
+            if (settled) haptics.performHapticFeedback(if (checked) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+            settled = true
+        }
+        `in`.melo.presentation.brutal.BrutalSwitch(checked, onCheckedChange, modifier, enabled)
         return
     }
     val dark = controlsDark()
@@ -289,76 +295,6 @@ fun MeloSwitch(
         )
     }
 }
-
-/**
- * Neo-Brutalism's switch: a chunky pill outlined in ink, paper when off and lime when on, with a
- * round paper knob outlined in ink that slides across on a small hard shadow.
- */
-@Composable
-private fun BrutalSwitch(
-    checked: Boolean,
-    onCheckedChange: ((Boolean) -> Unit)?,
-    modifier: Modifier,
-    enabled: Boolean,
-    interactionSource: MutableInteractionSource?,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val interaction = interactionSource ?: remember { MutableInteractionSource() }
-    val reduced = `in`.melo.presentation.utils.LocalReducedMotion.current
-    val position by animateFloatAsState(
-        if (checked) 1f else 0f,
-        if (reduced) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(BrutalSwitchMillis),
-        label = "brutalSwitch",
-    )
-    val track by animateColorAsState(
-        if (checked) scheme.secondaryContainer else scheme.surfaceContainerHighest, label = "brutalSwitchTrack",
-    )
-    val haptics = LocalHapticFeedback.current
-    var settled by remember { mutableStateOf(false) }
-    LaunchedEffect(checked) {
-        if (settled) haptics.performHapticFeedback(if (checked) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
-        settled = true
-    }
-    val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
-    Box(
-        modifier = modifier
-            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
-            .then(
-                if (onCheckedChange != null) {
-                    Modifier.minimumInteractiveComponentSize().toggleable(
-                        value = checked,
-                        enabled = enabled,
-                        interactionSource = interaction,
-                        indication = null,
-                        role = Role.Switch,
-                        onValueChange = onCheckedChange,
-                    )
-                } else Modifier,
-            )
-            .size(BrutalSwitchWidth, BrutalSwitchHeight)
-            .brutalSurface(CircleShape, track, scheme.outline, shadow = 0.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Box(
-            Modifier
-                .graphicsLayer {
-                    val travel = (BrutalSwitchWidth - BrutalSwitchKnob - BrutalSwitchPadding * 2).toPx()
-                    val x = BrutalSwitchPadding.toPx() + travel * position
-                    translationX = if (ltr) x else -x
-                }
-                .size(BrutalSwitchKnob)
-                // One outlined disc, flat: an offset shadow this small, inside the track, read
-                // as a second ring behind the knob.
-                .brutalSurface(CircleShape, scheme.surfaceContainer, scheme.outline, shadow = 0.dp),
-        )
-    }
-}
-
-private val BrutalSwitchWidth = 54.dp
-private val BrutalSwitchHeight = 30.dp
-private val BrutalSwitchKnob = 22.dp
-private val BrutalSwitchPadding = 4.dp
-private const val BrutalSwitchMillis = 160
 
 private val SwitchTrackWidth = 64.dp
 private val SwitchTrackHeight = 28.dp
@@ -455,28 +391,7 @@ fun MeloSlider(
         interactionSource = interaction,
         thumb = { _: SliderState ->
             if (brutal) {
-                // Neo-Brutalism: a round paper knob outlined in ink on a small hard shadow.
-                Box(
-                    Modifier
-                        .size(SliderThumbWidth, SliderThumbHeight),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        Modifier
-                            .size(SliderThumbHeight)
-                            .graphicsLayer {
-                                scaleX = swell
-                                scaleY = swell
-                                alpha = if (enabled) 1f else 0.6f
-                            }
-                            .brutalSurface(
-                                CircleShape,
-                                MaterialTheme.colorScheme.surfaceContainer,
-                                MaterialTheme.colorScheme.outline,
-                                shadow = `in`.melo.ui.theme.BrutalTokens.ShadowSmall,
-                            ),
-                    )
-                }
+                `in`.melo.presentation.brutal.BrutalHandle(enabled = enabled)
                 return@Slider
             }
             Box(
@@ -497,7 +412,7 @@ fun MeloSlider(
             )
         },
         track = { _: SliderState ->
-            if (brutal) BrutalTrack({ fraction }, fill)
+            if (brutal) `in`.melo.presentation.brutal.BrutalTrack({ fraction }, enabled = enabled)
             else ThinTrack({ fraction }, fill, emptyTint, rim, film.trackSheen)
         },
     )
@@ -528,26 +443,6 @@ private fun ThinTrack(fraction: () -> Float, fill: Color, empty: Color, rim: Col
     )
 }
 
-/** Neo-Brutalism's slider track: a pill outlined in ink, filled with the accent up to the value. */
-@Composable
-private fun BrutalTrack(fraction: () -> Float, fill: Color) {
-    val scheme = MaterialTheme.colorScheme
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(BrutalTrackHeight)
-            .brutalSurface(CircleShape, scheme.surfaceContainerHighest, scheme.outline, shadow = 0.dp)
-            .drawBehind {
-                val width = size.width * fraction()
-                if (width > 0f) {
-                    val rtl = layoutDirection == LayoutDirection.Rtl
-                    drawRect(fill, topLeft = Offset(if (rtl) size.width - width else 0f, 0f), size = Size(width, size.height))
-                }
-            },
-    )
-}
-
-private val BrutalTrackHeight = 10.dp
 
 private val SliderTrackHeight = 5.dp
 private val SliderThumbWidth = 34.dp

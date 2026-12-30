@@ -49,9 +49,9 @@ fun MeloMenu(
     MeloMenuPopover(expanded = expanded, onDismiss = onDismiss, content = content)
 }
 
-/** One row: the label, then its icon at the far end. Pressing washes the row instead of a ripple. */
+/** One row: the label, what it stands at now ([value]), then its icon at the far end. Pressing washes the row instead of a ripple. */
 @Composable
-fun MeloMenuItem(label: String, icon: @Composable () -> Unit, enabled: Boolean = true, destructive: Boolean = false, onClick: () -> Unit) {
+fun MeloMenuItem(label: String, icon: @Composable () -> Unit, enabled: Boolean = true, destructive: Boolean = false, value: String? = null, onClick: () -> Unit) {
     if (`in`.melo.ui.theme.isMaterialDesign()) {
         // Material: a dropdown menu item, the icon leading as Material places it.
         val ink = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
@@ -60,11 +60,16 @@ fun MeloMenuItem(label: String, icon: @Composable () -> Unit, enabled: Boolean =
             onClick = onClick,
             enabled = enabled,
             leadingIcon = icon,
+            trailingIcon = value?.let { { Text(it, style = MaterialTheme.typography.bodySmall) } },
             colors = androidx.compose.material3.MenuDefaults.itemColors(
                 textColor = ink,
                 leadingIconColor = if (destructive) ink else MaterialTheme.colorScheme.onSurfaceVariant,
             ),
         )
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalMenuRow(label, icon, enabled, destructive, value, onClick)
         return
     }
     val colors = meloMenuColors()
@@ -91,6 +96,7 @@ fun MeloMenuItem(label: String, icon: @Composable () -> Unit, enabled: Boolean =
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        if (value != null) Text(value, Modifier.padding(start = MeloLayout.Space2), color = colors.secondaryLabel, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
         Spacer(Modifier.width(MeloLayout.Space3))
         CompositionLocalProvider(LocalContentColor provides ink) {
             Box(Modifier.size(MeloLayout.IconMedium), contentAlignment = Alignment.Center) { icon() }
@@ -103,6 +109,11 @@ fun MeloMenuItem(label: String, icon: @Composable () -> Unit, enabled: Boolean =
 fun MeloMenuDivider() {
     if (`in`.melo.ui.theme.isMaterialDesign()) {
         androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = MeloLayout.Space2))
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        // Under the line the row above already has: a break twice as heavy again.
+        Box(Modifier.fillMaxWidth().height(3.dp).background(`in`.melo.ui.theme.brutalInk()))
         return
     }
     Box(

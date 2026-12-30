@@ -45,8 +45,10 @@ fun CollectionDownloadButton(ui: PlayerViewModel, item: Music) {
 fun CollectionDownloadProgress(ui: PlayerViewModel, item: Music) {
     val collections by ui.downloadCollections.collectAsStateWithLifecycle()
     val preparations by ui.downloadPreparations.collectAsStateWithLifecycle()
+    // Google's page has no margin of its own around its header.
+    val edge = if (`in`.melo.ui.theme.isMaterialDesign() || `in`.melo.ui.theme.isBrutalDesign()) MeloLayout.PageGutter else 0.dp
     if (item.id in preparations) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = edge, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2)) {
             Text(stringResource(R.string.download_preparing), style = MaterialTheme.typography.labelMedium)
             MeloProgressBar(modifier = Modifier.fillMaxWidth())
         }
@@ -55,7 +57,7 @@ fun CollectionDownloadProgress(ui: PlayerViewModel, item: Music) {
     val progress = collections[item.id] ?: return
     if (progress.isComplete) return
     val context = LocalContext.current
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = edge, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2)) {
         Text(downloadProgressText(context, progress.percent, progress.completed, progress.total, progress.remainingSeconds),
             style = MaterialTheme.typography.labelMedium)
         MeloProgressBar(progress = { progress.percent / 100f }, modifier = Modifier.fillMaxWidth())

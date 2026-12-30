@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="source_change">Mudar fonte</string>
+    <string name="source_automatic">Automático</string>
+    <string name="source_automatic_detail">O Melo escolhe a melhor correspondência</string>
+    <string name="source_your_pick">Sua escolha: %1$s</string>
+    <string name="source_search_hint">Buscar outra cópia</string>
+    <string name="source_nothing">Nada encontrado aqui</string>
+    <string name="source_failed">Não foi possível conectar</string>
+    <string name="source_listen">Ouvir</string>
+    <string name="source_stop_listening">Parar de ouvir</string>
+    <string name="source_use">Usar esta</string>
+    <string name="source_chosen">Sua escolha</string>
+    <string name="source_preview_loading">Abrindo…</string>
+    <string name="source_preview_playing">Ouvindo esta cópia</string>
+    <string name="source_preview_failed">Esta cópia não toca</string>
+    <string name="source_saved">“%1$s” agora toca de %2$s</string>
+    <string name="source_cleared">O Melo volta a escolher a fonte de “%1$s”</string>
+    <string name="source_room_note">Vocês estão ouvindo juntos: isso vale quando você sair.</string>
+    <string name="source_replacing">Baixando de novo da nova fonte</string>
+    <string name="source_other_download">O download ainda é de outra fonte</string>
+    <string name="source_replace">Baixar de novo</string>
+    <string name="source_replace_not">Agora não</string>
+    <string name="source_replace_title">Baixar de novo?</string>
+    <string name="source_replace_text">Seu download é de outra fonte. O Melo o mantém até o novo ficar completo.</string>
+    <string name="source_pick_not_playing">Sua escolha para “%1$s” não abre. Desta vez toca a do Melo</string>
+    <string name="source_pick_not_downloaded">Não foi possível baixar sua escolha para “%1$s”. O Melo salvou a dele</string>
+    <string name="source_pick_no_downloads">%1$s não permite downloads. O Melo usa a própria escolha para baixar “%2$s”</string>
+    <string name="source_pick_not_replaced">Não foi possível baixar “%1$s” de novo. O download antigo continua</string>
+</resources>

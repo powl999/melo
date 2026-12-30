@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyrics_japanese_title">Dicionário de japonês</string>
+    <string name="lyrics_japanese_missing">Lê os kanji das letras em japonês. Baixe uma vez e ele funciona sem internet.</string>
+    <string name="lyrics_japanese_downloading">Baixando o dicionário… %1$d%%</string>
+    <string name="lyrics_japanese_failed">Não foi possível baixar o dicionário. Verifique sua conexão e tente de novo.</string>
+    <string name="lyrics_japanese_delete_title">Excluir o dicionário de japonês?</string>
+    <string name="lyrics_japanese_delete_text">Isso libera %1$d MB. As letras com kanji ficam em japonês até você baixá-lo de novo.</string>
+</resources>

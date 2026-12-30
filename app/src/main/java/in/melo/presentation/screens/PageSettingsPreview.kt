@@ -8,6 +8,7 @@
  */
 package `in`.melo.presentation.screens
 
+import `in`.melo.presentation.brutal.brutalMiniProgress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -142,7 +143,8 @@ internal fun PageSettingsPreview(
         val playingArt = loaded?.albumArtUriString
         val songTint = LocalNowPlayingTint.current.takeIf { ambientOn && playingArt != null }
         val (primary, secondary) = rememberAmbientColours(songTint, playingArt)
-        val blobs = if (ambientOn) rememberAmbientBlobs(primary, secondary, animate = !LocalReducedMotion.current, dark = dark) else null
+        val blobs = if (ambientOn) rememberAmbientBlobs(primary, secondary, animate = !LocalReducedMotion.current, dark = dark,
+            settles = settings.ambientMotion != AppSettings.AMBIENT_MOVING, stir = playingArt) else null
         val route = if (body == PagePreviewBody.HOME) Screen.Home.route else Screen.Library.route
         val items = remember(settings.navTabOrder, settings.hiddenNavTabs, settings.podcastsEnabled, settings.audiobooksEnabled) {
             navBarItems(settings)
@@ -175,7 +177,7 @@ private fun PreviewPage(
 ) {
     val title = stringResource(if (body == PagePreviewBody.HOME) R.string.nav_bar_home else R.string.nav_bar_library)
     MeloPageScaffold(
-        barScrollsAway = false,
+        scrollsUnderBar = false,
         topBar = {
             MeloTopBar(title = { Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = MeloLayout.Space2)) })
         },
@@ -188,9 +190,9 @@ private fun PreviewPage(
                     Modifier.fillMaxWidth().padding(horizontal = MeloLayout.Space3, vertical = MeloLayout.Space1),
                     verticalArrangement = Arrangement.spacedBy(listSpacing()),
                 ) {
-                    songs.forEach { song ->
+                    songs.forEachIndexed { index, song ->
                         val current = loaded?.id == song.id
-                        EnhancedSongListItem(
+                        `in`.melo.presentation.components.RowSlot(index, songs.size, gutter = 4.dp) { EnhancedSongListItem(
                             song = song,
                             isPlaying = current && isPlaying,
                             isCurrentSong = current,
@@ -198,7 +200,7 @@ private fun PreviewPage(
                             swipeEnabled = false,
                             onMoreOptionsClick = {},
                             onClick = {},
-                        )
+                        ) }
                     }
                 }
             }
@@ -218,6 +220,15 @@ private fun PreviewSpeedDial(model: MeloModel, settings: AppSettings, samples: I
             samples.orEmpty().map { Music(it.id, it.title, it.displayArtist, MusicKind.Track, imageUrl = it.albumArtUriString) }
         }
         tiles.take(SPEED_DIAL_SIZE).map { HomeSpeedDialEntry(it) }
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        val look = `in`.melo.presentation.brutal.BrutalDialLook(settings.homeDialLabels, settings.homeDialPinIcon, settings.homeDialNewReleaseTags)
+        `in`.melo.presentation.brutal.BrutalSpeedDial(
+            entries, pins.mapTo(HashSet(), Music::id), settings.homeDialRows, look,
+            lucky = settings.homeLuckyTileEnabled, history = true, loading = false,
+            onOpen = {}, onPlay = {}, onLongPress = {}, onLucky = { null }, onHistory = {},
+        )
+        return
     }
     HomeSpeedDial(
         entries = entries,
@@ -254,7 +265,7 @@ private fun PreviewMiniPlayer(model: MeloModel, settings: AppSettings, song: Son
     val theme = rememberSheetThemeState(
         activePlayerSchemePair = schemePair,
         isDarkTheme = LocalMeloDarkTheme.current,
-        playerThemePreference = settings.playerTheme,
+        songColours = `in`.melo.data.preferences.PlayerLook.of(settings).songColours,
         currentSong = song,
         themedAlbumArtUri = art.takeIf { schemePair != null },
         systemColorScheme = MaterialTheme.colorScheme,
@@ -263,42 +274,37 @@ private fun PreviewMiniPlayer(model: MeloModel, settings: AppSettings, song: Son
     val stable by ui.stablePlayerState.collectAsStateWithLifecycle()
     val material = isMaterialDesign()
     val brutal = isBrutalDesign()
-    val style = if (material) NavBarStyle.FULL_WIDTH else settings.navBarStyle
+    val style = if (material || brutal) NavBarStyle.FULL_WIDTH else settings.navBarStyle
     val inset = navigationInset()
-    val side = if (style == NavBarStyle.FULL_WIDTH) 20.dp else floatingBarSidePadding(inset)
+    val side = if (material) 8.dp else if (brutal) 0.dp else if (style == NavBarStyle.FULL_WIDTH) 20.dp else floatingBarSidePadding(inset)
     val bottom = resolveNavBarContentHeight(settings.navBarCompact) + inset + MiniPlayerBottomSpacer
     val shape = remember(brutal) { DynamicSmoothCornerShape(!brutal, MiniPlayerCorner, MiniPlayerCorner) }
-    val cardColor = miniPlayerColor()
+    val cardColor = if (material) scheme.primaryContainer else miniPlayerColor()
     val glass = LocalAppBackdrop.current != null
-    val hairline = if (brutal) BrutalPalette.Ink
-        else if (glass) surfaceEdgeColor(cardColor.luminance() < 0.5f) else MaterialTheme.colorScheme.outlineVariant
-    val brutalShadow = brutalInk()
+    val hairline = if (glass) surfaceEdgeColor(cardColor.luminance() < 0.5f) else MaterialTheme.colorScheme.outlineVariant
+    val brutalLine = brutalInk()
     val position: () -> Long = if (real) ({ ui.currentPlaybackPosition.value }) else ({ SAMPLE_POSITION_MS })
     val duration: () -> Long = if (real) ({ stable.totalDuration.takeIf { it > 0 } ?: song.duration }) else ({ song.duration })
     CompositionLocalProvider(LocalMaterialTheme provides scheme) {
-        val progressColor = if (brutal) BrutalPalette.Ink else progressTint(pageAccent())
+        val progressColor = if (material) scheme.primary else progressTint(pageAccent())
         Box(
             modifier
                 .padding(start = side, end = side, bottom = bottom)
                 .fillMaxWidth()
                 .height(MiniPlayerHeight)
-                .shadow(if (brutal) 0.dp else 3.dp, shape, clip = false)
+                .shadow(if (brutal || material) 0.dp else 3.dp, shape, clip = false)
                 .then(if (glass) Modifier.meloGlass(shape) else Modifier)
                 .drawBehind {
                     val outline = shape.createOutline(size, layoutDirection, this)
-                    if (brutal) {
-                        val offset = BrutalTokens.Shadow.toPx()
-                        translate(offset, offset) { drawOutline(outline, brutalShadow) }
-                    }
                     if (!glass) drawOutline(outline, cardColor)
-                    drawOutline(
-                        outline,
-                        hairline,
-                        style = Stroke(if (brutal) BrutalTokens.Border.toPx() else MeloLayout.Hairline.toPx()),
-                    )
+                    if (brutal) drawRect(brutalLine, size = size.copy(height = BrutalTokens.Heavy.toPx()))
+                    else if (!material) drawOutline(outline, hairline, style = Stroke(MeloLayout.Hairline.toPx()))
                 }
                 .clip(shape)
-                .miniPlayerProgress(positionMs = position, durationMs = duration, color = progressColor, glow = false),
+                .then(
+                    if (brutal) Modifier.brutalMiniProgress(position, duration)
+                    else Modifier.miniPlayerProgress(positionMs = position, durationMs = duration, color = progressColor, glow = false, flat = material)
+                ),
         ) {
             `in`.melo.sharedui.theme.PageChromeTheme {
                 MiniPlayerContentInternal(
@@ -330,12 +336,12 @@ private fun PreviewTabBar(
 ) {
     val material = isMaterialDesign()
     val brutal = isBrutalDesign()
-    val style = if (material) NavBarStyle.FULL_WIDTH else settings.navBarStyle
+    val style = if (material || brutal) NavBarStyle.FULL_WIDTH else settings.navBarStyle
     val inset = navigationInset()
     val side = if (style == NavBarStyle.DEFAULT) floatingBarSidePadding(inset) else 0.dp
     val bottomPadding = if (style == NavBarStyle.FULL_WIDTH) 0.dp else inset
     val top = when {
-        material -> 0.dp
+        material || brutal -> 0.dp
         style == NavBarStyle.DEFAULT && songShowing -> 10.dp
         else -> `in`.melo.presentation.components.FloatingNavBarCornerRadius
     }

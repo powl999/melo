@@ -79,6 +79,7 @@ fun MeloHeldMenu(
     val reduceMotion = LocalReducedMotion.current
     // Google: an Android menu by the tile, which stays where it is on an undimmed page.
     val material = `in`.melo.ui.theme.isMaterialDesign()
+    val brutal = `in`.melo.ui.theme.isBrutalDesign()
     val progress = remember { Animatable(0f) }
     val close: () -> Unit = { open = false }
     LaunchedEffect(open) {
@@ -87,10 +88,11 @@ fun MeloHeldMenu(
             progress.animateTo(1f, when {
                 reduceMotion -> tween(MeloMotion.Fast, easing = LinearEasing)
                 material -> tween(MeloMotion.Standard, easing = FastOutSlowInEasing)
+                brutal -> tween(BrutalOpenMillis, easing = LinearEasing)
                 else -> spring(dampingRatio = 0.72f, stiffness = 420f)
             })
         } else {
-            progress.animateTo(0f, tween(if (reduceMotion) 110 else 230, easing = FastOutSlowInEasing))
+            progress.animateTo(0f, tween(if (reduceMotion || brutal) 110 else 230, easing = FastOutSlowInEasing))
             onDismiss()
         }
     }
@@ -108,14 +110,13 @@ fun MeloHeldMenu(
                 context.getSystemService(android.view.WindowManager::class.java)?.isCrossWindowBlurEnabled == true
         }
         val solid = LocalMeloSurface.current.style == MeloSurfaceStyle.SOLID
-        PopupWindowEffects(canBlur && !solid && !material, HeldBlur) { progress.value }
+        PopupWindowEffects(canBlur && !solid && !material && !brutal, HeldBlur) { progress.value }
         val colors = meloMenuColors()
         val scrim = if (material) androidx.compose.ui.graphics.Color.Transparent else menuScrimColor()
         val insets = WindowInsets.safeDrawing
         var overlayOffset by remember { mutableStateOf(Offset.Zero) }
-        val brutal = `in`.melo.ui.theme.isBrutalDesign()
-        val plateShape = if (brutal) RoundedCornerShape(`in`.melo.ui.theme.BrutalTokens.CornerLarge) else RoundedCornerShape(20.dp)
-        val platePadding = if (material) 0.dp else 8.dp
+        val plateShape = if (brutal) RoundedCornerShape(`in`.melo.ui.theme.BrutalTokens.Corner) else RoundedCornerShape(20.dp)
+        val platePadding = if (material) 0.dp else if (brutal) `in`.melo.ui.theme.BrutalTokens.Border else 8.dp
         Layout(
             modifier = Modifier
                 .fillMaxSize()
@@ -158,8 +159,8 @@ fun MeloHeldMenu(
                             .pointerInput(Unit) {}
                             .meloPopupPanel(if (material) androidx.compose.material3.MenuDefaults.shape else MeloMenuShape, frost, colors)
                             .verticalScroll(rememberScrollState())
-                            .padding(vertical = if (material) 8.dp else 6.dp),
-                        content = content,
+                            .padding(vertical = if (brutal) 0.dp else if (material) 8.dp else 6.dp),
+                        content = { MenuContent(content) },
                     )
                 }
             },

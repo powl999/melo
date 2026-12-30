@@ -351,7 +351,7 @@ fun LibraryActionRow(
                     Box {
                         Icon(
                             imageVector = MeloIcons.Sort,
-                            contentDescription = stringResource(R.string.library_cd_sort_options),
+                            contentDescription = stringResource(if (sortBadge) R.string.library_cd_filter_on else R.string.library_cd_sort_options),
                         )
                         if (sortBadge) Box(
                             Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(8.dp)

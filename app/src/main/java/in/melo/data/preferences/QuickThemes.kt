@@ -14,7 +14,9 @@ package `in`.melo.data.preferences
  * the Theme is changed).
  *
  * - Melo: the app as it ships. Dark, liquid glass, the glowing progress bar.
- * - Apple: follows the phone's light or dark, glass, a plain progress line, a floating tab bar.
+ * - Apple: follows the phone's light or dark, glass, a plain progress line, a floating tab bar,
+ *   and a design of its own that keeps Melo's layouts without its gradients: plain pages and one
+ *   muted shade of the cover behind the player.
  * - Google: Material 3 / Material You. The whole app switches to Material's design (see
  *   [`in`.melo.ui.theme.MeloDesign]): the wallpaper's colours, light or dark with the phone,
  *   solid Material surfaces, the wavy progress bar and Material's full-width navigation bar.
@@ -59,7 +61,7 @@ object QuickThemes {
             playerBackdropStyle = AppSettings.BACKDROP_BLEND,
         )
         QuickTheme.APPLE -> QuickThemeValues(
-            designSystem = AppSettings.DESIGN_MELO,
+            designSystem = AppSettings.DESIGN_APPLE,
             themeMode = AppSettings.THEME_SYSTEM,
             surfaceStyle = "glass",
             ambientBackground = false,
@@ -111,6 +113,16 @@ object QuickThemes {
     fun matching(settings: AppSettings): QuickTheme? {
         val now = current(settings).copy(themeMode = "")
         return QuickTheme.entries.firstOrNull { values(it).copy(themeMode = "") == now }
+    }
+
+    /**
+     * Settings saved while the Apple theme was still Melo's design with some switches changed: whoever
+     * was on it moves to the Apple design. Anything else, a customised Apple included, stays as it was.
+     */
+    fun withAppleDesign(settings: AppSettings): AppSettings {
+        if (settings.designSystem != AppSettings.DESIGN_MELO) return settings
+        val moved = settings.copy(designSystem = AppSettings.DESIGN_APPLE)
+        return if (matching(moved) == QuickTheme.APPLE) moved else settings
     }
 
     /** [settings] with [theme] applied; everything a Quick Theme does not hold is left as it was. */

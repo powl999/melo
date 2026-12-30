@@ -247,6 +247,7 @@ object HomeRecommendationCacheCodec {
         .put("id", item.id).put("title", item.title).put("subtitle", item.subtitle)
         .put("kind", item.kind.name).put("image", item.imageUrl).put("note", item.note)
         .put("album", item.album).put("duration", item.durationMs).put("genre", item.genre)
+        .put("isVideo", item.isVideo)
 
     private fun decodeMusic(json: JSONObject?): Music? = runCatching {
         if (json == null) return null
@@ -255,7 +256,7 @@ object HomeRecommendationCacheCodec {
             subtitle = mendSavedSubtitle(json.optString("subtitle"), MusicKind.valueOf(json.getString("kind"))),
             kind = MusicKind.valueOf(json.getString("kind")), imageUrl = json.optNullableString("image"),
             note = json.optString("note"), album = json.optString("album"), durationMs = json.optInt("duration"),
-            genre = json.optString("genre"),
+            genre = json.optString("genre"), isVideo = json.optBoolean("isVideo"),
         )
     }.getOrNull()
 

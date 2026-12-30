@@ -8,6 +8,7 @@
  */
 package `in`.melo.presentation.screens
 
+import `in`.melo.presentation.components.ListScrollBar
 import `in`.melo.ui.theme.MeloMotion
 import `in`.melo.ui.glass.MeloSegmentedControl
 import `in`.melo.presentation.icons.meloPainter
@@ -42,6 +43,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,6 +79,7 @@ import `in`.melo.ui.theme.MeloLayout
 import `in`.melo.R
 import `in`.melo.MeloModel
 import `in`.melo.searchKind
+import `in`.melo.data.HiddenArtists
 import `in`.melo.data.Music
 import `in`.melo.data.MusicKind
 import `in`.melo.data.isPodcastSearchContainer
@@ -91,12 +94,18 @@ import `in`.melo.presentation.components.MusicOptionsHost
 import `in`.melo.presentation.components.SongOptionsHost
 import `in`.melo.presentation.components.resolveMainScreenBottomGradientHeight
 import `in`.melo.presentation.components.subcomps.EnhancedSongListItem
+import `in`.melo.presentation.icons.MeloIcons
 import `in`.melo.presentation.navigation.openMusic
+import `in`.melo.presentation.navigation.navigateSafely
+import `in`.melo.presentation.navigation.navigateToTopLevelSafely
 import kotlinx.coroutines.flow.distinctUntilChanged
 import `in`.melo.presentation.components.MeloSpinner
 
 /** How many of each kind the All tab shows; its section title opens the tab with the rest. */
 private const val ALL_SECTION_SIZE = 5
+
+/** Moods and genres shown under Google's and Neo-Brutalism's old searches; the rest are on Explore. */
+private const val BROWSE_TILES = 12
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -107,7 +116,12 @@ fun SearchScreen(
     onSearchBarActiveChange: (Boolean) -> Unit,
 ) {
     val ui = model.ui
+    val google = `in`.melo.ui.theme.isMaterialDesign()
+    val brutal = `in`.melo.ui.theme.isBrutalDesign()
     val discovery by model.discovery.collectAsStateWithLifecycle()
+    // Hidden artists are still found; their rows say that they are hidden.
+    val hiddenArtists by HiddenArtists.list.collectAsStateWithLifecycle()
+    val hiddenLabel = stringResource(R.string.search_hidden)
     val history by ui.searchHistory.collectAsStateWithLifecycle()
     val visibleHistory = remember(history) { history.filterNot { it.isPodcastSearchContainer() } }
     val stable by ui.stablePlayerState.collectAsStateWithLifecycle()
@@ -195,36 +209,19 @@ fun SearchScreen(
 
     Box(Modifier.fillMaxSize().background(`in`.melo.presentation.components.pageBackground())) {
         Column(Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, top = statusBarTopInset + 12.dp, end = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                `in`.melo.sharedui.components.SearchField(
-                    query = searchQuery,
-                    onQueryChange = {
-                        searchQuery = it
-                        model.search(it)
-                    },
-                    onSubmit = {
-                        model.search(searchQuery, false)
-                        keyboard?.hide()
-                    },
-                    placeholder = stringResource(R.string.search_placeholder),
-                    focusRequester = searchFocus,
-                    modifier = Modifier.weight(1f),
-                    shape = MeloLayout.PillShape,
-                    height = `in`.melo.presentation.components.SearchFieldHeight,
-                    surface = `in`.melo.presentation.components.searchFieldSurface(),
-                )
-                `in`.melo.presentation.components.MeloTonalIconButton(
-                    onClick = {
-                        keyboard?.hide()
-                        model.setSearchSource(nextSource)
-                    }
-                ) {
+            val typed: (String) -> Unit = {
+                searchQuery = it
+                model.search(it)
+            }
+            val submit: () -> Unit = {
+                model.search(searchQuery, false)
+                keyboard?.hide()
+            }
+            val switchSource: () -> Unit = {
+                keyboard?.hide()
+                model.setSearchSource(nextSource)
+            }
+            val sourceLogo: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { logoSize ->
                     AnimatedContent(
                         targetState = discovery.activeSource,
                         transitionSpec = {
@@ -239,27 +236,95 @@ fun SearchScreen(
                             painter = meloPainter(source.iconRes()),
                             contentDescription = stringResource(R.string.search_source_picker_cd, activeSourceLabel),
                             tint = source.tint(),
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(logoSize),
                         )
                     }
+            }
+            val chooseSource: (SearchSource) -> Unit = { model.setSearchSource(it) }
+            if (brutal) `in`.melo.presentation.brutal.BrutalSearchBand(
+                query = searchQuery, onQuery = typed, focus = searchFocus, onSubmit = submit, onSwitchSource = switchSource,
+                sourceLogo = { sourceLogo(24.dp) },
+                sources = if (searchQuery.isBlank() || !showSources) emptyList() else searchSources.map { source ->
+                    `in`.melo.presentation.brutal.BrutalChoice(stringResource(source.labelRes()), source == discovery.activeSource) { chooseSource(source) }
+                },
+                filters = if (searchQuery.isBlank()) emptyList() else filters.map { type ->
+                    `in`.melo.presentation.brutal.BrutalChoice(stringResource(type.labelRes()), type == filter) { model.setSearchFilter(type) }
+                },
+            )
+            else if (google) `in`.melo.presentation.material.GoogleSearchField(
+                query = searchQuery,
+                onQueryChange = typed,
+                placeholder = stringResource(R.string.search_placeholder),
+                modifier = Modifier.padding(start = 16.dp, top = statusBarTopInset + 8.dp, end = 16.dp),
+                focusRequester = searchFocus,
+                onSubmit = submit,
+            ) {
+                // The source the search goes to: a tap moves on to the next.
+                `in`.melo.presentation.material.GoogleIconButton(
+                    switchSource,
+                    colors = `in`.melo.presentation.material.googlePageControls().copy(container = colorScheme.secondaryContainer, content = colorScheme.onSecondaryContainer),
+                ) { sourceLogo(20.dp) }
+            } else Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, top = statusBarTopInset + 12.dp, end = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                `in`.melo.sharedui.components.SearchField(
+                    query = searchQuery,
+                    onQueryChange = typed,
+                    onSubmit = submit,
+                    placeholder = stringResource(R.string.search_placeholder),
+                    focusRequester = searchFocus,
+                    modifier = Modifier.weight(1f),
+                    shape = MeloLayout.PillShape,
+                    height = `in`.melo.presentation.components.SearchFieldHeight,
+                    surface = `in`.melo.presentation.components.searchFieldSurface(),
+                )
+                `in`.melo.presentation.components.MeloTonalIconButton(
+                    onClick = switchSource
+                ) {
+                    sourceLogo(28.dp)
                 }
             }
 
-            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            // The page before a search runs its rows from edge to edge, as the lists of other pages do.
+            Column(Modifier.fillMaxSize().padding(horizontal = if (google || brutal || searchQuery.isBlank()) 0.dp else 16.dp)) {
                 if (searchQuery.isBlank()) {
-                    if (visibleHistory.isNotEmpty()) {
-                        SearchResultHistoryList(
-                            items = visibleHistory,
-                            onOpen = playFromHistory,
-                            onDelete = ui::forgetSearch,
-                            onClearAll = ui::clearSearchHistory,
-                            bottomPadding = paddingValues.calculateBottomPadding() + MiniPlayerHeight + 24.dp,
-                        )
+                    val explore by model.youTubeExplore.collectAsStateWithLifecycle()
+                    val online by model.online.collectAsStateWithLifecycle()
+                    var asked by remember { mutableStateOf(false) }
+                    LaunchedEffect(model, online) { model.refreshYouTubeExplore(); asked = true }
+                    val moods = moodsState(explore, online, asked)
+                    val openExplore = { navController.navigateToTopLevelSafely(`in`.melo.presentation.navigation.Screen.Explore.route) }
+                    val openMood: (`in`.melo.data.YouTubeExploreCategory) -> Unit = { category -> model.selectYouTubeExploreCategory(category); openExplore() }
+                    val seeAll = { navController.navigateSafely(`in`.melo.presentation.navigation.Screen.RecentSearches.route) }
+                    val retry = { model.refreshYouTubeExplore(force = true) }
+                    val idleBottom = paddingValues.calculateBottomPadding() + MiniPlayerHeight + 24.dp
+                    val browse = remember(explore.sections) {
+                        explore.sections.flatMap { it.categories }.distinctBy { it.key }.take(BROWSE_TILES)
                     }
+                    if (brutal) `in`.melo.presentation.brutal.BrutalSearchIdle(
+                        history = visibleHistory, browse = browse, moods = moods,
+                        onOpen = playFromHistory, onDelete = ui::forgetSearch, onSeeAll = { seeAll() }, onClearAll = { ui.clearSearchHistory() },
+                        onBrowse = openMood, onBrowseAll = { openExplore() },
+                        unavailable = { MoodsUnavailable(online, explore.error, retry) }, bottomPadding = idleBottom,
+                    ) else if (google) `in`.melo.presentation.material.GoogleSearchIdle(
+                        history = visibleHistory, browse = browse, moods = moods,
+                        onOpen = playFromHistory, onDelete = ui::forgetSearch, onSeeAll = { seeAll() }, onClearAll = { ui.clearSearchHistory() },
+                        onBrowse = openMood, onBrowseAll = { openExplore() },
+                        unavailable = { MoodsUnavailable(online, explore.error, retry) }, bottomPadding = idleBottom,
+                    ) else SearchIdle(
+                        history = visibleHistory, explore = explore, online = online, state = moods,
+                        onOpen = playFromHistory, onDelete = ui::forgetSearch, onSeeAll = { seeAll() }, onClearAll = { ui.clearSearchHistory() },
+                        onMood = openMood, onMoodVisible = model::loadYouTubeExploreArtwork, onAllMoods = { openExplore() },
+                        onRetry = retry, bottomPadding = idleBottom,
+                    )
                 } else {
                     // All is the default; this optional row offers quick source switching.
-                    if (showSources) androidx.compose.foundation.layout.BoxWithConstraints(
-                        Modifier.fillMaxWidth().padding(top = 8.dp, start = 8.dp, end = 8.dp)
+                    if (showSources && !brutal) androidx.compose.foundation.layout.BoxWithConstraints(
+                        Modifier.fillMaxWidth().padding(top = 8.dp, start = if (google) 16.dp else 8.dp, end = if (google) 16.dp else 8.dp)
                     ) {
                         val fits = maxWidth >= SOURCE_SEGMENT_MIN_WIDTH * searchSources.size
                         // Too narrow for every source at a readable width: the selector keeps that
@@ -277,7 +342,13 @@ fun SearchScreen(
                             )
                         }
                     }
-                    FlowRow(
+                    if (google) androidx.compose.foundation.lazy.LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        items(filters, key = { it.name }) { type -> SearchFilterChip(type, filter, model::setSearchFilter) }
+                    } else if (!brutal) FlowRow(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(0.dp)
@@ -288,106 +359,130 @@ fun SearchScreen(
                     }
                     Box(Modifier.fillMaxSize()) {
                         when {
+                            discovery.error != null && results.isEmpty() && google -> `in`.melo.presentation.material.GoogleStateView(
+                                MeloIcons.Search, stringResource(R.string.search_nothing_found), Modifier.padding(top = 48.dp),
+                                message = discovery.error, action = stringResource(R.string.melo_retry), isError = true,
+                                onAction = { model.search(searchQuery, false) },
+                            )
+                            discovery.error != null && results.isEmpty() && brutal -> `in`.melo.presentation.brutal.BrutalStateView(
+                                MeloIcons.Search, stringResource(R.string.search_nothing_found), message = discovery.error,
+                                action = stringResource(R.string.melo_retry), actionIcon = MeloIcons.Refresh,
+                                accent = `in`.melo.presentation.brutal.brutalTabColor(`in`.melo.presentation.navigation.Screen.Search.route),
+                                onAction = { model.search(searchQuery, false) },
+                            )
                             discovery.error != null && results.isEmpty() -> Text(
                                 discovery.error.orEmpty(),
                                 Modifier.padding(24.dp),
                                 color = MaterialTheme.colorScheme.error,
                             )
+                            results.isEmpty() && discovery.loading && brutal -> `in`.melo.presentation.brutal.BrutalRowSkeleton(8)
                             results.isEmpty() && discovery.loading -> Box(Modifier.fillMaxSize().padding(top = 48.dp), contentAlignment = Alignment.TopCenter) {
                                 MeloSpinner()
                             }
                             results.isEmpty() -> EmptySearchResults(searchQuery = searchQuery, colorScheme = colorScheme)
-                            else -> LazyColumn(
-                                state = listState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(
-                                    top = 8.dp,
-                                    bottom = paddingValues.calculateBottomPadding() + MiniPlayerHeight + 24.dp
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                // No keys: results of a search arrive from several sources and re-rank, and a list that is
-                                // at the top must stay there when they do, not follow the row it was showing.
-                                val row: @Composable (Music) -> Unit = { item ->
-                                    when (item.kind) {
-                                        MusicKind.Track -> {
-                                            val song = item.toSong(item.id in saved)
-                                            val current = stable.currentSong?.id == song.id
-                                            EnhancedSongListItem(
-                                                song = song,
-                                                isPlaying = current && stable.isPlaying,
-                                                isCurrentSong = current,
-                                                onMoreOptionsClick = { selected = it },
-                                                onLongPress = { selected = song },
-                                                onClick = {
-                                                    ui.rememberSearchResult(item)
-                                                    ui.playTrack(item)
-                                                },
-                                                showSourceBadge = true,
-                                                tag = if (item.isVideo) stringResource(R.string.search_result_video) else null,
-                                            )
-                                        }
-                                        MusicKind.Album -> SearchResultAlbumItem(
-                                            album = item.toAlbum(),
-                                            onOpenClick = { open(item) },
-                                            onPlayClick = { ui.shuffleItem(item) },
-                                            onLongPress = { showOptions(item) },
-                                        )
-                                        MusicKind.Artist -> SearchResultArtistItem(
-                                            artist = item.toArtist(),
-                                            onOpenClick = { open(item) },
-                                            onPlayClick = { ui.shuffleItem(item) },
-                                            onLongPress = { showOptions(item) },
-                                        )
-                                        else -> SearchResultPlaylistItem(
-                                            playlist = item.toPlaylist(),
-                                            onOpenClick = { open(item) },
-                                            onPlayClick = { ui.shuffleItem(item) },
-                                            onLongPress = { showOptions(item) },
-                                        )
-                                    }
-                                }
-                                if (filter == SearchFilterType.ALL) {
-                                    topResult?.let { top ->
-                                        item(contentType = "top") {
-                                            val play = {
-                                                ui.rememberSearchResult(top)
-                                                if (top.kind == MusicKind.Track) ui.playTrack(top) else ui.shuffleItem(top)
+                            else -> Box(Modifier.fillMaxSize()) {
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(
+                                        top = if (brutal) 0.dp else 8.dp,
+                                        bottom = paddingValues.calculateBottomPadding() + MiniPlayerHeight + 24.dp
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(if (google || brutal) 0.dp else 8.dp),
+                                ) {
+                                    // No keys: results of a search arrive from several sources and re-rank, and a list that is
+                                    // at the top must stay there when they do, not follow the row it was showing.
+                                    val row: @Composable (Music) -> Unit = { item ->
+                                        when (item.kind) {
+                                            MusicKind.Track -> {
+                                                val song = item.toSong(item.id in saved)
+                                                val current = stable.currentSong?.id == song.id
+                                                EnhancedSongListItem(
+                                                    song = song,
+                                                    isPlaying = current && stable.isPlaying,
+                                                    isCurrentSong = current,
+                                                    onMoreOptionsClick = { selected = it },
+                                                    onLongPress = { selected = song },
+                                                    onClick = {
+                                                        ui.rememberSearchResult(item)
+                                                        ui.playTrack(item)
+                                                    },
+                                                    showSourceBadge = true,
+                                                    tag = listOfNotNull(
+                                                        stringResource(R.string.search_result_video).takeIf { item.isVideo },
+                                                        hiddenLabel.takeIf { HiddenArtists.hiding(item, hiddenArtists) != null },
+                                                    ).joinToString(" · ").ifEmpty { null },
+                                                )
                                             }
-                                            SearchTopResultCard(
-                                                title = top.title,
-                                                subtitle = when (top.kind) {
-                                                    MusicKind.Artist -> stringResource(R.string.search_artist_kind)
-                                                    MusicKind.Track, MusicKind.Album -> top.subtitle
-                                                    else -> top.subtitle.ifBlank { stringResource(R.string.search_playlist_kind) }
-                                                },
-                                                imageModel = if (top.kind == MusicKind.Track) top.toSong().albumArtUriString else top.imageUrl,
-                                                round = top.kind == MusicKind.Artist,
-                                                onOpen = { if (top.kind == MusicKind.Track) play() else open(top) },
-                                                onPlay = play,
-                                                onMenu = { if (top.kind == MusicKind.Track) selected = top.toSong(top.id in saved) else showOptions(top) },
+                                            MusicKind.Album -> SearchResultAlbumItem(
+                                                album = item.toAlbum(),
+                                                hidden = HiddenArtists.hiding(item, hiddenArtists) != null,
+                                                onOpenClick = { open(item) },
+                                                onPlayClick = { ui.shuffleItem(item) },
+                                                onLongPress = { showOptions(item) },
+                                            )
+                                            MusicKind.Artist -> SearchResultArtistItem(
+                                                artist = item.toArtist(),
+                                                hidden = HiddenArtists.hiding(item, hiddenArtists) != null,
+                                                onOpenClick = { open(item) },
+                                                onPlayClick = { ui.shuffleItem(item) },
+                                                onLongPress = { showOptions(item) },
+                                            )
+                                            else -> SearchResultPlaylistItem(
+                                                playlist = item.toPlaylist(),
+                                                onOpenClick = { open(item) },
+                                                onPlayClick = { ui.shuffleItem(item) },
+                                                onLongPress = { showOptions(item) },
                                             )
                                         }
                                     }
-                                    sections.forEach { (type, rows) ->
-                                        item(contentType = "header") {
-                                            SearchResultSectionHeader(
-                                                title = stringResource(type.labelRes()),
-                                                onOpen = { model.setSearchFilter(type) },
-                                            )
+                                    if (filter == SearchFilterType.ALL) {
+                                        topResult?.let { top ->
+                                            item(contentType = "top") {
+                                                val play = {
+                                                    ui.rememberSearchResult(top)
+                                                    if (top.kind == MusicKind.Track) ui.playTrack(top) else ui.shuffleItem(top)
+                                                }
+                                                SearchTopResultCard(
+                                                    title = top.title,
+                                                    subtitle = when (top.kind) {
+                                                        MusicKind.Artist -> stringResource(R.string.search_artist_kind)
+                                                        MusicKind.Track, MusicKind.Album -> top.subtitle
+                                                        else -> top.subtitle.ifBlank { stringResource(R.string.search_playlist_kind) }
+                                                    }.let { if (HiddenArtists.hiding(top, hiddenArtists) != null) "$hiddenLabel · $it" else it },
+                                                    imageModel = if (top.kind == MusicKind.Track) top.toSong().albumArtUriString else top.imageUrl,
+                                                    round = top.kind == MusicKind.Artist,
+                                                    onOpen = { if (top.kind == MusicKind.Track) play() else open(top) },
+                                                    onPlay = play,
+                                                    onMenu = { if (top.kind == MusicKind.Track) selected = top.toSong(top.id in saved) else showOptions(top) },
+                                                )
+                                            }
                                         }
-                                        items(rows, contentType = { it.kind }) { row(it) }
+                                        sections.forEach { (type, rows) ->
+                                            item(contentType = "header") {
+                                                SearchResultSectionHeader(
+                                                    title = stringResource(type.labelRes()),
+                                                    onOpen = { model.setSearchFilter(type) },
+                                                )
+                                            }
+                                            itemsIndexed(rows, contentType = { _, item -> item.kind }) { at, item ->
+                                                `in`.melo.presentation.components.RowSlot(at, rows.size) { row(item) }
+                                            }
+                                        }
+                                    } else {
+                                        itemsIndexed(results, contentType = { _, item -> item.kind }) { at, item ->
+                                            `in`.melo.presentation.components.RowSlot(at, results.size) { row(item) }
+                                        }
                                     }
-                                } else {
-                                    items(results, contentType = { it.kind }) { row(it) }
                                 }
+                                ListScrollBar(listState, bottom = paddingValues.calculateBottomPadding() + MiniPlayerHeight)
                             }
                         }
                     }
                 }
             }
         }
-        if (!`in`.melo.ui.glass.pagesUnderGlass()) Box(
+        if (!google && !`in`.melo.ui.theme.isBrutalDesign() && !`in`.melo.ui.glass.pagesUnderGlass()) Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)

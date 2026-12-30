@@ -86,7 +86,7 @@ fun MeloStatusBarStyle(
 // Every Material role is neutral, including fixed roles used by transport controls.
 // Explicit roles prevent Material's default lavender palette leaking into sheets.
 //
-// The greys follow the iOS system ladder Apple Music is drawn in: a black page,
+// The greys follow the iOS system ladder: a black page,
 // then #1C1C1E, #2C2C2E and #3A3A3C for each step a surface rises off it, with
 // #8E8E93 for second-line text and #38383A hairlines. Light mode mirrors it: a
 // white page, #F2F2F7 grouped surfaces, #6E6E73 second-line text.
@@ -249,9 +249,8 @@ private fun lerpScheme(from: ColorScheme, to: ColorScheme, t: Float): ColorSchem
  * the colours the same way, and everything that reads [LocalMeloDesign] or [MeloDesign.active]
  * swaps with it, with no restart.
  *
- * In the Neo-Brutalism [design] the app keeps melo's components and layout, drawn in
- * [brutalColorScheme] (off-white paper or warm black, ink, and yellow, cobalt, lime and coral),
- * [BrutalTypography] and [BrutalTokens]' slightly rounded corners. Light and dark follow the theme
+ * In the Neo-Brutalism [design] the app has layouts of its own, drawn in [brutalColorScheme]
+ * (off-white paper or warm black, with ink and yellow), [BrutalTypography] and square corners. Light and dark follow the theme
  * setting; Vibrant gives the dark variant, since the theme's colours are its own.
  */
 @Composable
@@ -348,6 +347,12 @@ fun MeloTheme(
                         reducedMotion = reducedMotion,
                     )
                 },
+                // Google's and Neo-Brutalism's placeholders are still, solid blocks.
+                `in`.melo.sharedui.components.LocalSkeletonTones provides if (material) {
+                    finalColorScheme.surfaceContainerHigh to finalColorScheme.surfaceContainerHigh
+                } else if (brutal) {
+                    finalColorScheme.surfaceVariant to finalColorScheme.surfaceVariant
+                } else null,
                 content = content,
             )
         }

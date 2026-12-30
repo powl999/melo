@@ -105,8 +105,9 @@ internal fun ForYouShelf(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(32.dp)) {
         if (picks.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(MeloLayout.ShelfHeadingGap)) {
                 `in`.melo.presentation.components.MeloSectionHeader(stringResource(R.string.home_for_you_title))
+                if (`in`.melo.ui.theme.isBrutalDesign()) `in`.melo.presentation.brutal.BrutalPicks(picks.map { brutalPick(it, onPickClick, onLongPress) }) else
                 BoxWithConstraints {
                     val cardWidth = topPickWidth(maxWidth)
                     val shelfState = rememberLazyListState()
@@ -121,8 +122,7 @@ internal fun ForYouShelf(
                                 HomeRecommendationType.ARTIST_AND_SIMILAR,
                                 HomeRecommendationType.FEATURED_ARTIST -> ForYouRadioCard(
                                     seed = pick.item,
-                                    eyebrow = stringResource(if (pick.type == HomeRecommendationType.ARTIST_AND_SIMILAR)
-                                        R.string.home_artist_similar_tag else R.string.home_featured_artist_tag),
+                                    eyebrow = stringResource(pickEyebrow(pick.type)),
                                     title = pick.title,
                                     subtitle = pick.subtitle,
                                     artworkUrls = pick.artworkUrls,
@@ -136,19 +136,8 @@ internal fun ForYouShelf(
                                 )
                                 else -> ForYouPlaylistCard(
                                     item = pick.item,
-                                    eyebrow = stringResource(when (pick.type) {
-                                        HomeRecommendationType.LATEST_RELEASE -> R.string.home_new_release_tag
-                                        HomeRecommendationType.PERSONAL_STATION -> R.string.home_personal_station_tag
-                                        HomeRecommendationType.NEW_RELEASE_MIX -> R.string.home_new_release_mix_tag
-                                        HomeRecommendationType.DISCOVERY_STATION -> R.string.home_discovery_station_tag
-                                        else -> R.string.home_for_you_title
-                                    }),
-                                    title = when (pick.type) {
-                                        HomeRecommendationType.PERSONAL_STATION -> pick.title.takeIf { pick.item.kind == MusicKind.Playlist }
-                                            ?: stringResource(R.string.home_personal_station_title)
-                                        HomeRecommendationType.DISCOVERY_STATION -> stringResource(R.string.home_discovery_station_title)
-                                        else -> pick.title
-                                    },
+                                    eyebrow = stringResource(pickEyebrow(pick.type)),
+                                    title = pickTitle(pick),
                                     subtitle = pick.subtitle,
                                     artworkUrls = pick.artworkUrls,
                                     modifier = Modifier.width(cardWidth),
@@ -175,6 +164,39 @@ internal fun ForYouShelf(
     }
 }
 
+/** What kind of pick this is, over its name. */
+private fun pickEyebrow(type: HomeRecommendationType): Int = when (type) {
+    HomeRecommendationType.ARTIST_AND_SIMILAR -> R.string.home_artist_similar_tag
+    HomeRecommendationType.FEATURED_ARTIST -> R.string.home_featured_artist_tag
+    HomeRecommendationType.MOOD -> R.string.home_mood_for_you_tag
+    HomeRecommendationType.LATEST_RELEASE -> R.string.home_new_release_tag
+    HomeRecommendationType.PERSONAL_STATION -> R.string.home_personal_station_tag
+    HomeRecommendationType.NEW_RELEASE_MIX -> R.string.home_new_release_mix_tag
+    HomeRecommendationType.DISCOVERY_STATION -> R.string.home_discovery_station_tag
+    else -> R.string.home_for_you_title
+}
+
+@Composable
+private fun pickTitle(pick: HomeRecommendationPick): String = when (pick.type) {
+    HomeRecommendationType.PERSONAL_STATION -> pick.title.takeIf { pick.item.kind == MusicKind.Playlist }
+        ?: stringResource(R.string.home_personal_station_title)
+    HomeRecommendationType.DISCOVERY_STATION -> stringResource(R.string.home_discovery_station_title)
+    HomeRecommendationType.MOOD -> stringResource(moodLabel(pick.mood ?: HomeMood.FEEL_GOOD))
+    else -> pick.title
+}
+
+@Composable
+private fun brutalPick(pick: HomeRecommendationPick, onClick: (HomeRecommendationPick) -> Unit, onLongPress: (Music) -> Unit) =
+    `in`.melo.presentation.brutal.BrutalPick(
+        key = "${pick.type}:${pick.item.id}", image = pick.artworkUrls.firstOrNull() ?: pick.item.imageUrl,
+        eyebrow = stringResource(pickEyebrow(pick.type)), title = pickTitle(pick),
+        subtitle = if (pick.type == HomeRecommendationType.MOOD) "" else pick.subtitle,
+        icon = if (pick.type == HomeRecommendationType.MOOD) `in`.melo.presentation.icons.MeloIcons.Palette else `in`.melo.presentation.icons.MeloIcons.MusicNote,
+        colour = if (pick.type == HomeRecommendationType.MOOD) `in`.melo.ui.theme.BrutalPalette.Lilac else null,
+        onClick = { onClick(pick) },
+        onLongClick = if (pick.type == HomeRecommendationType.LATEST_RELEASE) ({ onLongPress(pick.item) }) else null,
+    )
+
 private fun topPickWidth(available: Dp): Dp = minOf((available - MeloLayout.PageGutter * 2) * 0.66f, 300.dp)
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -189,6 +211,10 @@ private fun ForYouPlaylistCard(
     onClick: () -> Unit,
     onLongPress: (() -> Unit)?,
 ) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GooglePickCard(artworkUrls.firstOrNull() ?: item.imageUrl, eyebrow, title, subtitle, `in`.melo.presentation.material.GoogleTone.PRIMARY, onClick, modifier, onLongPress)
+        return
+    }
     val foreground = artworkForeground()
     val interactions = remember { MutableInteractionSource() }
     Box(
@@ -262,6 +288,10 @@ private fun ForYouRadioCard(
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GooglePickCard(artworkUrls.firstOrNull() ?: seed.imageUrl, eyebrow, title, subtitle, `in`.melo.presentation.material.GoogleTone.SECONDARY, onClick, modifier)
+        return
+    }
     val foreground = artworkForeground()
     val interactions = remember { MutableInteractionSource() }
     val gradients = LocalHomeGradients.current
@@ -298,6 +328,10 @@ private fun ForYouRadioCard(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ForYouMoodCard(mood: HomeMood, modifier: Modifier, onClick: () -> Unit) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GooglePickCard(null, stringResource(R.string.home_mood_for_you_tag), stringResource(moodLabel(mood)), "", `in`.melo.presentation.material.GoogleTone.TERTIARY, onClick, modifier)
+        return
+    }
     val foreground = artworkForeground()
     val interactions = remember { MutableInteractionSource() }
     Box(
@@ -320,14 +354,17 @@ private fun ForYouMoodCard(mood: HomeMood, modifier: Modifier, onClick: () -> Un
 @Composable
 private fun FindYourMood(moods: List<HomeMood>, onMoodClick: (HomeMood) -> Unit, onShowAllMoods: () -> Unit) {
     val foreground = artworkForeground()
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(MeloLayout.ShelfHeadingGap)) {
         `in`.melo.presentation.components.MeloSectionHeader(
             stringResource(R.string.home_find_your_mood),
             contentPadding = PaddingValues(start = MeloLayout.PageGutter, end = MeloLayout.Space2),
         ) {
-            TextButton(onClick = onShowAllMoods) { Text(stringResource(R.string.home_show_all_moods)) }
+            if (`in`.melo.ui.theme.isBrutalDesign()) `in`.melo.presentation.brutal.BrutalTextKey(stringResource(R.string.home_show_all_moods), onShowAllMoods)
+            else TextButton(onClick = onShowAllMoods) { Text(stringResource(R.string.home_show_all_moods)) }
         }
-        LazyRow(
+        if (`in`.melo.ui.theme.isMaterialDesign()) `in`.melo.presentation.material.GoogleColourTiles(moods, { stringResource(moodLabel(it)) }, onMoodClick)
+        else if (`in`.melo.ui.theme.isBrutalDesign()) `in`.melo.presentation.brutal.BrutalWords(moods, { stringResource(moodLabel(it)) }, onMoodClick)
+        else LazyRow(
             contentPadding = PaddingValues(horizontal = MeloLayout.PageGutter),
             horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space3),
         ) {
@@ -421,7 +458,7 @@ private fun RecentlyPlayedFeed(
     onOpenAll: () -> Unit,
 ) {
     val openAllDescription = stringResource(R.string.home_recent_feed_open_all)
-    Column(verticalArrangement = Arrangement.spacedBy(MeloLayout.Space3)) {
+    Column(verticalArrangement = Arrangement.spacedBy(MeloLayout.ShelfHeadingGap)) {
         `in`.melo.presentation.components.MeloSectionHeader(
             stringResource(R.string.home_recent_feed_title),
             Modifier.semantics { contentDescription = openAllDescription },

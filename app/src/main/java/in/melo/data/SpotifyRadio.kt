@@ -23,7 +23,7 @@ import org.json.JSONObject
  * - p.xoz0 serializes RadioFormatListSourceModel with `total` and `mediaItems`
  * - p.nkx0.apply reads mediaItems[0]["uri"] from that model
  *
- * The same native route is implemented by librespot-core's get_radio_for_track. The generated
+ * The generated
  * playlist is read through Playlist4 and Extended Metadata, with the existing account session.
  */
 internal class SpotifyRadio(

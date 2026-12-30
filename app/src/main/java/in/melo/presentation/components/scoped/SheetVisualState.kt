@@ -40,7 +40,9 @@ internal fun dialPanelDeep(f: Float): Float {
 }
 
 /** The pill's corner gives way to a 22dp sheet corner, which squares off over the last tenth. */
-internal fun dialPanelCorner(pill: Dp, f: Float): Dp {
+internal fun dialPanelCorner(pill: Dp, f: Float, brutal: Boolean = `in`.melo.ui.theme.MeloDesign.brutal): Dp {
+    // Neo-Brutalism's sheet is square all the way.
+    if (brutal) return 0.dp
     val sheet = 22.dp * (f / 0.8f).coerceIn(0f, 1f) * (1f - ((f - 0.9f) / 0.1f).coerceIn(0f, 1f))
     return maxOf(pill * (1f - f), sheet)
 }
@@ -260,7 +262,9 @@ internal fun rememberSheetVisualState(
 
     val actualCollapsedStateHorizontalPadding =
         // In line with the nav bar's edges under it.
-        if (navBarStyle == NavBarStyle.FULL_WIDTH) 20.dp else collapsedStateHorizontalPadding
+        if (`in`.melo.ui.theme.isMaterialDesign()) `in`.melo.presentation.material.GoogleTokens.Gap
+        else if (`in`.melo.ui.theme.isBrutalDesign()) 0.dp
+        else if (navBarStyle == NavBarStyle.FULL_WIDTH) 20.dp else collapsedStateHorizontalPadding
     val collapsedStateHorizontalPaddingPx = remember(actualCollapsedStateHorizontalPadding, density) {
         with(density) { actualCollapsedStateHorizontalPadding.toPx() }
     }

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="source_change">Quelle ändern</string>
+    <string name="source_automatic">Automatisch</string>
+    <string name="source_automatic_detail">Melo wählt die beste Übereinstimmung</string>
+    <string name="source_your_pick">Deine Wahl: %1$s</string>
+    <string name="source_search_hint">Andere Version suchen</string>
+    <string name="source_nothing">Hier nichts gefunden</string>
+    <string name="source_failed">Nicht erreichbar</string>
+    <string name="source_listen">Anhören</string>
+    <string name="source_stop_listening">Anhören beenden</string>
+    <string name="source_use">Diese nehmen</string>
+    <string name="source_chosen">Deine Wahl</string>
+    <string name="source_preview_loading">Wird geöffnet …</string>
+    <string name="source_preview_playing">Du hörst diese Version</string>
+    <string name="source_preview_failed">Diese Version lässt sich nicht abspielen</string>
+    <string name="source_saved">„%1$s“ läuft jetzt von %2$s</string>
+    <string name="source_cleared">Melo wählt die Quelle von „%1$s“ wieder selbst</string>
+    <string name="source_room_note">Ihr hört gerade gemeinsam. Die Wahl gilt, sobald du gehst.</string>
+    <string name="source_replacing">Wird von der neuen Quelle erneut geladen</string>
+    <string name="source_other_download">Der Download stammt noch von einer anderen Quelle</string>
+    <string name="source_replace">Erneut laden</string>
+    <string name="source_replace_not">Nicht jetzt</string>
+    <string name="source_replace_title">Erneut herunterladen?</string>
+    <string name="source_replace_text">Dein Download stammt von einer anderen Quelle. Melo behält ihn, bis der neue fertig ist.</string>
+    <string name="source_pick_not_playing">Deine Wahl für „%1$s“ lässt sich nicht öffnen. Diesmal läuft Melos Auswahl</string>
+    <string name="source_pick_not_downloaded">Deine Wahl für „%1$s“ ließ sich nicht herunterladen. Melo hat die eigene Auswahl gespeichert</string>
+    <string name="source_pick_no_downloads">%1$s erlaubt keine Downloads. Für den Download von „%2$s“ nimmt Melo die eigene Auswahl</string>
+    <string name="source_pick_not_replaced">„%1$s“ ließ sich nicht erneut herunterladen. Der alte Download bleibt</string>
+</resources>

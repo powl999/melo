@@ -192,6 +192,10 @@ internal fun folderQuery(folder: MediaStoreFolder, sdk: Int): AudioQuery {
     )
 }
 
+/** Whether the file called [name] in [folder] is one of [copies], the files Melo saved to its own music folder. */
+internal fun isOwnCopy(folder: MediaStoreFolder?, name: String, copies: Set<String>): Boolean = folder != null && name in copies &&
+    folder.volume.equals(VOLUME_PRIMARY, ignoreCase = true) && normalizedFolderPath(folder.relativePath) == normalizedFolderPath("Music/Melo/")
+
 /** A track with what sorts it inside a folder import. [path] is its full file path. */
 internal data class FolderTrack(val music: Music, val path: String, val track: Int)
 
@@ -213,31 +217,39 @@ class LocalLibrary(context: Context) {
      * read storage: just after boot, or while it restarts, it throws that the volume isn't found.
      * The caller keeps what it had. Nothing on disk is changed.
      */
-    suspend fun scan(excluded: List<MediaStoreFolder> = emptyList()): LocalScan? = withContext(Dispatchers.IO) {
+    suspend fun scan(
+        excluded: List<MediaStoreFolder> = emptyList(),
+        /** The names of files in Melo's own music folder that are copies of its downloads. */
+        ownCopies: () -> Set<String> = { `in`.melo.playback.MusicFolder.namesOfDownloads(app) },
+    ): LocalScan? = withContext(Dispatchers.IO) {
         if (!hasPermission()) return@withContext LocalScan(emptyList(), emptySet(), emptyMap())
         val modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         @Suppress("DEPRECATION")
         val where = if (modern) listOf(MediaStore.Audio.Media.VOLUME_NAME, MediaStore.Audio.Media.RELATIVE_PATH)
             else listOf(MediaStore.Audio.Media.DATA)
+        val named = where + MediaStore.Audio.Media.DISPLAY_NAME
         val rows = try {
             query(AudioQuery(
                 VOLUME_EXTERNAL, "${MediaStore.Audio.Media.IS_MUSIC} != 0", emptyList(),
                 "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC",
-            ), where) { music, cursor, first ->
+            ), named) { music, cursor, first ->
                 val folder = if (modern) MediaStoreFolder(cursor.getString(first).orEmpty(), cursor.getString(first + 1).orEmpty())
                     else folderOfFilePath(cursor.getString(first).orEmpty())
-                music to folder
+                Triple(music, folder, cursor.getString(first + where.size).orEmpty())
             }
         } catch (_: IllegalArgumentException) {
             return@withContext null
         }
         val counts = HashMap<String, Int>()
         val kept = ArrayList<Music>(rows.size)
-        rows.forEach { (music, folder) ->
+        val names = ownCopies()
+        val copies = HashSet<String>()
+        rows.forEach { (music, folder, name) ->
+            if (names.isNotEmpty() && isOwnCopy(folder, name, names)) { copies += music.id; return@forEach }
             val by = folder?.let { excludingFolder(excluded, it.volume, it.relativePath) }
             if (by == null) kept += music else counts.merge(by.key(), 1, Int::plus)
         }
-        LocalScan(kept, rows.mapTo(HashSet()) { it.first.id }, counts)
+        LocalScan(kept, rows.mapTo(HashSet()) { it.first.id }, counts, copies)
     }
 
     /** Every track on the device, or null while MediaStore can't read storage. */

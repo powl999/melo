@@ -70,8 +70,8 @@ val FLOATING_BAR_MAX_WIDTH = 440.dp
 
 /**
  * A track's thumbnail box at [height]: square for a song, 16:9 at the same
- * height for a music video — its picture's own shape, as YouTube Music lists
- * one, rather than a still cropped into a square.
+ * height for a music video — its picture's own shape,
+ * rather than a still cropped into a square.
  */
 fun Modifier.trackArtSize(height: Dp, isVideo: Boolean): Modifier =
     if (isVideo) size(width = height * (16f / 9f), height = height) else size(height)

@@ -26,7 +26,14 @@ internal object AddonMatcher {
         val artist: String = "",
         val durationSec: Int? = null,
         val album: String? = null,
-    )
+        /** The YouTube recording queued, when it is known. */
+        val videoId: String? = null,
+        /** The length of the copy playing now, taken as well as [durationSec] when the two differ. */
+        val playingSec: Int? = null,
+    ) {
+        /** How far [seconds] is from the nearest length known for the track, or null when none is. */
+        fun drift(seconds: Int): Int? = listOfNotNull(durationSec, playingSec).minOfOrNull { abs(it - seconds) }
+    }
     /** Searches to try in turn: title with the lead artist, the title alone, then the title in another script. */
     fun queries(target: Target): List<String> {
         val title = searchableTitle(target.title, target.artist)
@@ -51,6 +58,25 @@ internal object AddonMatcher {
         return want.isNotEmpty() && have.isNotEmpty() &&
                 want.any { w -> have.any { h -> sameArtist(w, h) } }
     }
+    /**
+     * The rows that are the queued recording, best first. A row's length has to be within [slack]
+     * seconds; one that states none needs the whole title, and is measured once it is opened. The
+     * artist has to be shared, unless the album is the same and the title and length agree exactly:
+     * one source credits a film song's composer and another its singer.
+     */
+    fun accepted(candidates: List<AddonTrack>, target: Target, slack: Int): List<AddonTrack> =
+        ranked(candidates.filter { creditAgrees(it, target) && lengthAgrees(it, target, slack) }, target)
+
+    private fun creditAgrees(row: AddonTrack, target: Target): Boolean =
+        target.artist.isBlank() || sharesArtist(target.artist, row.artist) || sameRelease(row, target)
+
+    private fun lengthAgrees(row: AddonTrack, target: Target, slack: Int): Boolean =
+        target.durationSec == null || withinSeconds(row, target, slack) ||
+            (row.durationSec == null && sameTitleAndArtist(row, target))
+
+    private fun sameRelease(row: AddonTrack, target: Target): Boolean =
+        sameAlbum(target.album, row.album) && sameTitle(row, target) && withinSeconds(row, target, CREDIT_OVERRIDE_SEC)
+
     /** Candidates that match at all, best first; rows crediting the artist go ahead of rows that do not. */
     fun ranked(candidates: List<AddonTrack>, target: Target): List<AddonTrack> =
         candidates
@@ -68,59 +94,106 @@ internal object AddonMatcher {
         val wanted = parseTitle(target.title, target.artist)
         val got = parseTitle(candidate.title, candidate.artist)
         if (wanted.core.isBlank() || got.core.isBlank()) return null
-        val isTitleMatch = when {
-            wanted.core == got.core -> true
-            romajiOf(wanted.core) == romajiOf(got.core) -> true
-            isTranslationMatch(wanted, got) -> true
-            wanted.core.length <= 3 || got.core.length <= 3 -> false
-            else -> wanted.core.contains(got.core) || got.core.contains(wanted.core)
-        }
-        if (!isTitleMatch) return null
+        val shared = sharesArtist(target.artist, candidate.artist)
+        val title = titleScore(wanted, got, shared && withinSeconds(candidate, target, SPELLING_SEC),
+            shared && withinSeconds(candidate, target, CREDIT_OVERRIDE_SEC), candidate, target) ?: return null
         val albumMarks = albumVersionMarkers(candidate.album)
-        val effectiveVersions = got.versions + (albumMarks intersect NOVOCAL_TAKES) +
-            (albumMarks intersect wanted.versions)
-        if (wanted.versions != effectiveVersions) return null
+        val gotVersions = got.versions + (albumMarks intersect NOVOCAL_TAKES) + (albumMarks intersect wanted.versions)
+        // A live album's row may leave "Live" to the album's name on either side.
+        val wantedVersions = wanted.versions + (albumVersionMarkers(target.album) intersect got.versions)
+        if (wantedVersions != gotVersions) return null
+        if (wanted.remixers.isNotEmpty() && got.remixers.isNotEmpty() && wanted.remixers.none { it in got.remixers }) return null
         // The same song sung in another language is another recording.
         if (languageMarks(target.title, target.album) != languageMarks(candidate.title, candidate.album)) return null
         val creditedArtist = artistScore(target.artist, candidate.artist)
-        val duration = durationScore(
-            target.durationSec,
-            candidate.durationSec,
-            allowVideoDrift = creditedArtist != null,
-        ) ?: return null
+        val duration = durationScore(candidate.durationSec?.let(target::drift), allowVideoDrift = creditedArtist != null) ?: return null
         val artist = creditedArtist
             ?: CREDITS_DISAGREE.takeIf {
                 withinSeconds(candidate, target, CREDIT_OVERRIDE_SEC)
             }
             ?: return null
-        return BASE + artist + duration + albumScore(target.album, candidate.album) +
+        return BASE + title + artist + duration + albumScore(target.album, candidate.album) +
                 contextScore(wanted, got)
     }
+
+    /**
+     * How well two titles agree, or null when they name different songs. A title spelled another
+     * way ("Hee" for "Hi") counts only with [spellingSafe]: the same artist and length. A title
+     * inside a longer one counts when the album or artist accounts for the rest, or with [closeCopy].
+     */
+    private fun titleScore(wanted: TitleParts, got: TitleParts, spellingSafe: Boolean, closeCopy: Boolean,
+                           candidate: AddonTrack, target: Target): Int? {
+        if (sameCore(wanted, got) || isTranslationMatch(wanted, got)) return TITLE_EXACT
+        if (spellingSafe && soundOf(wanted.core) == soundOf(got.core)) return TITLE_SPELLING
+        if (wanted.core.length <= 3 || got.core.length <= 3) return null
+        if (containsCJKChar(wanted.core) || containsCJKChar(got.core)) {
+            return TITLE_PART.takeIf { wanted.core.contains(got.core) || got.core.contains(wanted.core) }
+        }
+        val (longer, shorter) = if (wanted.words.size >= got.words.size) wanted.words to got.words else got.words to wanted.words
+        if (!runOf(longer, shorter)) return null
+        if (closeCopy && shorter.size > 1) return TITLE_PART
+        val explained = listOf(target.album.orEmpty(), candidate.album, target.artist, candidate.artist)
+            .flatMap { normalize(it).split(WORD_SPLIT) }.mapTo(HashSet()) { it.replace(NON_ALNUM, "") }
+        val rest = longer.toMutableList().apply { shorter.forEach { remove(it) } }
+        return TITLE_PART.takeIf { rest.all { it in explained || it in NOISE_WORDS } }
+    }
+
+    private fun sameCore(wanted: TitleParts, got: TitleParts): Boolean =
+        wanted.core == got.core || romajiOf(wanted.core) == romajiOf(got.core)
+
+    /** Whether [row] carries the whole title, not a part of it or another spelling. */
+    fun sameTitle(row: AddonTrack, target: Target): Boolean {
+        val wanted = parseTitle(target.title, target.artist)
+        return wanted.core.isNotBlank() && sameCore(wanted, parseTitle(row.title, row.artist))
+    }
+
+    /** One form for the ways a word is written in Latin letters: "Channa" and "Chana", "Hee" and "Hi". */
+    internal fun soundOf(text: String): String = SOUND_SWAPS.fold(foldLatin(text)) { word, (from, to) -> word.replace(from, to) }
+        .replace(DOUBLED, "$1")
+
+    /** Whether the whole title and a credited artist agree, asked of a row whose length cannot vouch for it. */
+    fun sameTitleAndArtist(candidate: AddonTrack, target: Target): Boolean {
+        val wanted = parseTitle(target.title, target.artist)
+        val got = parseTitle(candidate.title, candidate.artist)
+        return wanted.core.isNotBlank() && wanted.versions == got.versions && sameCore(wanted, got) &&
+            sharesArtist(target.artist, candidate.artist)
+    }
     fun withinSeconds(candidate: AddonTrack, target: Target, seconds: Int): Boolean {
-        val wanted = target.durationSec ?: return false
-        val got = candidate.durationSec ?: return false
-        return abs(wanted - got) <= seconds
+        val drift = candidate.durationSec?.let(target::drift) ?: return false
+        return drift <= seconds
     }
     internal data class TitleParts(
         val words: List<String>,
         val core: String,
         val versions: Set<String>,
         val context: Set<String>,
+        /** Who a named remix is by, so two of them are told apart. */
+        val remixers: Set<String> = emptySet(),
     )
     internal fun parseTitle(raw: String, artist: String = ""): TitleParts {
         val versions = sortedSetOf<String>()
         val context = mutableSetOf<String>()
+        val remixers = mutableSetOf<String>()
         var text = normalize(raw)
         text = text.replace(PT_BR_FEATURING, " ")
+        // "Pt. 2", "Part II" and "(Part 2)" are one mark, and part 1 is not part 2.
+        val withoutParts = text.replace(PART, " ")
+        if (withoutParts.any(Char::isLetterOrDigit)) {
+            PART.findAll(text).forEach { match ->
+                val name = if (match.groupValues[1] == "chapter") "chapter" else "part"
+                versions += "$name ${PART_NUMBERS[match.groupValues[2]] ?: match.groupValues[2].trimStart('0')}"
+            }
+            text = withoutParts
+        }
         repeat(BRACKET_PASSES) {
             if (!BRACKETED.containsMatchIn(text)) return@repeat
             text = BRACKETED.replace(text) { match ->
-                classify(match.groupValues[1], versions, context)
+                classify(match.groupValues[1], versions, context, remixers)
                 " "
             }
         }
         text.indexOfFirst { it == '(' || it == '[' }.takeIf { it >= 0 }?.let { open ->
-            classify(text.substring(open), versions, context)
+            classify(text.substring(open), versions, context, remixers)
             text = text.substring(0, open)
         }
         repeat(DASH_PASSES) {
@@ -128,17 +201,19 @@ internal object AddonMatcher {
             val head = text.substring(0, dash.range.first)
             val tail = text.substring(dash.range.last + 1)
             text = if (isArtistName(head, artist)) {
-                classify(head, versions, context)
+                classify(head, versions, context, remixers)
                 tail
             } else if (!hasFilingLatin(head) && hasFilingLatin(tail) && !isArtistName(tail, artist)) {
-                classify(head, versions, context)
+                classify(head, versions, context, remixers)
                 tail
             } else {
-                classify(tail, versions, context)
+                classify(tail, versions, context, remixers)
                 head
             }
         }
         text = text.replace(FEATURING, " ")
+        // "Song with Guest" credits a guest; in "Dance With Me" and "With You" the word is the title's own.
+        WITH.find(text)?.takeIf { it.range.first > 0 && isArtistName(it.groupValues[1], artist) }?.let { text = text.substring(0, it.range.first) }
         val containsCJK = text.any { Character.UnicodeBlock.of(it) in CJK_BLOCKS }
         var words = text.split(WORD_SPLIT)
             .map { it.replace(NON_ALNUM, "") }
@@ -147,7 +222,7 @@ internal object AddonMatcher {
             val last = words.last()
             if (last in TRAILING_NOISE) words = words.dropLast(1)
             else if (last in TRAILING_TAKES) {
-                versions += last
+                versions += SAME_MARK[last] ?: last
                 words = words.dropLast(1)
             } else break
         }
@@ -161,24 +236,38 @@ internal object AddonMatcher {
             core = coreString,
             versions = versions,
             context = context,
+            remixers = remixers,
         )
     }
     private fun classify(
         segment: String,
         versions: MutableSet<String>,
         context: MutableSet<String>,
+        remixers: MutableSet<String>,
     ) {
         val words = segment.split(WORD_SPLIT)
             .map { it.replace(NON_ALNUM, "") }
             .filter { it.isNotEmpty() }
         if (words.isEmpty()) return
-        if (words.joinToString("") in NEUTRAL_SEGMENTS) return
-        val marks = words.filter { it in VERSION_WORDS }
+        if (words.joinToString("") in NEUTRAL_SEGMENTS || isOrdinaryCut(words)) return
+        val marks = words.filter { it in VERSION_WORDS }.mapTo(sortedSetOf()) { SAME_MARK[it] ?: it }
         if (marks.isNotEmpty()) {
             versions += marks
+            if (marks.any { it in REWORKS }) {
+                remixers += words.filter { it.length > 1 && it !in VERSION_WORDS && it !in NOISE_WORDS && it !in REMIX_FILLER }
+            }
             return
         }
         context += words.filter { (it.length > 2 || containsCJKChar(it)) && it !in NOISE_WORDS }
+    }
+    /** "Film Version", "Single Edit", "2011 Remastered Version": a label for the recording itself. Its length tells a cut apart. */
+    private fun isOrdinaryCut(words: List<String>): Boolean {
+        if (words == listOf("edit")) return true
+        val cut = words.filter { it in CUT_WORDS }
+        val rest = words.filterNot { it in CUT_WORDS }
+        // A year's own mix ("2019 Mix") was made again from the tapes.
+        return cut.isNotEmpty() && rest.any { it in ORDINARY_CUTS } &&
+            rest.all { it in ORDINARY_CUTS || ("mix" !in cut && YEAR.matches(it)) }
     }
     internal fun isTranslationMatch(wanted: TitleParts, got: TitleParts): Boolean {
         val wantedCJK = containsCJKChar(wanted.core) && !hasFilingLatin(wanted.core)
@@ -313,16 +402,16 @@ internal object AddonMatcher {
         }
         .filter { it.isNotEmpty() }
         .toSet()
-    private fun sameArtist(a: List<String>, b: List<String>) = runOf(a, b) || runOf(b, a)
+    private fun sameArtist(a: List<String>, b: List<String>) = runOf(a, b) || runOf(b, a) ||
+        (a.size > 1 && a.map(::soundOf) == b.map(::soundOf))
     private fun runOf(outer: List<String>, inner: List<String>): Boolean {
         if (inner.isEmpty() || inner.size > outer.size) return false
         return (0..outer.size - inner.size).any { at ->
             outer.subList(at, at + inner.size) == inner
         }
     }
-    private fun durationScore(wanted: Int?, got: Int?, allowVideoDrift: Boolean = false): Int? {
-        if (wanted == null || got == null) return 0
-        val drift = abs(wanted - got)
+    private fun durationScore(drift: Int?, allowVideoDrift: Boolean = false): Int? {
+        if (drift == null) return 0
         return when {
             drift > DURATION_LIMIT_SEC && allowVideoDrift && drift <= VIDEO_DURATION_LIMIT_SEC -> 0
             drift > DURATION_LIMIT_SEC -> null
@@ -332,10 +421,18 @@ internal object AddonMatcher {
     }
     /** The languages a title or an album's name calls out ("Gee (Japanese Ver.)"). */
     private fun languageMarks(title: String, album: String?): Set<String> =
-        (normalize(title) + " " + normalize(album.orEmpty()))
-            .split(WORD_SPLIT)
-            .map { it.replace(NON_ALNUM, "") }
-            .filterTo(sortedSetOf()) { it in LANGUAGE_MARKS }
+        languagesIn(normalize(title)) + albumLanguages(normalize(album.orEmpty()))
+
+    /** "Best Hindi Songs" says where a song was collected, not that it is a Hindi version; "Film (Hindi)" does. */
+    private fun albumLanguages(album: String): Set<String> {
+        val body = album.replace(BRACKETED, " ").replace(DASH_TAIL, " ")
+        val collected = body.split(WORD_SPLIT).any { it.replace(NON_ALNUM, "") in COLLECTION_WORDS }
+        return if (collected) languagesIn(album) - languagesIn(body) else languagesIn(album)
+    }
+
+    private fun languagesIn(text: String): Set<String> = text.split(WORD_SPLIT)
+        .map { it.replace(NON_ALNUM, "") }
+        .filterTo(sortedSetOf()) { it in LANGUAGE_MARKS }
 
     /** Whether two album names are the same album, ignoring edition words. False when either is unknown. */
     internal fun sameAlbum(wanted: String?, got: String?): Boolean {
@@ -363,6 +460,11 @@ internal object AddonMatcher {
         if (wanted.context.any { it in got.context }) CONTEXT_SHARED else 0
     // Score weights.
     private const val BASE = 100
+    private const val TITLE_EXACT = 30
+    private const val TITLE_SPELLING = 10
+    private const val TITLE_PART = 0
+    /** How close the lengths have to be before a title spelled another way is taken. */
+    private const val SPELLING_SEC = 3
     private const val ARTIST_EXACT = 25
     private const val ARTIST_SHARED = 10
     private const val CREDITS_DISAGREE = -30
@@ -384,7 +486,18 @@ internal object AddonMatcher {
     )
     private val BRACKETED = Regex("""[(\[]([^()\[\]]*)[)\]]""")
     private val DASH = Regex("""\s+[-–—|]+\s+""")
-    private val FEATURING = Regex("""\b(feat|ft|featuring|with)\b.*""")
+    private val FEATURING = Regex("""\b(feat|ft|featuring)\b.*""")
+    private val WITH = Regex("""\bwith\b(.*)""")
+    private val DASH_TAIL = Regex("""\s+[-–—|]+\s+.*$""")
+    /** A numbered part. A Roman numeral or a number word counts only at the end, so "the part I love" stays whole. */
+    private val PART = Regex("""[,:]?\s*\b(part|pt|chapter)\b\.?\s*(\d+|(?:[ivx]+|one|two|three|four)(?=\s*(?:$|[)\](\[,:\-–|])))""")
+    private val PART_NUMBERS = mapOf("i" to "1", "ii" to "2", "iii" to "3", "iv" to "4", "v" to "5", "vi" to "6", "vii" to "7",
+        "viii" to "8", "ix" to "9", "x" to "10", "one" to "1", "two" to "2", "three" to "3", "four" to "4")
+    private val YEAR = Regex("""(?:19|20)\d{2}""")
+    /** Spellings that stand for one sound when Hindi and its neighbours are written in Latin letters. */
+    private val SOUND_SWAPS = listOf(Regex("ee|y") to "i", Regex("oo") to "u", Regex("ph") to "f", Regex("w") to "v",
+        Regex("ck|q") to "k", Regex("(?<=[bcdgjkt])h|h$") to "")
+    private val DOUBLED = Regex("""(\p{L})\1+""")
     private val PT_BR_FEATURING = Regex(
         """\bpart\.\s+(?!(?:\d|[ivx]+\b))[^)\]]*[)\]]?|\bpart\s+(?:esp\.?|especial)\b[^)\]]*[)\]]?""",
         RegexOption.IGNORE_CASE,
@@ -428,13 +541,27 @@ internal object AddonMatcher {
         "live", "concert", "unplugged", "acoustic", "instrumental", "karaoke",
         "vocals", "vocal", "acapella", "acappella", "backing", "stems", "stem",
         "cover", "demo", "reprise", "remake", "rework", "extended", "edit",
-        "version", "mix", "dub", "vip", "session", "sessions",
+        "version", "ver", "mix", "dub", "vip", "session", "sessions",
         "sped", "slowed", "reverb", "nightcore", "lofi", "orchestral", "symphonic",
         "part", "pt", "chapter",
         "カバー", "カラオケ", "リミックス", "ライブ", "アコースティック",
         "インスト", "バージョン", "歌ってみた", "踊ってみた", "弾いてみた",
         "翻唱", "现场", "混音",
         "커버", "라이브", "리믹스",
+    )
+    /** One word for the marks that are written several ways. */
+    private val SAME_MARK = mapOf("ver" to "version", "pt" to "part", "rmx" to "remix", "remixes" to "remix",
+        "acappella" to "acapella", "vocals" to "vocal", "sessions" to "session", "stems" to "stem")
+    private val REWORKS = setOf("remix", "refix", "flip", "bootleg", "rework", "edit", "mix")
+    private val REMIX_FILLER = setOf("by", "dj")
+    private val CUT_WORDS = setOf("version", "ver", "edit", "mix", "cut")
+    private val ORDINARY_CUTS = setOf(
+        "album", "original", "single", "radio", "stereo", "mono", "studio", "full", "standard", "explicit", "deluxe",
+        "film", "movie", "motion", "picture", "video", "audio", "soundtrack", "ost", "main", "title", "official", "lyrical", "lyric",
+        "remaster", "remastered", "digital",
+    )
+    private val COLLECTION_WORDS = setOf(
+        "hits", "superhits", "songs", "collection", "playlist", "essentials", "classics", "melodies", "best", "greatest", "top",
     )
     private val LANGUAGE_MARKS = setOf(
         "english", "korean", "japanese", "chinese", "mandarin", "cantonese", "hindi", "tamil",

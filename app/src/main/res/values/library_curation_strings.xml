@@ -54,6 +54,15 @@
     <string name="library_hidden_none">No hidden songs</string>
     <string name="library_hidden_show">Show again</string>
     <string name="library_hidden_show_all">Show all again</string>
+    <string name="artist_hide">Hide this artist</string>
+    <string name="artist_show_again">Show this artist again</string>
+    <string name="artist_hidden_message">%1$s is hidden. Melo won’t suggest their songs.</string>
+    <string name="artist_shown_again">Melo can suggest %1$s again</string>
+    <string name="hidden_artists_title">Hidden artists</string>
+    <string name="hidden_artists_none">Artists you hide are listed here</string>
+    <string name="hidden_artists_footer">Melo leaves their songs out of autoplay, Home, mixes and stations. Your playlists, albums and search keep them.</string>
+    <string name="hidden_artists_by_name">Matched by name</string>
+    <string name="search_hidden">Hidden</string>
     <string name="library_rescan_title">Device music</string>
     <string name="library_rescan_footer">Melo picks up new and deleted files by itself. Rescan to read every file again now.</string>
     <plurals name="library_selected_count">

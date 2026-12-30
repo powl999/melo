@@ -63,7 +63,7 @@ import `in`.melo.ui.theme.MeloTextSize
  */
 
 /**
- * A page's large title ("Home", "Library", "Search"), 34sp bold, Apple Music's way of
+ * A page's large title ("Home", "Library", "Search"), 34sp bold,
  * saying where you are. [trailing] holds the page's own buttons (profile, settings),
  * centred on the title's line.
  */
@@ -74,6 +74,13 @@ fun MeloLargeTitle(
     contentPadding: PaddingValues = PaddingValues(horizontal = MeloLayout.PageGutter),
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        Row(modifier.fillMaxWidth().padding(contentPadding).padding(top = MeloLayout.LargeTitleTop), verticalAlignment = Alignment.CenterVertically) {
+            `in`.melo.presentation.brutal.StretchText(text, `in`.melo.ui.theme.BrutalNames.Page, Modifier.weight(1f), MaterialTheme.colorScheme.label, heading = true)
+            trailing()
+        }
+        return
+    }
     Row(
         modifier = modifier.fillMaxWidth().padding(contentPadding).padding(top = MeloLayout.LargeTitleTop),
         verticalAlignment = Alignment.CenterVertically,
@@ -92,7 +99,7 @@ fun MeloLargeTitle(
 
 /**
  * The header over a section or shelf. When [onOpen] is given the whole header opens the
- * full list, shown by a quiet chevron after the title (as Apple Music does) instead of a
+ * full list, shown by a quiet chevron after the title instead of a
  * button of its own; the header stays [MeloLayout.ControlSize] tall so it is easy to hit.
  *
  * [contentPadding] is the page gutter by default; a list that already insets its items
@@ -107,6 +114,14 @@ fun MeloSectionHeader(
     contentPadding: PaddingValues = PaddingValues(horizontal = MeloLayout.PageGutter),
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GoogleSectionHeader(title, modifier, onOpen, subtitle, contentPadding, trailing)
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalHeading(title, modifier, onOpen, subtitle, contentPadding, trailing)
+        return
+    }
     val tappable = if (onOpen != null) Modifier.clickable(role = Role.Button, onClickLabel = title, onClick = onOpen) else Modifier
     Row(
         modifier = modifier
@@ -162,6 +177,8 @@ fun MeloChip(
      * rim in the song's colour, and selected it takes that colour.
      */
     onWash: Boolean = false,
+    /** The pill takes the whole width it is given and grows with the text, as one of a grid of them. */
+    fill: Boolean = false,
 ) {
     if (`in`.melo.ui.theme.isMaterialDesign()) {
         // Material 3's filter chip: outlined, filled with the secondary container and ticked when chosen.
@@ -179,6 +196,10 @@ fun MeloChip(
                 )
             }) else null,
         )
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalChip(label, selected, onClick, modifier, enabled, leading)
         return
     }
     if (onWash) {
@@ -213,15 +234,15 @@ fun MeloChip(
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.height(ChipHeight)
+            Modifier.then(if (fill) Modifier.fillMaxWidth().heightIn(min = ChipHeight) else Modifier.height(ChipHeight))
                 .then(
                     if (glassy) Modifier.meloPageGlass(MeloLayout.PillShape)
                     else if (brutal) Modifier.brutalSticker(MeloLayout.PillShape, background)
                     else Modifier.clip(MeloLayout.PillShape).background(background)
                 )
-                .padding(horizontal = MeloLayout.Space4),
+                .padding(horizontal = if (fill) MeloLayout.Space1 else MeloLayout.Space4, vertical = if (fill) 6.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space1 + 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space1 + 2.dp, Alignment.CenterHorizontally),
         ) {
             if (leading != null) androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.material3.LocalContentColor provides foreground, content = leading,

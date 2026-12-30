@@ -8,6 +8,8 @@
  */
 package `in`.melo.presentation.screens
 
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -83,7 +85,10 @@ internal fun SourceFilterRows(
     selected: Set<LibrarySource>,
     onChange: (Set<LibrarySource>) -> Unit,
 ) {
-    Column(Modifier.clip(MeloLayout.PanelShape), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(
+        Modifier.clip(MeloLayout.PanelShape),
+        verticalArrangement = Arrangement.spacedBy(if (`in`.melo.ui.theme.isBrutalDesign()) 0.dp else 4.dp),
+    ) {
         FilterRow(stringResource(R.string.library_filter_all), null, selected.isEmpty()) { onChange(emptySet()) }
         LibrarySource.entries.filter { (counts[it] ?: 0) > 0 || it in selected }.forEach { source ->
             FilterRow(source.label(), counts[source] ?: 0, source in selected) {
@@ -95,6 +100,17 @@ internal fun SourceFilterRows(
 
 @Composable
 private fun FilterRow(label: String, count: Int?, checked: Boolean, onToggle: () -> Unit) {
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalRow(
+            Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(checked) },
+            onClick = onToggle, role = Role.Checkbox, minHeight = 54.dp, startPadding = 16.dp, endPadding = 16.dp, ruleOver = false,
+        ) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            if (count != null) Text(count.toString(), style = MaterialTheme.typography.bodyMedium)
+            `in`.melo.presentation.brutal.BrutalCheck(checked)
+        }
+        return
+    }
     Surface(
         color = if (checked) MaterialTheme.colorScheme.selectedFill else MaterialTheme.colorScheme.controlFill,
         modifier = Modifier.fillMaxWidth().clip(MeloLayout.ArtworkShape)
@@ -164,6 +180,9 @@ internal class LibraryMoreActions(
     val onRefreshYouTube: (() -> Unit)?,
     val onRescan: (() -> Unit)?,
     val onRefreshAll: () -> Unit,
+    /** Where downloads are sorted by size and removed, and what they take now. */
+    val onStorage: (() -> Unit)?,
+    val stored: String?,
     val onSettings: () -> Unit,
 )
 
@@ -172,18 +191,19 @@ internal fun LibraryMoreMenu(expanded: Boolean, actions: LibraryMoreActions, onD
     MeloMenu(expanded = expanded, onDismiss = onDismiss) {
         fun run(action: () -> Unit): () -> Unit = { onDismiss(); action() }
         @Composable
-        fun item(label: Int, icon: ImageVector, action: (() -> Unit)?) {
-            if (action != null) MeloMenuItem(stringResource(label), { Icon(icon, null) }, onClick = run(action))
+        fun item(label: Int, icon: ImageVector, action: (() -> Unit)?, value: String? = null) {
+            if (action != null) MeloMenuItem(stringResource(label), { Icon(icon, null) }, value = value, onClick = run(action))
         }
         item(R.string.library_select, MeloIcons.DoneAll, actions.onSelect)
         item(R.string.library_new_folder_playlist, MeloIcons.Folder, actions.onNewFolderPlaylist)
         item(R.string.playlist_import, MeloIcons.Link, actions.onImport)
         if (actions.onSelect != null || actions.onNewFolderPlaylist != null || actions.onImport != null) MeloMenuDivider()
+        item(R.string.library_refresh_all, MeloIcons.Refresh, actions.onRefreshAll)
         item(R.string.library_refresh_spotify, MeloIcons.Refresh, actions.onRefreshSpotify)
         item(R.string.library_refresh_youtube, MeloIcons.Refresh, actions.onRefreshYouTube)
         item(R.string.library_rescan, MeloIcons.Folder, actions.onRescan)
-        item(R.string.library_refresh_all, MeloIcons.Refresh, actions.onRefreshAll)
         MeloMenuDivider()
+        item(R.string.library_manage_storage, MeloIcons.Storage, actions.onStorage, actions.stored)
         item(R.string.library_settings_entry, MeloIcons.Settings, actions.onSettings)
     }
 }
@@ -202,6 +222,25 @@ internal fun LibraryStatusLine(
     LaunchedEffect(result) { if (result != null) { delay(5_000); onResultShown() } }
     val busy = scanning || refreshing.isNotEmpty()
     val visible = busy || result != null
+    val text = when {
+        scanning -> stringResource(R.string.library_status_scanning)
+        refreshing.isNotEmpty() -> stringResource(R.string.library_status_refreshing, refreshing.joinToString(", "))
+        result != null -> buildList {
+            val report = result.report
+            add(
+                if (report.added == 0 && report.removed == 0) stringResource(R.string.library_status_done)
+                else stringResource(R.string.library_scan_changes, report.added, report.removed),
+            )
+            if (report.unavailableInPlaylists > 0) add(
+                pluralStringResource(R.plurals.library_scan_unavailable, report.unavailableInPlaylists, report.unavailableInPlaylists),
+            )
+        }.joinToString(" · ")
+        else -> ""
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        if (visible) `in`.melo.presentation.brutal.BrutalStatusRow(busy, text)
+        return
+    }
     AnimatedVisibility(visible, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp),
@@ -210,21 +249,6 @@ internal fun LibraryStatusLine(
             if (busy) MeloSpinner(Modifier.size(16.dp))
             else Icon(MeloIcons.CheckCircle, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(8.dp))
-            val text = when {
-                scanning -> stringResource(R.string.library_status_scanning)
-                refreshing.isNotEmpty() -> stringResource(R.string.library_status_refreshing, refreshing.joinToString(", "))
-                result != null -> buildList {
-                    val report = result.report
-                    add(
-                        if (report.added == 0 && report.removed == 0) stringResource(R.string.library_status_done)
-                        else stringResource(R.string.library_scan_changes, report.added, report.removed),
-                    )
-                    if (report.unavailableInPlaylists > 0) add(
-                        pluralStringResource(R.plurals.library_scan_unavailable, report.unavailableInPlaylists, report.unavailableInPlaylists),
-                    )
-                }.joinToString(" · ")
-                else -> ""
-            }
             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -269,6 +293,14 @@ internal class BulkAction(val label: String, val icon: ImageVector, val destruct
 /** The floating capsule of what can be done with the picked songs, above the mini player. */
 @Composable
 internal fun SelectionActionCapsule(visible: Boolean, enabled: Boolean, actions: List<BulkAction>, modifier: Modifier = Modifier) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GoogleSelectionToolbar(visible, enabled, actions, modifier)
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalPickingTools(visible, enabled, actions, modifier)
+        return
+    }
     AnimatedVisibility(
         visible = visible,
         enter = slideInVertically { it } + fadeIn(),

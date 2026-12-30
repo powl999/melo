@@ -137,7 +137,7 @@ private fun Badge(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.pri
     Box(
         modifier = Modifier
             .size(64.dp)
-            .clip(CircleShape)
+            .clip(MeloLayout.PillShape)
             .background(tint.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center
     ) {
@@ -313,7 +313,7 @@ private fun ResultRow(result: LyricsSearchResult, onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape)
+                .clip(MeloLayout.PillShape)
                 .background(if (synced) accent.copy(alpha = 0.18f) else wash()),
             contentAlignment = Alignment.Center
         ) {

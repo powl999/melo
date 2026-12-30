@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyrics_japanese_title">Japanese dictionary</string>
+    <string name="lyrics_japanese_missing">Reads kanji in Japanese lyrics. Download it once, and it works without internet.</string>
+    <string name="lyrics_japanese_downloading">Downloading the dictionary… %1$d%%</string>
+    <string name="lyrics_japanese_failed">Couldn\'t download the dictionary. Check your connection and retry.</string>
+    <string name="lyrics_japanese_delete_title">Delete the Japanese dictionary?</string>
+    <string name="lyrics_japanese_delete_text">This frees %1$d MB. Lyrics with kanji stay in Japanese until you download it again.</string>
+</resources>

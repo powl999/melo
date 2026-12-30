@@ -64,6 +64,24 @@ internal fun CompactTrackShelf(
             itemsIndexed(pages, key = { index, page -> "$index:${page.first().id}" }) { _, page ->
                 Column(Modifier.width(width)) {
                     page.forEachIndexed { row, track ->
+                        if (`in`.melo.ui.theme.isMaterialDesign()) {
+                            `in`.melo.presentation.components.RowSlot(row, page.size, gutter = 0.dp) {
+                                `in`.melo.presentation.material.GoogleArtworkRow(track.title, track.subtitle, track.imageUrl, { onClick(track) }, onLongClick = { onOptions(track) }) {
+                                    androidx.compose.material3.IconButton({ onOptions(track) }) {
+                                        Icon(MeloIcons.MoreVert, stringResource(R.string.player_cd_more_options), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            return@forEachIndexed
+                        }
+                        if (`in`.melo.ui.theme.isBrutalDesign()) {
+                            `in`.melo.presentation.components.RowSlot(row, page.size, gutter = 0.dp) {
+                                `in`.melo.presentation.brutal.BrutalArtworkRow(track.title, track.subtitle, track.imageUrl, { onClick(track) }, onLongClick = { onOptions(track) }) {
+                                    `in`.melo.presentation.brutal.BareKey(MeloIcons.MoreVert, stringResource(R.string.player_cd_more_options), { onOptions(track) })
+                                }
+                            }
+                            return@forEachIndexed
+                        }
                         CompactTrackRow(track, { onClick(track) }, { onOptions(track) }, showSeparator = row < page.lastIndex)
                     }
                 }
@@ -75,7 +93,7 @@ internal fun CompactTrackShelf(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CompactTrackRow(track: Music, onClick: () -> Unit, onOptions: () -> Unit, showSeparator: Boolean) {
-    // A song row as Apple Music lays it out: small rounded cover, title over artist, a
+    // A song row: small rounded cover, title over artist, a
     // quiet horizontal "more" glyph, and a hairline under the text (not under the cover).
     val colors = MaterialTheme.colorScheme
     val separator = colors.separator

@@ -72,9 +72,13 @@ val MiniPlayerHeight = 56.dp
  * The mini player's corners: a rounded rectangle, the art's corner plus the row's vertical
  * padding so the two curves run parallel.
  */
-val MiniPlayerCorner = 16.dp
+val MiniPlayerCorner get() = if (`in`.melo.ui.theme.MeloDesign.material) `in`.melo.presentation.material.GoogleTokens.GroupCorner else if (`in`.melo.ui.theme.MeloDesign.brutal) 0.dp else 16.dp
 const val ANIMATION_DURATION_MS = 255
-val MiniPlayerBottomSpacer = 8.dp
+
+/** Between the mini player and the tab bar under it; Neo-Brutalism joins the two. */
+val MiniPlayerBottomSpacer get() = miniPlayerBottomSpacer()
+
+internal fun miniPlayerBottomSpacer(brutal: Boolean = `in`.melo.ui.theme.MeloDesign.brutal): Dp = if (brutal) 0.dp else 8.dp
 
 @Composable
 fun getNavigationBarHeight(): Dp {
@@ -95,8 +99,20 @@ internal fun MiniPlayerContentInternal(
     canScroll: Boolean = true,
     coverMix: Boolean = false,
 ) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GoogleMiniPlayer(
+            song, isPlaying, isBuffering, isCastConnecting, onPlayPause, onPrevious, onNext, modifier, canScroll, coverMix,
+        )
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalMiniPlayer(
+            song, isPlaying, isBuffering, isCastConnecting, onPlayPause, onPrevious, onNext, modifier, canScroll, coverMix,
+        )
+        return
+    }
     // The slim bar above the tabs: artwork, title over artist, then the transport as
-    // plain glyphs on the neutral bar material (no tinted circles), as Apple Music's is.
+    // plain glyphs on the neutral bar material (no tinted circles).
     val hapticFeedback = LocalHapticFeedback.current
     val rhythm = `in`.melo.presentation.utils.rememberHaptics()
     val controlsEnabled = !isCastConnecting
@@ -116,50 +132,7 @@ internal fun MiniPlayerContentInternal(
             .padding(horizontal = MiniRowPadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val albumArtModel = song.albumArtUriString?.takeIf { it.isNotBlank() }
-        // The cover on screen before this track: with cover mix it stays under the new one
-        // while that dissolves in. Read and replaced while composing, so no frame lacks it.
-        val lastCover = remember { arrayOfNulls<String>(1).also { it[0] = albumArtModel } }
-        val outgoing = remember(song.id) {
-            lastCover[0].takeIf { coverMix && it != albumArtModel }.also { lastCover[0] = albumArtModel }
-        }
-        val mix = remember(song.id) { Animatable(if (outgoing != null) 0f else 1f) }
-        LaunchedEffect(mix) { mix.animateTo(1f, tween(CoverMixTiming.DURATION_MS, easing = LinearEasing)) }
-        val mixing by remember(mix) { derivedStateOf { mix.value < 1f } }
-        val mixPattern = remember(song.id) { song.id.hashCode().toLong() }
-        val reducedMotion = `in`.melo.presentation.utils.LocalReducedMotion.current
-        Box(contentAlignment = Alignment.Center) {
-            if (mixing && outgoing != null) {
-                SmartImage(
-                    model = outgoing,
-                    contentDescription = null,
-                    shape = MiniArtShape,
-                    targetSize = Size(150, 150),
-                    modifier = Modifier.size(MiniArtSize).artworkOutline(MiniArtShape),
-                )
-            }
-            key(song.id) {
-                SmartImage(
-                    model = albumArtModel,
-                    contentDescription = androidx.compose.ui.res.stringResource(`in`.melo.R.string.mini_player_cd_cover, song.title),
-                    shape = MiniArtShape,
-                    targetSize = Size(150, 150),
-                    modifier = Modifier
-                        .size(MiniArtSize)
-                        .then(
-                            if (outgoing == null) Modifier
-                            else Modifier.coverMixReveal({ CoverMixTiming.reveal(mix.value) }, mixPattern, reducedMotion)
-                        )
-                        .artworkOutline(MiniArtShape),
-                    placeholderModel = if (albumArtModel?.startsWith("telegram_art") == true) {
-                        "$albumArtModel?quality=thumb"
-                    } else null
-                )
-            }
-            if (isCastConnecting) {
-                MeloSpinner(modifier = Modifier.size(24.dp), color = ink)
-            }
-        }
+        MiniPlayerCover(song, coverMix, isCastConnecting, ink)
         Spacer(modifier = Modifier.width(MiniArtGap))
         Column(
             modifier = Modifier.weight(1f),
@@ -208,7 +181,7 @@ internal fun MiniPlayerContentInternal(
         ) {
             BufferingGlyph(
                 buffering = showBuffering,
-                color = playInk,
+                color = ink,
                 ringSize = MiniGlyphSlot - 4.dp,
                 strokeWidth = 2.dp,
                 bufferingDescription = stringResource(R.string.melo_preparing),
@@ -216,14 +189,63 @@ internal fun MiniPlayerContentInternal(
                 Icon(
                     imageVector = if (isPlaying) MeloIcons.Pause else MeloIcons.PlayArrow,
                     contentDescription = if (showBuffering) null else stringResource(if (isPlaying) R.string.melo_pause else R.string.common_play),
-                    tint = playInk,
-                    modifier = Modifier.size(if (material) 28.dp else MiniPlayIconSize)
+                    tint = ink,
+                    modifier = Modifier.size(MiniPlayIconSize)
                 )
             }
         }
         Spacer(Modifier.width(MiniTransportGap))
         MiniPlayerGlyph(enabled = controlsEnabled, onClick = { rhythm.play(`in`.melo.presentation.utils.Haptic.SkipNext); onNext() }) {
             Icon(MeloIcons.SkipNext, stringResource(R.string.melo_next), Modifier.size(MiniSkipIconSize), tint = ink)
+        }
+    }
+}
+
+/** The mini player's cover: with cover mix the last one stays under it while it dissolves in. */
+@Composable
+internal fun MiniPlayerCover(song: Song, coverMix: Boolean, isCastConnecting: Boolean, ink: Color) {
+    val albumArtModel = song.albumArtUriString?.takeIf { it.isNotBlank() }
+    // The cover on screen before this track: with cover mix it stays under the new one
+    // while that dissolves in. Read and replaced while composing, so no frame lacks it.
+    val lastCover = remember { arrayOfNulls<String>(1).also { it[0] = albumArtModel } }
+    val outgoing = remember(song.id) {
+        lastCover[0].takeIf { coverMix && it != albumArtModel }.also { lastCover[0] = albumArtModel }
+    }
+    val mix = remember(song.id) { Animatable(if (outgoing != null) 0f else 1f) }
+    LaunchedEffect(mix) { mix.animateTo(1f, tween(CoverMixTiming.DURATION_MS, easing = LinearEasing)) }
+    val mixing by remember(mix) { derivedStateOf { mix.value < 1f } }
+    val mixPattern = remember(song.id) { song.id.hashCode().toLong() }
+    val reducedMotion = `in`.melo.presentation.utils.LocalReducedMotion.current
+    Box(contentAlignment = Alignment.Center) {
+        if (mixing && outgoing != null) {
+            SmartImage(
+                model = outgoing,
+                contentDescription = null,
+                shape = MiniArtShape,
+                targetSize = Size(150, 150),
+                modifier = Modifier.size(MiniArtSize).artworkOutline(MiniArtShape),
+            )
+        }
+        key(song.id) {
+            SmartImage(
+                model = albumArtModel,
+                contentDescription = androidx.compose.ui.res.stringResource(`in`.melo.R.string.mini_player_cd_cover, song.title),
+                shape = MiniArtShape,
+                targetSize = Size(150, 150),
+                modifier = Modifier
+                    .size(MiniArtSize)
+                    .then(
+                        if (outgoing == null) Modifier
+                        else Modifier.coverMixReveal({ CoverMixTiming.reveal(mix.value) }, mixPattern, reducedMotion)
+                    )
+                    .artworkOutline(MiniArtShape),
+                placeholderModel = if (albumArtModel?.startsWith("telegram_art") == true) {
+                    "$albumArtModel?quality=thumb"
+                } else null
+            )
+        }
+        if (isCastConnecting) {
+            MeloSpinner(modifier = Modifier.size(24.dp), color = ink)
         }
     }
 }
@@ -264,10 +286,10 @@ fun miniPlayerColor(): Color =
 
 // Mini player metrics: 40dp art with 8dp corners, 12dp row padding, 40dp glyph
 // slots 8dp apart, a 32dp play glyph and 25dp skips.
-internal val MiniArtSize = 40.dp
-private val MiniArtShape get() = androidx.compose.foundation.shape.RoundedCornerShape(MeloLayout.CornerArtwork)
+internal val MiniArtSize get() = if (`in`.melo.ui.theme.MeloDesign.brutal) `in`.melo.presentation.brutal.BrutalMiniCover else 40.dp
+private val MiniArtShape get() = if (`in`.melo.ui.theme.MeloDesign.material) `in`.melo.presentation.material.GoogleTokens.Cover else if (`in`.melo.ui.theme.MeloDesign.brutal) androidx.compose.ui.graphics.RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(MeloLayout.CornerArtwork)
 private val MiniArtGap = 10.dp
-internal val MiniRowPadding = 12.dp
+internal val MiniRowPadding get() = if (`in`.melo.ui.theme.MeloDesign.material) 8.dp else if (`in`.melo.ui.theme.MeloDesign.brutal) 0.dp else 12.dp
 // Material 3 keeps each glyph a full 48dp target.
 private val MiniGlyphSlot get() = if (`in`.melo.ui.theme.MeloDesign.material) 48.dp else 40.dp
 private val MiniTransportGap = 8.dp

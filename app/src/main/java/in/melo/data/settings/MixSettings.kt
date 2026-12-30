@@ -31,7 +31,7 @@ object MixSettings {
 
     val automixPerformanceMode = MutableStateFlow(AutomixPerformanceMode.BALANCED)
 
-    /** Melo plays at normal speed; kept so the transition planner can account for a change of tempo. */
+    /** The speed the playing track was set to, without what AutoMix adds through a blend; the lyrics run on it. */
     val playbackSpeed = MutableStateFlow(1.0f)
 
     val smartMixInProgress = MutableStateFlow(false)

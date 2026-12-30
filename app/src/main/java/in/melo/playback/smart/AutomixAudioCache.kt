@@ -24,6 +24,7 @@ import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.ContentMetadata
 import `in`.melo.playback.AudioCache
 import `in`.melo.playback.DownloadCenter
+import `in`.melo.playback.SongFirst
 import `in`.melo.playback.YouTubeUris
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,7 +55,12 @@ class AutomixAudioCache(
     /** Every copy of [uri]'s track on disk, smallest first. A capped stream is its own copy. */
     fun renditionsOf(uri: Uri): List<Rendition> {
         val base = baseKey(uri) ?: return emptyList()
-        return keysFor(base).mapNotNull { (cache, key) -> renditionFor(cache, key) }.sortedBy { it.contentLength }
+        val songDownload = YouTubeUris.videoOf(uri)?.let { YouTubeUris.songDownloadKey(it.id, null) }
+        // A picked video downloaded for its song is kept under a name of its own.
+        val pickDownload = uri.getQueryParameter(`in`.melo.playback.PickedPlayback.PICKED_FOR)?.let { song ->
+            uri.lastPathSegment?.let { `in`.melo.playback.PickFiles.videoKey(song, it, null) }
+        }
+        return (keysFor(base) + songDownload?.let(::keysFor).orEmpty() + pickDownload?.let(::keysFor).orEmpty()).distinct().mapNotNull { (cache, key) -> renditionFor(cache, key) }.sortedBy { it.contentLength }
     }
 
     /** The key the full-quality copy of [uri] is cached under. */
@@ -79,11 +85,14 @@ class AutomixAudioCache(
     /** Fetches the start of [uri]'s track into the recent cache, once at a time per track. */
     fun requestAnalysisHead(uri: Uri) {
         val trackId = YouTubeUris.trackId(uri) ?: return
-        val base = YouTubeUris.cacheKey(trackId)
         if (!headsInFlight.add(trackId)) return
-        val plain = withoutOpusMarker(uri)
         scope.launch {
             try {
+                // A video plays as its song, so the song is what there is to measure.
+                SongFirst.find(uri, SongFirst.PATIENT_MS)
+                val playedId = SongFirst.playedId(app, uri) ?: return@launch
+                val base = YouTubeUris.cacheKey(playedId)
+                val plain = withoutOpusMarker(if (SongFirst.isWanted(uri)) YouTubeUris.withCeiling(YouTubeUris.playing(uri, playedId), null) else uri)
                 val spec = DataSpec.Builder().setUri(plain).setKey(base).setLength(HEAD_BYTES).build()
                 CacheWriter(recent.createDataSource(), spec, null, null).cache()
                 renditionKeys.remove(base)
@@ -113,7 +122,7 @@ class AutomixAudioCache(
         return removed
     }
 
-    private fun baseKey(uri: Uri): String? = YouTubeUris.trackId(uri)?.let { YouTubeUris.cacheKey(it) }
+    private fun baseKey(uri: Uri): String? = SongFirst.playedId(app, uri)?.let { YouTubeUris.cacheKey(it) }
 
     private fun keysFor(base: String): List<Pair<Cache, String>> {
         val now = SystemClock.elapsedRealtime()

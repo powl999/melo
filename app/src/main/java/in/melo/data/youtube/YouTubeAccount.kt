@@ -17,7 +17,6 @@ import android.util.Base64
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -46,29 +45,40 @@ class YouTubeAuthRequired(message: String) : java.io.IOException(message)
  * The anonymous catalogue and audio requests never use them.
  */
 object YouTubeAccount {
-    private var app: Context? = null
+    @Volatile private var app: Context? = null
+    /**
+     * Reading what is kept takes the Keystore, which is slow, so [init] leaves it to a background
+     * thread. Everything others see of the account goes through [ready] first: one that comes
+     * before the reading is done waits for it, and never takes "not read yet" for "signed out".
+     */
+    private val kept = `in`.melo.utils.FirstUse(::read)
+    private fun ready() { if (app != null) kept.ready() }
     private val mutableInfo = MutableStateFlow<YouTubeAccountInfo?>(null)
-    val info: StateFlow<YouTubeAccountInfo?> = mutableInfo.asStateFlow()
+    val info: StateFlow<YouTubeAccountInfo?> get() { ready(); return mutableInfo }
     @Volatile private var credential: YouTubeCredential? = null
 
     /** Every account signed in on this device, in the order they were added. */
     private val mutableAccounts = MutableStateFlow<List<YouTubeSavedAccount>>(emptyList())
-    val accounts: StateFlow<List<YouTubeSavedAccount>> = mutableAccounts.asStateFlow()
+    val accounts: StateFlow<List<YouTubeSavedAccount>> get() { ready(); return mutableAccounts }
     private val mutableActiveId = MutableStateFlow<String?>(null)
-    val activeId: StateFlow<String?> = mutableActiveId.asStateFlow()
+    val activeId: StateFlow<String?> get() { ready(); return mutableActiveId }
     /** The credentials of every kept account, by id. Never logged. */
     private val vault = LinkedHashMap<String, YouTubeCredential>()
 
     fun init(context: Context) {
         if (app != null) return
         app = context.applicationContext
+        kotlin.concurrent.thread(name = "youtube-account") { ready() }
+    }
+
+    private fun read() {
         credential = runCatching { load() }.getOrNull()
         val info = credential?.let { preferences?.getString(KEY_INFO, null) }?.let(::decodeInfo)
         mutableInfo.value = info
-        val kept = runCatching { loadAccounts() }.getOrNull().orEmpty()
+        val saved = runCatching { loadAccounts() }.getOrNull().orEmpty()
         synchronized(vault) {
-            kept.forEach { (account, value) -> vault[account.id] = value }
-            mutableAccounts.value = kept.map { it.first }
+            saved.forEach { (account, value) -> vault[account.id] = value }
+            mutableAccounts.value = saved.map { it.first }
             // The account in use before several could be kept joins the list.
             val current = credential
             if (current != null && info != null) {
@@ -81,6 +91,7 @@ object YouTubeAccount {
 
     /** Puts [id] in use: its cookies, its name and picture. Returns false for an unknown id. */
     fun switchTo(id: String): Boolean {
+        ready()
         val (value, account) = synchronized(vault) {
             val value = vault[id] ?: return false
             value to (mutableAccounts.value.firstOrNull { it.id == id }?.info ?: return false)
@@ -92,6 +103,7 @@ object YouTubeAccount {
 
     /** Forgets [id] on this device. The one in use falls back to the next kept account, if any. */
     fun forget(id: String) {
+        ready()
         if (mutableActiveId.value == id) { clear(); return }
         synchronized(vault) {
             vault.remove(id)
@@ -100,10 +112,10 @@ object YouTubeAccount {
         }
     }
 
-    val signedIn: Boolean get() = credential != null
+    val signedIn: Boolean get() = current() != null
 
-    internal fun require(): YouTubeCredential = credential ?: throw YouTubeAuthRequired("Connect a Google account first.")
-    internal fun current(): YouTubeCredential? = credential
+    internal fun require(): YouTubeCredential = current() ?: throw YouTubeAuthRequired("Connect a Google account first.")
+    internal fun current(): YouTubeCredential? { ready(); return credential }
 
     /** Blocking: checks the cookies with the account menu, then keeps them. */
     fun connect(cookie: String, visitorData: String?, dataSyncId: String?): YouTubeAccountInfo {
@@ -130,6 +142,7 @@ object YouTubeAccount {
 
     /** A delegation the service refused: requests go on as the main account. */
     internal fun dropDelegation() {
+        ready()
         val current = credential ?: return
         if (current.dataSyncId == null) return
         val updated = current.copy(dataSyncId = null)
@@ -139,6 +152,7 @@ object YouTubeAccount {
     }
 
     internal fun save(value: YouTubeCredential, account: YouTubeAccountInfo) {
+        ready()
         val id = accountId(account)
         synchronized(vault) {
             vault[id] = value
@@ -158,6 +172,7 @@ object YouTubeAccount {
 
     /** Google rotates some cookies on its responses: the stored ones follow. */
     internal fun updateCookies(setCookies: List<String>) {
+        ready()
         val current = credential ?: return
         if (setCookies.isEmpty()) return
         val merged = mergeCookies(current.cookie, setCookies)
@@ -172,6 +187,7 @@ object YouTubeAccount {
      * none left, every stored credential and the key are removed.
      */
     fun clear() {
+        ready()
         val next = synchronized(vault) {
             mutableActiveId.value?.let { id -> vault.remove(id); mutableAccounts.value = mutableAccounts.value.filterNot { it.id == id } }
             mutableActiveId.value = null

@@ -32,7 +32,7 @@ fun MeloCard(
     if (`in`.melo.ui.theme.isMaterialDesign() && !LocalMeloGrouped.current) {
         // Material 3's filled card; a colour given by the caller still wins.
         val colors = androidx.compose.material3.CardDefaults.cardColors(
-            containerColor = if (color == MaterialTheme.colorScheme.surface) MaterialTheme.colorScheme.surfaceContainerHighest else color,
+            containerColor = if (color == MaterialTheme.colorScheme.surface) MaterialTheme.colorScheme.surfaceContainer else color,
         )
         val inner: @Composable () -> Unit = {
             androidx.compose.runtime.CompositionLocalProvider(LocalMeloGrouped provides false) { content() }
@@ -47,6 +47,7 @@ fun MeloCard(
         val brutalModifier = modifier.brutalBox(
             shape,
             fill = if (color == MaterialTheme.colorScheme.surface) MaterialTheme.colorScheme.surfaceContainer else color,
+            shadow = if (`in`.melo.presentation.brutal.LocalBrutalOnPage.current) `in`.melo.ui.theme.BrutalTokens.Shadow else 0.dp,
             interactionSource = if (onClick != null) interactionSource else null,
         )
         val inner: @Composable () -> Unit = {
@@ -57,6 +58,15 @@ fun MeloCard(
             onClick = onClick, modifier = brutalModifier, shape = shape, color = Color.Transparent,
             interactionSource = interactionSource,
         ) { inner() }
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        // A cell of a table: all of it inverts under the finger.
+        val inner: @Composable () -> Unit = {
+            androidx.compose.runtime.CompositionLocalProvider(LocalMeloGrouped provides false) { content() }
+        }
+        if (onClick == null) androidx.compose.foundation.layout.Box(modifier) { inner() }
+        else `in`.melo.presentation.brutal.BrutalPressCell(onClick, modifier, content = inner)
         return
     }
     // Inside a grouped list the card is just a row: no rim, no scale, a highlight on press.

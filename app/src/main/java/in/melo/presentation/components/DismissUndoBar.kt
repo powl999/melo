@@ -46,6 +46,10 @@ fun DismissUndoBar(
     onClose: () -> Unit,
     durationMillis: Long
 ) {
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalUndoBar(stringResource(R.string.playlist_dismissed_message), onUndo, onClose, durationMillis, modifier)
+        return
+    }
     val progress = remember { Animatable(1f) }
 
     LaunchedEffect(key1 = onUndo) {

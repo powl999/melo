@@ -94,7 +94,7 @@ fun TvApp(model: MeloModel, keys: SharedFlow<Int>) {
     val primary = songTint ?: (appIcon ?: `in`.melo.data.AppIcon.Default).ambient
     val secondary = if (songTint != null && artColors.isNotEmpty()) artColors[0]
         else `in`.melo.presentation.components.ambientCompanion(primary)
-    val blobs = `in`.melo.presentation.components.rememberAmbientBlobs(primary, secondary, animate = true, dark = true)
+    val blobs = `in`.melo.presentation.components.rememberAmbientBlobs(primary, secondary, animate = true, dark = true, settles = false, stir = null)
     val accent = `in`.melo.presentation.components.rememberAmbientAccent(primary, on = true, dark = true) ?: primary
     CompositionLocalProvider(LocalTvAccent provides accent) {
     Box(

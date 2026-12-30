@@ -103,7 +103,7 @@ internal val NavBarContentHeight = 80.dp // Altura del contenido de la barra de 
 internal val NavBarCompactContentHeight = 64.dp
 internal val NavBarContentHeightFullWidth = NavBarContentHeight // Altura del contenido de la barra de navegación en modo completo
 internal val FloatingNavBarCornerRadius = 32.dp
-private val MainScreenBottomGradientExtraHeight = MiniPlayerHeight + MiniPlayerBottomSpacer + 8.dp
+private val MainScreenBottomGradientExtraHeight get() = MiniPlayerHeight + MiniPlayerBottomSpacer + 8.dp
 // Some OEM freeform/floating-window modes can report a bottom inset close to the whole window height.
 internal val MaxNavigationBarBottomInset = 96.dp
 
@@ -128,8 +128,9 @@ internal fun calculatePlayerSheetCollapsedTargetY(
         .coerceIn(0f, maxTargetY)
 }
 
-internal fun resolveNavBarContentHeight(compactMode: Boolean): Dp =
-    if (compactMode) NavBarCompactContentHeight else NavBarContentHeight
+/** Neo-Brutalism's row of cells has one height, with or without the tabs' names. */
+internal fun resolveNavBarContentHeight(compactMode: Boolean, brutal: Boolean = `in`.melo.ui.theme.MeloDesign.brutal): Dp =
+    if (brutal) `in`.melo.presentation.brutal.BrutalTabRow else if (compactMode) NavBarCompactContentHeight else NavBarContentHeight
 
 internal fun resolveMainScreenBottomGradientHeight(compactMode: Boolean): Dp =
     resolveNavBarContentHeight(compactMode) + MainScreenBottomGradientExtraHeight
@@ -482,16 +483,23 @@ private val TabPillInset = 4.dp
 internal val FoldedTabDiameter = MiniPlayerHeight
 
 /** Between the folded bar and the mini player docked beside it. */
-internal val FoldedTabGap = 8.dp
+internal val FoldedTabGap get() = foldedTabGap()
+
+/** Neo-Brutalism's folded tab is a cell of the row, so nothing stands between it and the mini player. */
+internal fun foldedTabGap(brutal: Boolean = `in`.melo.ui.theme.MeloDesign.brutal): Dp = if (brutal) 0.dp else 8.dp
 
 /** How far the folded bar's circle and the gap after it push the mini player in from the bar's start. */
-internal val FoldedTabFootprint = FoldedTabDiameter + FoldedTabGap
+internal val FoldedTabFootprint get() = foldedTabFootprint()
+
+internal fun foldedTabFootprint(brutal: Boolean = `in`.melo.ui.theme.MeloDesign.brutal): Dp =
+    if (brutal) `in`.melo.presentation.brutal.BrutalFoldedTab else FoldedTabDiameter + foldedTabGap(false)
 
 /** One tab's width in the landscape bar, which shows icons only. */
 private val SplitTabWidth = 64.dp
 
 /** The landscape bar's width with [tabs] tabs, the mini player docked beside it. */
-internal fun splitNavBarWidth(tabs: Int): Dp = SplitTabWidth * tabs.coerceAtLeast(1) + TabPillInset * 2
+internal fun splitNavBarWidth(tabs: Int, brutal: Boolean = `in`.melo.ui.theme.MeloDesign.brutal): Dp =
+    SplitTabWidth * tabs.coerceAtLeast(1) + if (brutal) 0.dp else TabPillInset * 2
 
 /** The bar's padding inside its slot, either side: the mini player lines up with these edges while folded. */
 internal val NavBarSideInset = MeloLayout.Space3 + 8.dp
@@ -556,6 +564,12 @@ fun PlayerInternalNavigationBar(
         MaterialNavigationBar(navController, navItems, currentRoute, compactMode, modifier)
         return
     }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalTabBar(
+            navController, navItems, currentRoute, iconsOnly = compactMode, modifier, foldProgress, folded, onUnfold, split,
+        )
+        return
+    }
     PlayerInternalNavigationItemsRow(
         navController = navController,
         navItems = navItems,
@@ -588,14 +602,6 @@ private fun MaterialNavigationBar(
     modifier: Modifier,
 ) {
     val navigationEnabled = currentRoute != null
-    val haptics = LocalHapticFeedback.current
-    val latestRoute by androidx.compose.runtime.rememberUpdatedState(currentRoute)
-    // Holding Search opens it with the keyboard up, from any tab, as in melo's bar.
-    val holdSearch: () -> Unit = {
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        `in`.melo.presentation.screens.SearchFocus.request()
-        if (latestRoute != Screen.Search.route) navController.navigateToTopLevelSafely(Screen.Search.route)
-    }
     androidx.compose.material3.NavigationBar(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -610,30 +616,48 @@ private fun MaterialNavigationBar(
             NavigationBarItem(
                 selected = selected,
                 enabled = navigationEnabled,
-                onClick = {
-                    val route = item.screen.route
-                    when {
-                        route == Screen.Search.route ->
-                            if (selected) `in`.melo.presentation.screens.SearchFocus.request()
-                            else navController.navigateToTopLevelSafely(route)
-                        !selected -> {
-                            if (route == Screen.Home.route) `in`.melo.presentation.screens.HomeReselect.entered()
-                            navController.navigateToTopLevelSafely(route)
-                        }
-                        route == Screen.Home.route -> `in`.melo.presentation.screens.HomeReselect.request()
-                    }
-                },
+                onClick = { openTab(navController, item, selected) },
                 // The label names the tab; without one (the compact bar) the icon does.
                 icon = { Icon(painter = meloPainter(id = icon), contentDescription = if (compactMode) label else null) },
                 label = if (compactMode) null else ({ Text(label, maxLines = 1) }),
                 alwaysShowLabel = true,
-                modifier = when {
-                    item.screen == Screen.Library -> Modifier.tourAnchor(TourTarget.LIBRARY_TAB)
-                    item.screen == Screen.Search && navigationEnabled -> Modifier.onHold(holdSearch)
-                    else -> Modifier
-                },
+                modifier = Modifier.tabGestures(navController, item, currentRoute),
             )
         }
+    }
+}
+
+/** What a tap on a tab does in the looks that draw the bar their own way. */
+internal fun openTab(navController: NavHostController, item: BottomNavItem, selected: Boolean) {
+    val route = item.screen.route
+    when {
+        route == Screen.Search.route ->
+            if (selected) `in`.melo.presentation.screens.SearchFocus.request()
+            else navController.navigateToTopLevelSafely(route)
+        !selected -> {
+            if (route == Screen.Home.route) `in`.melo.presentation.screens.HomeReselect.entered()
+            navController.navigateToTopLevelSafely(route)
+        }
+        route == Screen.Home.route -> `in`.melo.presentation.screens.HomeReselect.request()
+    }
+}
+
+/** The rest of such a tab: holding Search opens it with the keyboard up, and the tour points at Library. */
+@Composable
+internal fun Modifier.tabGestures(navController: NavHostController, item: BottomNavItem, currentRoute: String?): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val latestRoute by rememberUpdatedState(currentRoute)
+    val holdSearch: () -> Unit = remember(navController, haptics) {
+        {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            `in`.melo.presentation.screens.SearchFocus.request()
+            if (latestRoute != Screen.Search.route) navController.navigateToTopLevelSafely(Screen.Search.route)
+        }
+    }
+    return when {
+        item.screen == Screen.Library -> tourAnchor(TourTarget.LIBRARY_TAB)
+        item.screen == Screen.Search && currentRoute != null -> onHold(holdSearch)
+        else -> this
     }
 }
 

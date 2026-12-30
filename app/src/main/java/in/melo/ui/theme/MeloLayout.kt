@@ -76,6 +76,12 @@ object MeloLayout {
     /** Gap above a section header, between one shelf and the next. */
     val SectionGap = Space8
 
+    /** Between a Neo-Brutalism heading and what stands under it: the heading's own height holds most of the gap. */
+    val BrutalHeadingGap = 2.dp
+
+    /** Between a shelf's heading and its items. */
+    val ShelfHeadingGap: Dp get() = if (MeloDesign.brutal) BrutalHeadingGap else 12.dp
+
     /** Gap between a section header and its content. */
     val HeaderGap = Space2
 
@@ -86,10 +92,10 @@ object MeloLayout {
     // In the Material design each corner is the nearest step of Material's shape scale
     // (see [MaterialShapeScale]), so every surface takes the theme's shapes.
     val CornerTiny: Dp get() = pick(4.dp, MaterialShapeScale.ExtraSmall)
-    val CornerSmall: Dp get() = pick(6.dp, MaterialShapeScale.Small)
+    val CornerSmall: Dp get() = pick(6.dp, MaterialShapeScale.Medium)
     val CornerArtwork: Dp get() = pick(8.dp, MaterialShapeScale.Medium)
     val CornerControl: Dp get() = pick(10.dp, MaterialShapeScale.Medium)
-    val CornerCard: Dp get() = pick(12.dp, MaterialShapeScale.Medium)
+    val CornerCard: Dp get() = pick(12.dp, MaterialShapeScale.LargeIncreased)
     val CornerRow: Dp get() = pick(14.dp, MaterialShapeScale.Large)
     val CornerTile: Dp get() = pick(16.dp, MaterialShapeScale.Large)
     val CornerGroup: Dp get() = pick(18.dp, MaterialShapeScale.Large)
@@ -117,19 +123,19 @@ object MeloLayout {
     )
 
     private val materialShapes = ShapeSet(
-        smallArtwork = RoundedCornerShape(MaterialShapeScale.Small),
-        artwork = RoundedCornerShape(MaterialShapeScale.Medium),
-        card = RoundedCornerShape(MaterialShapeScale.Medium),
+        smallArtwork = RoundedCornerShape(MaterialShapeScale.Medium),
+        artwork = RoundedCornerShape(MaterialShapeScale.Large),
+        card = RoundedCornerShape(MaterialShapeScale.LargeIncreased),
         panel = RoundedCornerShape(MaterialShapeScale.LargeIncreased),
         sheet = RoundedCornerShape(topStart = MaterialShapeScale.ExtraLarge, topEnd = MaterialShapeScale.ExtraLarge),
     )
 
     private val brutalShapes = ShapeSet(
-        smallArtwork = RoundedCornerShape(BrutalTokens.CornerSmall),
-        artwork = RoundedCornerShape(BrutalTokens.CornerSmall),
+        smallArtwork = RoundedCornerShape(BrutalTokens.Corner),
+        artwork = RoundedCornerShape(BrutalTokens.Corner),
         card = RoundedCornerShape(BrutalTokens.Corner),
-        panel = RoundedCornerShape(BrutalTokens.CornerLarge),
-        sheet = RoundedCornerShape(topStart = BrutalTokens.CornerLarge, topEnd = BrutalTokens.CornerLarge),
+        panel = RoundedCornerShape(BrutalTokens.Corner),
+        sheet = RoundedCornerShape(topStart = BrutalTokens.Corner, topEnd = BrutalTokens.Corner),
     )
 
     private val shapes: ShapeSet get() = when {
@@ -143,7 +149,10 @@ object MeloLayout {
     val CardShape: RoundedCornerShape get() = shapes.card
     val PanelShape: RoundedCornerShape get() = shapes.panel
     val SheetShape: RoundedCornerShape get() = shapes.sheet
-    val PillShape = RoundedCornerShape(percent = 50)
+    /** Fully round ends, or the square block Neo-Brutalism draws in their place. */
+    val PillShape: RoundedCornerShape get() = if (MeloDesign.brutal) BrutalBlock else Pill
+    private val Pill = RoundedCornerShape(percent = 50)
+    private val BrutalBlock = RoundedCornerShape(0.dp)
     val ArtistShape = CircleShape
 
     /** Touch targets. Never smaller than [ControlSize], whatever the glyph inside. */
@@ -199,4 +208,6 @@ object MeloLayout {
 fun Modifier.artworkOutline(shape: Shape = MeloLayout.ArtworkShape, width: Dp = 1.dp): Modifier =
     // Neo-Brutalism frames every cover in the ink border.
     if (isBrutalDesign()) border(BrutalTokens.Border, brutalInk(), shape)
+    // Google draws covers without a frame.
+    else if (isMaterialDesign()) this
     else border(width, MaterialTheme.colorScheme.artworkOutline, shape)

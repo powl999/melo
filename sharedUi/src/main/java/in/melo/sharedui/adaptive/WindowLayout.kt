@@ -127,6 +127,10 @@ fun ProvideWindowLayout(fakeTabletop: Boolean = false, content: @Composable () -
     val fold by rememberFold()
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Worked out from the current density: a new display size with the window the same number
+        // of pixels leaves this box's own maxWidth as it was.
+        val maxWidth = with(density) { constraints.maxWidth.toDp() }
+        val maxHeight = with(density) { constraints.maxHeight.toDp() }
         val layout = remember(maxWidth, maxHeight, fold, density, fakeTabletop) {
             val (hinge, posture) = fold?.let { foldGeometry(it, density) }
                 ?: if (fakeTabletop) HingeSpan(maxHeight / 2, maxHeight / 2, vertical = false) to Posture.Tabletop
@@ -145,7 +149,10 @@ fun ProvideWindowLayout(fakeTabletop: Boolean = false, content: @Composable () -
 @Composable
 fun ProvidePaneLayout(content: @Composable () -> Unit) {
     val window = LocalWindowLayout.current
+    val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val maxWidth = with(density) { constraints.maxWidth.toDp() }
+        val maxHeight = with(density) { constraints.maxHeight.toDp() }
         val layout = remember(maxWidth, maxHeight, window) {
             windowLayoutOf(maxWidth, maxHeight, window?.hinge, window?.posture ?: Posture.Flat)
         }

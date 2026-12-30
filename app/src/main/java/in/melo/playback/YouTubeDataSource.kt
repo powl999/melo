@@ -49,13 +49,45 @@ internal object YouTubeUris {
 
     /** The address that plays [track] from YouTube Music, or null when it plays another way. */
     fun of(track: Music): Uri? {
-        track.youTubeVideoId?.let { return Uri.parse("$SCHEME://track/$it") }
+        track.youTubeVideoId?.let { id ->
+            val address = Uri.parse("$SCHEME://track/$id")
+            if (!SongFirst.playsAsSong(track)) return address
+            // What the video is of travels with it, so its song can be found when it plays.
+            return address.buildUpon().appendQueryParameter(SONG_WANTED, "1")
+                .appendQueryParameter("title", track.title).appendQueryParameter("artists", track.subtitle)
+                .appendQueryParameter("duration", track.durationMs.toString()).build()
+        }
         if (track.isLocalTrack || !track.id.startsWith("spotify:track:")) return null
         return Uri.Builder().scheme(SCHEME).authority("match").appendPath(track.id)
             .appendQueryParameter("title", track.title).appendQueryParameter("artists", track.subtitle)
             .appendQueryParameter("duration", track.durationMs.toString()).appendQueryParameter("album", track.album)
             .build()
     }
+
+    private const val SONG_WANTED = "song"
+
+    /** The music video at [uri] whose song should play in its place, or null for any other address. */
+    fun videoOf(uri: Uri?): Music? {
+        if (uri == null || uri.scheme != SCHEME || uri.authority != "track" || uri.getQueryParameter(SONG_WANTED) == null) return null
+        return Music(trackId(uri) ?: return null, uri.getQueryParameter("title").orEmpty(), uri.getQueryParameter("artists").orEmpty(),
+            `in`.melo.data.MusicKind.Track, durationMs = uri.getQueryParameter("duration")?.toIntOrNull() ?: 0, isVideo = true)
+    }
+
+    /** [uri] reading exactly the file of [trackId], a YouTube Music track; its ceiling and marks stay. */
+    fun playing(uri: Uri, trackId: String): Uri {
+        val builder = Uri.Builder().scheme(SCHEME).authority("track").appendPath(trackId.removePrefix("ytm:track:"))
+        uri.queryParameterNames.filter { it !in setOf(SONG_WANTED, "title", "artists", "duration") }.forEach { name ->
+            uri.getQueryParameters(name).forEach { builder.appendQueryParameter(name, it) }
+        }
+        return builder.build()
+    }
+
+    /**
+     * The name of the file a video's download keeps when that file is its song: the video's own, so
+     * removing the download never takes a separate download of the song, nor mixes with the video's file.
+     */
+    @androidx.annotation.OptIn(UnstableApi::class)
+    fun songDownloadKey(videoTrackId: String, ceiling: Long?): String = cacheKey("$videoTrackId-song", ceiling)
 
     /** The file name the caches know this track's audio by. */
     fun fileHex(trackId: String): String =

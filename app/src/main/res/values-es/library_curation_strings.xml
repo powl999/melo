@@ -54,6 +54,15 @@
     <string name="library_hidden_none">No hay canciones ocultas</string>
     <string name="library_hidden_show">Mostrar de nuevo</string>
     <string name="library_hidden_show_all">Mostrar todas de nuevo</string>
+    <string name="artist_hide">Ocultar este artista</string>
+    <string name="artist_show_again">Mostrar este artista de nuevo</string>
+    <string name="artist_hidden_message">%1$s está en ocultos. Melo no sugerirá sus canciones.</string>
+    <string name="artist_shown_again">Melo puede volver a sugerir %1$s</string>
+    <string name="hidden_artists_title">Artistas ocultos</string>
+    <string name="hidden_artists_none">Aquí aparecen los artistas que ocultas</string>
+    <string name="hidden_artists_footer">Melo deja sus canciones fuera de la reproducción automática, Inicio, los mixes y las radios. Siguen en tus playlists, álbumes y la búsqueda.</string>
+    <string name="hidden_artists_by_name">Se reconoce por el nombre</string>
+    <string name="search_hidden">Oculto</string>
     <string name="library_rescan_title">Música del dispositivo</string>
     <string name="library_rescan_footer">Melo detecta solo los archivos nuevos y borrados. Vuelve a escanear para leerlos todos ahora.</string>
     <plurals name="library_selected_count">

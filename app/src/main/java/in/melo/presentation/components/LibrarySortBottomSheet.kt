@@ -117,7 +117,9 @@ fun LibrarySortBottomSheet(
                 .selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(MeloLayout.Space1)
         ) {
-            Text(
+            if (`in`.melo.ui.theme.isBrutalDesign()) `in`.melo.presentation.brutal.StretchText(
+                title, `in`.melo.ui.theme.BrutalNames.Large, Modifier.fillMaxWidth().padding(bottom = 12.dp), heading = true,
+            ) else Text(
                 text = title,
                 style = MaterialTheme.typography.headlineMedium,
                 fontFamily = GoogleSansRounded,
@@ -173,7 +175,14 @@ fun LibrarySortBottomSheet(
                 )
             }
 
-            Column(
+            if (`in`.melo.ui.theme.isBrutalDesign()) `in`.melo.presentation.brutal.BrutalTable {
+                methodOptions.forEach { option ->
+                    `in`.melo.presentation.brutal.BrutalChoiceRow(
+                        stringResource(option.methodLabelRes), resolvedSelectedOption?.methodKey == option.methodKey,
+                        { onOptionSelected(option.resolveForDirection(selectedDirection)) },
+                    )
+                }
+            } else Column(
                 modifier = Modifier
                     .clip(
                         shape = RoundedCornerShape(
@@ -343,7 +352,7 @@ private fun LibrarySheetSortDirectionCard(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(CircleShape)
+                    .clip(MeloLayout.PillShape)
                     .background(iconContainerColor),
                 contentAlignment = Alignment.Center
             ) {

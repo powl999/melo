@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,6 +79,23 @@ fun MeloListRow(
     onLongClick: (() -> Unit)? = null,
     onSelectionToggle: () -> Unit = {},
 ) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        val open = if (isSelectionMode) onSelectionToggle else onClick
+        `in`.melo.presentation.material.GoogleArtworkRow(
+            title, subtitle, imageModel, open, modifier, onLongClick, round = artist,
+            selected = isSelectionMode && isSelected, selectionIndex = selectionIndex,
+        ) {
+            `in`.melo.presentation.material.GoogleIconButton(onPlayClick) { Icon(MeloIcons.PlayArrow, playContentDescription) }
+        }
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalArtworkRow(
+            title, subtitle, imageModel, if (isSelectionMode) onSelectionToggle else onClick, modifier, onLongClick, round = artist,
+            picked = isSelected.takeIf { isSelectionMode }, selectionIndex = selectionIndex,
+        ) { `in`.melo.presentation.brutal.BareKey(MeloIcons.PlayArrow, playContentDescription, onPlayClick) }
+        return
+    }
     val reducedMotion = LocalReducedMotion.current
     val selectionScale by animateFloatAsState(
         targetValue = if (!reducedMotion && isSelected) 0.98f else 1f,
@@ -92,7 +110,7 @@ fun MeloListRow(
     val artworkShape: Shape = if (artist) MeloLayout.ArtistShape else MeloLayout.ArtworkShape
     val interactionSource = remember { MutableInteractionSource() }
 
-    // A flat row, as Apple Music lists results: no card or rim, a pressed fill only while held.
+    // A flat row: no card or rim, a pressed fill only while held.
     Box(
         modifier = modifier
             .fillMaxWidth()

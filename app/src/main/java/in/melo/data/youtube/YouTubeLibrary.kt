@@ -109,15 +109,14 @@ object YouTubeLibrary {
     }
 
     /** Starts a personalized Mix with the user's Google session; its tracks still use ytm:// playback. */
-    internal fun watchQueue(playlistId: String, limit: Int = MAX_TRACKS, preferAudio: Boolean = false): List<Music> {
-        return watchQueue(YouTubeWatchTarget(playlistId.removePrefix("VL")), limit, preferAudio)
+    internal fun watchQueue(playlistId: String, limit: Int = MAX_TRACKS): List<Music> {
+        return watchQueue(YouTubeWatchTarget(playlistId.removePrefix("VL")), limit)
     }
 
     /** Starts the exact artist Mix/Shuffle endpoint, including the returned seed and params. */
     internal fun watchQueue(
         target: YouTubeWatchTarget,
         limit: Int = MAX_TRACKS,
-        preferAudio: Boolean = false,
     ): List<Music> {
         val bareId = target.playlistId.removePrefix("VL")
         val ids = listOf(target.playlistId, bareId, "VL$bareId").distinct()
@@ -127,13 +126,16 @@ object YouTubeLibrary {
                 target.params?.let { put("params", it) }
             }
             val first = request("next", body)
-            val tracks = ArrayList(YouTubePages.watchQueueRows(first, preferAudio))
+            if (bareId == YouTubeMusic.RADIO_PREFIX + target.videoId) YouTubePages.songBehindRadio(first, target.videoId)?.let { song ->
+                return watchQueue(YouTubeWatchTarget(YouTubeMusic.RADIO_PREFIX + song, song, target.params), limit)
+            }
+            val tracks = ArrayList(YouTubePages.watchQueueRows(first))
             val seen = HashSet<String>()
             var token = findContinuation(first, preferShelf = false)
             var pages = 0
             while (token != null && tracks.size < limit && seen.add(token) && pages++ < MAX_RECOMMENDATION_PAGES) {
                 val page = request("next", JSONObject().put("continuation", token))
-                val rows = YouTubePages.watchQueueRows(page, preferAudio)
+                val rows = YouTubePages.watchQueueRows(page)
                 if (rows.isEmpty()) break
                 tracks += rows
                 token = findContinuation(page, preferShelf = false)
@@ -207,7 +209,7 @@ object YouTubeLibrary {
     }
 
     /**
-     * Appends tracks in order; a track already in the playlist is added again, as Spotify does.
+     * Appends tracks in order; a track already in the playlist is added again.
      * Without `DEDUPE_OPTION_SKIP`, YouTube Music refuses a whole batch (`STATUS_FAILED`) as soon as one
      * video is already in the playlist. A batch refused anyway is split until the refused videos are
      * isolated; those are returned and the others are added.

@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 
@@ -22,7 +23,11 @@ import androidx.compose.ui.unit.Dp
  * A page's list runs up under its title bar and fades out there, so no hard edge shows beneath the
  * logo and the buttons. [bar] is the height of the bar the list starts below.
  */
-fun Modifier.fadeUnderBar(bar: Dp): Modifier = this
+fun Modifier.fadeUnderBar(bar: Dp): Modifier = if (`in`.melo.ui.theme.MeloDesign.material || `in`.melo.ui.theme.MeloDesign.brutal) drawWithContent {
+    // Google's bar and Neo-Brutalism's band are solid: the list ends at their edge.
+    val content = this
+    clipRect(top = bar.toPx()) { content.drawContent() }
+} else this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()

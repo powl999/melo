@@ -54,6 +54,15 @@
     <string name="library_hidden_none">Nessun brano nascosto</string>
     <string name="library_hidden_show">Mostra di nuovo</string>
     <string name="library_hidden_show_all">Mostra tutti di nuovo</string>
+    <string name="artist_hide">Nascondi questo artista</string>
+    <string name="artist_show_again">Mostra di nuovo questo artista</string>
+    <string name="artist_hidden_message">Artista nascosto: %1$s. Melo non suggerirà i suoi brani.</string>
+    <string name="artist_shown_again">Melo può suggerire di nuovo %1$s</string>
+    <string name="hidden_artists_title">Artisti nascosti</string>
+    <string name="hidden_artists_none">Gli artisti che nascondi sono elencati qui</string>
+    <string name="hidden_artists_footer">Melo esclude i loro brani da riproduzione automatica, Home, mix e radio. Restano nelle playlist, negli album e nella ricerca.</string>
+    <string name="hidden_artists_by_name">Riconosciuto dal nome</string>
+    <string name="search_hidden">Nascosto</string>
     <string name="library_rescan_title">Musica del dispositivo</string>
     <string name="library_rescan_footer">Melo rileva da solo i file nuovi ed eliminati. Riscansiona per rileggere tutto ora.</string>
     <plurals name="library_selected_count">

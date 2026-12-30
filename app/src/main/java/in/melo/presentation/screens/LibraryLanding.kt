@@ -88,6 +88,10 @@ private fun LibraryTabId.menuIcon(): ImageVector = when (this) {
  */
 @Composable
 internal fun LibraryLanding(
+    ui: `in`.melo.presentation.viewmodel.PlayerViewModel,
+    /** The page's title bar, which Neo-Brutalism scrolls with the page. */
+    band: @Composable () -> Unit,
+    state: androidx.compose.foundation.lazy.LazyListState,
     tabs: List<LibraryTabId>,
     suggestions: List<Music>,
     recentlyPlayed: List<Music>,
@@ -98,7 +102,23 @@ internal fun LibraryLanding(
     onImport: () -> Unit,
     onOpen: (Music) -> Unit,
     onLongPress: (Music) -> Unit,
+    /** How much each section holds, which Google's tiles show. */
+    counts: Map<LibraryTabId, Int> = emptyMap(),
 ) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GoogleLibraryLanding(
+            tabs, LibraryTabId::menuIcon, counts, suggestions, recentlyPlayed, recentlyAdded,
+            PaddingValues(top = top + 8.dp, bottom = bottom), onOpenSection, onImport, onOpen, onLongPress,
+        )
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalLibraryLanding(
+            band, state, tabs, counts, brutalCards(recentlyPlayed, ui, onOpen, onLongPress), brutalCards(recentlyAdded, ui, onOpen, onLongPress),
+            brutalCards(suggestions, ui, onOpen, onLongPress), bottom, onOpenSection, onImport,
+        )
+        return
+    }
     val rows = buildList {
         tabs.forEach { tab -> add(MenuRow(stringResource(tab.titleRes), tab.menuIcon()) { onOpenSection(tab) }) }
         // Pasting a YouTube, YouTube Music or Spotify link sits with the playlists it adds to.
@@ -140,7 +160,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.feedRow(
                 contentPadding = PaddingValues(horizontal = MeloLayout.PageGutter),
                 horizontalArrangement = Arrangement.spacedBy(GridSpacing),
             ) {
-                items(items, key = { "${it.id}:${it.kind}" }) { item ->
+                items(items, key = { "${it.id}:${it.kind}" }, contentType = { it.kind }) { item ->
                     LandingCard(item, FeedCardWidth, centered = false, onOpen, onLongPress)
                 }
             }

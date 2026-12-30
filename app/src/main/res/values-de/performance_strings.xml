@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="performance_title">Leistungsmodus</string>
+    <string name="performance_subtitle">Macht Melo leichter: für ältere Handys, heiße Tage und wenig Akku.</string>
+    <string name="performance_off">Aus</string>
+    <string name="performance_auto">Automatisch</string>
+    <string name="performance_on">Ein</string>
+    <string name="performance_off_detail">Nichts wird pausiert</string>
+    <string name="performance_auto_detail">Wenn der Energiesparmodus an oder das Handy sehr heiß ist</string>
+    <string name="performance_on_detail">Immer</string>
+    <string name="performance_what">Was pausiert wird</string>
+    <string name="performance_idle">Gerade ist nichts pausiert</string>
+    <string name="performance_now">Jetzt an</string>
+    <string name="performance_now_battery">Jetzt an: Energiesparmodus</string>
+    <string name="performance_now_hot">Jetzt an: Das Handy ist heiß</string>
+    <string name="performance_paused">Vom Leistungsmodus pausiert</string>
+    <string name="performance_footer">Deine Einstellungen bleiben, wie sie sind, und gelten danach wieder. Eine Änderung wartet auf die nächste Seite oder den nächsten Song.</string>
+    <string name="performance_glass">Glas</string>
+    <string name="performance_glass_detail">Glas und Milchglas werden deckend</string>
+    <string name="performance_blur">Unschärfe</string>
+    <string name="performance_blur_detail">In Player, Songtexten und Seiten</string>
+    <string name="performance_background">Bewegter Hintergrund</string>
+    <string name="performance_background_detail">Die Farbe bleibt, bewegt sich aber nicht</string>
+    <string name="performance_covers">Bewegte Cover</string>
+    <string name="performance_covers_detail">Cover bleiben Standbilder, auch auf dem Sperrbildschirm</string>
+    <string name="performance_bars">Bewegte Fortschrittsbalken</string>
+    <string name="performance_bars_detail">Wellen und Leuchten stehen still</string>
+    <string name="performance_screen">Schneller Bildschirm</string>
+    <string name="performance_screen_detail">Melo fragt nicht nach 90 oder 120 Hz</string>
+    <string name="performance_offer_title">Melo auf diesem Handy leichter machen?</string>
+    <string name="performance_offer_text">Dieses Handy hat wenig Arbeitsspeicher. Der Leistungsmodus schaltet Glas, Unschärfe und bewegte Bilder aus. Du kannst ihn in den Einstellungen unter Darstellung ändern.</string>
+    <string name="performance_offer_yes">Ja</string>
+    <string name="performance_offer_no">Nein danke</string>
+</resources>

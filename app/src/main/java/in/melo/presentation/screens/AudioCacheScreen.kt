@@ -8,6 +8,8 @@
  */
 package `in`.melo.presentation.screens
 
+import `in`.melo.presentation.components.ListScrollBar
+import `in`.melo.presentation.components.barInset
 import `in`.melo.presentation.components.MeloTopBar
 import `in`.melo.presentation.icons.MeloIcons
 import androidx.compose.foundation.background
@@ -100,110 +102,115 @@ internal fun AudioCacheScreen(model: MeloModel, navController: NavHostController
     `in`.melo.presentation.components.MeloPageScaffold(
         topBar = {
             MeloTopBar(
-                title = { Text(stringResource(R.string.audio_cache_title), fontFamily = GoogleSansRounded, modifier = Modifier.padding(start = 8.dp)) },
+                title = { `in`.melo.presentation.components.MeloBarTitle(stringResource(R.string.audio_cache_title)) },
                 navigationIcon = {
                     `in`.melo.presentation.components.MeloIconButton(
                         icon = MeloIcons.ArrowBack,
                         contentDescription = stringResource(R.string.common_back),
                         onClick = { navController.popBackStack() },
-                        modifier = Modifier.padding(start = MeloLayout.Space2),
+                        modifier = Modifier.barInset(start = MeloLayout.Space2),
                     )
                 },
             )
         },
     ) { inner ->
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = inner.calculateTopPadding() + 8.dp, bottom = 48.dp + inner.calculateBottomPadding()),
-            verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2),
-        ) {
-            item {
-                UsageCard(used, settings.audioCacheLimitMb * MB, free, entries)
-            }
-            item {
-                `in`.melo.presentation.components.MeloGroupedList {
-                var position by remember(settings.audioCacheLimitMb) {
-                    mutableFloatStateOf(SIZE_STEPS_MB.indexOfFirst { it >= settings.audioCacheLimitMb }.coerceAtLeast(0).toFloat())
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = inner.calculateTopPadding() + 8.dp, bottom = 48.dp + inner.calculateBottomPadding()),
+                verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2),
+            ) {
+                item {
+                    UsageCard(used, settings.audioCacheLimitMb * MB, free, entries)
                 }
-                SliderSettingsItem(
-                    label = stringResource(R.string.audio_cache_limit),
-                    value = position,
-                    valueRange = 0f..SIZE_STEPS_MB.lastIndex.toFloat(),
-                    steps = SIZE_STEPS_MB.size - 2,
-                    onValueChange = { position = it },
-                    onValueChangeFinished = { model.ui.setAudioCacheLimit(SIZE_STEPS_MB[position.roundToInt()]) },
-                    valueText = { formatSize(SIZE_STEPS_MB[it.roundToInt()] * MB) },
-                )
-                SwitchSettingItem(
-                    stringResource(R.string.audio_cache_played_title),
-                    stringResource(R.string.audio_cache_played_description),
-                    settings.cachePlayedTracks,
-                    { enabled -> model.ui.updateSettings { it.copy(cachePlayedTracks = enabled) } },
-                    leadingIcon = null,
-                )
-                SwitchSettingItem(
-                    stringResource(R.string.audio_cache_preload_enabled_title),
-                    stringResource(R.string.audio_cache_preload_enabled_description),
-                    settings.preloadUpcomingTracks,
-                    { enabled -> model.ui.updateSettings { it.copy(preloadUpcomingTracks = enabled) } },
-                    leadingIcon = null,
-                )
-                SwitchSettingItem(stringResource(R.string.audio_cache_mobile), stringResource(R.string.audio_cache_mobile_description), settings.preloadOnMobile,
-                    { enabled -> model.ui.updateSettings { it.copy(preloadOnMobile = enabled) } }, leadingIcon = null,
-                    enabled = settings.preloadUpcomingTracks)
-                var count by remember(settings.preloadTracks) { mutableFloatStateOf(settings.preloadTracks.toFloat()) }
-                SliderSettingsItem(
-                    label = stringResource(R.string.audio_cache_preload),
-                    value = count,
-                    valueRange = 1f..MAX_PRELOADED_TRACKS.toFloat(),
-                    steps = MAX_PRELOADED_TRACKS - 2,
-                    onValueChange = { count = it },
-                    onValueChangeFinished = { model.ui.updateSettings { s -> s.copy(preloadTracks = count.roundToInt()) } },
-                    valueText = { it.roundToInt().toString() },
-                    enabled = settings.preloadUpcomingTracks,
-                )
-                }
-            }
-            item {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    `in`.melo.presentation.components.MeloChip(stringResource(R.string.audio_cache_sort_recent), sort == CacheSort.RECENT, { sort = CacheSort.RECENT })
-                    `in`.melo.presentation.components.MeloChip(stringResource(R.string.audio_cache_sort_size), sort == CacheSort.SIZE, { sort = CacheSort.SIZE })
-                    `in`.melo.presentation.components.MeloChip(stringResource(R.string.audio_cache_sort_title), sort == CacheSort.TITLE, { sort = CacheSort.TITLE })
-                }
-            }
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    `in`.melo.presentation.components.MeloButton(
-                        text = stringResource(R.string.audio_cache_remove_selected, selected.size),
-                        modifier = Modifier.weight(1f),
-                        size = `in`.melo.presentation.components.MeloButtonSize.Medium,
-                        enabled = selected.isNotEmpty(),
-                        onClick = {
-                            val ids = selected
-                            scope.launch {
-                                withContext(Dispatchers.IO) { model.ui.removeFromAudioCache(ids) }
-                                selected = emptySet()
-                                revision++
-                            }
-                        },
+                item {
+                    `in`.melo.presentation.components.MeloGroupedList {
+                    var position by remember(settings.audioCacheLimitMb) {
+                        mutableFloatStateOf(SIZE_STEPS_MB.indexOfFirst { it >= settings.audioCacheLimitMb }.coerceAtLeast(0).toFloat())
+                    }
+                    SliderSettingsItem(
+                        label = stringResource(R.string.audio_cache_limit),
+                        value = position,
+                        valueRange = 0f..SIZE_STEPS_MB.lastIndex.toFloat(),
+                        steps = SIZE_STEPS_MB.size - 2,
+                        onValueChange = { position = it },
+                        onValueChangeFinished = { model.ui.setAudioCacheLimit(SIZE_STEPS_MB[position.roundToInt()]) },
+                        valueText = { formatSize(SIZE_STEPS_MB[it.roundToInt()] * MB) },
                     )
-                    `in`.melo.presentation.components.MeloButton(
-                        text = stringResource(R.string.audio_cache_select_all),
-                        modifier = Modifier.weight(1f),
-                        size = `in`.melo.presentation.components.MeloButtonSize.Medium,
-                        style = `in`.melo.presentation.components.MeloButtonStyle.Tonal,
-                        enabled = entries.isNotEmpty(),
-                        onClick = {
-                            selected = if (selected.size == entries.size) emptySet() else entries.map { it.track.id }.toSet()
-                        },
+                    SwitchSettingItem(
+                        stringResource(R.string.audio_cache_played_title),
+                        stringResource(R.string.audio_cache_played_description),
+                        settings.cachePlayedTracks,
+                        { enabled -> model.ui.updateSettings { it.copy(cachePlayedTracks = enabled) } },
+                        leadingIcon = null,
                     )
+                    SwitchSettingItem(
+                        stringResource(R.string.audio_cache_preload_enabled_title),
+                        stringResource(R.string.audio_cache_preload_enabled_description),
+                        settings.preloadUpcomingTracks,
+                        { enabled -> model.ui.updateSettings { it.copy(preloadUpcomingTracks = enabled) } },
+                        leadingIcon = null,
+                    )
+                    SwitchSettingItem(stringResource(R.string.audio_cache_mobile), stringResource(R.string.audio_cache_mobile_description), settings.preloadOnMobile,
+                        { enabled -> model.ui.updateSettings { it.copy(preloadOnMobile = enabled) } }, leadingIcon = null,
+                        enabled = settings.preloadUpcomingTracks)
+                    var count by remember(settings.preloadTracks) { mutableFloatStateOf(settings.preloadTracks.toFloat()) }
+                    SliderSettingsItem(
+                        label = stringResource(R.string.audio_cache_preload),
+                        value = count,
+                        valueRange = 1f..MAX_PRELOADED_TRACKS.toFloat(),
+                        steps = MAX_PRELOADED_TRACKS - 2,
+                        onValueChange = { count = it },
+                        onValueChangeFinished = { model.ui.updateSettings { s -> s.copy(preloadTracks = count.roundToInt()) } },
+                        valueText = { it.roundToInt().toString() },
+                        enabled = settings.preloadUpcomingTracks,
+                    )
+                    }
+                }
+                item {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        `in`.melo.presentation.components.MeloChip(stringResource(R.string.audio_cache_sort_recent), sort == CacheSort.RECENT, { sort = CacheSort.RECENT })
+                        `in`.melo.presentation.components.MeloChip(stringResource(R.string.audio_cache_sort_size), sort == CacheSort.SIZE, { sort = CacheSort.SIZE })
+                        `in`.melo.presentation.components.MeloChip(stringResource(R.string.audio_cache_sort_title), sort == CacheSort.TITLE, { sort = CacheSort.TITLE })
+                    }
+                }
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        `in`.melo.presentation.components.MeloButton(
+                            text = stringResource(R.string.audio_cache_remove_selected, selected.size),
+                            modifier = Modifier.weight(1f),
+                            size = `in`.melo.presentation.components.MeloButtonSize.Medium,
+                            enabled = selected.isNotEmpty(),
+                            onClick = {
+                                val ids = selected
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { model.ui.removeFromAudioCache(ids) }
+                                    selected = emptySet()
+                                    revision++
+                                }
+                            },
+                        )
+                        `in`.melo.presentation.components.MeloButton(
+                            text = stringResource(R.string.audio_cache_select_all),
+                            modifier = Modifier.weight(1f),
+                            size = `in`.melo.presentation.components.MeloButtonSize.Medium,
+                            style = `in`.melo.presentation.components.MeloButtonStyle.Tonal,
+                            enabled = entries.isNotEmpty(),
+                            onClick = {
+                                selected = if (selected.size == entries.size) emptySet() else entries.map { it.track.id }.toSet()
+                            },
+                        )
+                    }
+                }
+                items(sorted, key = { it.track.id }) { entry ->
+                    CachedTrackRow(entry, entry.track.id in selected) {
+                        selected = if (entry.track.id in selected) selected - entry.track.id else selected + entry.track.id
+                    }
                 }
             }
-            items(sorted, key = { it.track.id }) { entry ->
-                CachedTrackRow(entry, entry.track.id in selected) {
-                    selected = if (entry.track.id in selected) selected - entry.track.id else selected + entry.track.id
-                }
-            }
+            ListScrollBar(listState, top = inner.calculateTopPadding(), bottom = inner.calculateBottomPadding())
         }
     }
 }

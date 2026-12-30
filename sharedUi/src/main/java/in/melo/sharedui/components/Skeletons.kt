@@ -78,8 +78,8 @@ fun ShimmerBox(
             .copy(alpha = 0.16f)
             .compositeOver(base)
     }
-    // With Remove animations on, a still block in the base tone.
-    if (`in`.melo.sharedui.theme.LocalReducedMotion.current) {
+    // With Remove animations on, or with no lighter tone to sweep, a still block in the base tone.
+    if (`in`.melo.sharedui.theme.LocalReducedMotion.current || base == highlight) {
         Box(modifier.clip(shape).drawBehind { drawRect(base) })
         return
     }

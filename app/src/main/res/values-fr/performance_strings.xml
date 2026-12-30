@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="performance_title">Mode performance</string>
+    <string name="performance_subtitle">Allège Melo pour les anciens téléphones, les jours chauds et une batterie faible.</string>
+    <string name="performance_off">Désactivé</string>
+    <string name="performance_auto">Automatique</string>
+    <string name="performance_on">Activé</string>
+    <string name="performance_off_detail">Rien n’est mis en pause</string>
+    <string name="performance_auto_detail">Quand l’économiseur de batterie est actif ou le téléphone très chaud</string>
+    <string name="performance_on_detail">Toujours</string>
+    <string name="performance_what">Ce qu’il met en pause</string>
+    <string name="performance_idle">Rien n’est en pause pour l’instant</string>
+    <string name="performance_now">Actif</string>
+    <string name="performance_now_battery">Actif : économiseur de batterie</string>
+    <string name="performance_now_hot">Actif : le téléphone est chaud</string>
+    <string name="performance_paused">En pause à cause du mode performance</string>
+    <string name="performance_footer">Vos réglages restent tels quels et reprennent ensuite. Un changement attend la page ou le titre suivant.</string>
+    <string name="performance_glass">Verre</string>
+    <string name="performance_glass_detail">Le verre et le givre deviennent opaques</string>
+    <string name="performance_blur">Flou</string>
+    <string name="performance_blur_detail">Dans le lecteur, les paroles et les pages</string>
+    <string name="performance_background">Fond animé</string>
+    <string name="performance_background_detail">La couleur reste mais ne bouge plus</string>
+    <string name="performance_covers">Pochettes animées</string>
+    <string name="performance_covers_detail">Les pochettes restent fixes, aussi sur l’écran de verrouillage</string>
+    <string name="performance_bars">Barres de progression animées</string>
+    <string name="performance_bars_detail">Les vagues et la lueur ne bougent plus</string>
+    <string name="performance_screen">Écran rapide</string>
+    <string name="performance_screen_detail">Melo ne demande pas 90 ou 120 Hz</string>
+    <string name="performance_offer_title">Alléger Melo sur ce téléphone ?</string>
+    <string name="performance_offer_text">Ce téléphone a peu de mémoire. Le mode performance coupe le verre, le flou et les images animées. Vous pouvez le changer dans Paramètres, Apparence.</string>
+    <string name="performance_offer_yes">Oui</string>
+    <string name="performance_offer_no">Non merci</string>
+</resources>

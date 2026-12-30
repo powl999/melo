@@ -624,7 +624,7 @@ private val MIN_DIAL_FLING_VELOCITY = 400.dp
 private const val DIAL_SETTLED_FRACTION = 0.001f
 
 /** How many frames the dial in view has to itself before the one beside it is made up. */
-private const val DIAL_BESIDE_AFTER_FRAMES = 3
+private const val DIAL_BESIDE_AFTER_MS = 50L
 
 /**
  * The page a swipe let go at [position] (pages, with the part of the next one dragged in)
@@ -700,10 +700,12 @@ internal fun HomeDialPager(
     val reversed = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val handoff = remember(state, minFling, reversed) { DialFlingHandoff(state, minFling, reversed) }
     // The frame that brings Home in builds the dial in view and nothing beside it; the other is
-    // made up a few frames on, so coming back to Home isn't one long frame.
+    // made up a moment later, so coming back to Home isn't one long frame.
     var besideReady by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        repeat(DIAL_BESIDE_AFTER_FRAMES) { androidx.compose.runtime.withFrameNanos { } }
+        // One frame, then a time rather than more frames: three of them pass in half the time at 120 Hz.
+        androidx.compose.runtime.withFrameNanos { }
+        kotlinx.coroutines.delay(DIAL_BESIDE_AFTER_MS)
         besideReady = true
     }
     // Keep the mixes page composed only while it is on screen or mid-swipe. Leaving both dials

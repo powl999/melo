@@ -82,6 +82,13 @@ fun ArtistListItem(artist: Artist, onClick: () -> Unit, isLoading: Boolean = fal
         isLoading, false, null, onClick, onLongPress)
 }
 
+/** A release or an artist as a row, with [trailing] at its end. */
+@Composable
+internal fun MusicArtworkRow(item: `in`.melo.data.Music, round: Boolean, onClick: () -> Unit, onLongPress: () -> Unit, trailing: @Composable () -> Unit) {
+    LibraryArtworkRow(item.title, if (round) "" else item.subtitle, item.imageUrl, if (round) CircleShape else MeloLayout.ArtworkShape,
+        false, false, null, onClick, onLongPress, trailing = trailing)
+}
+
 @Composable
 fun AlbumListItem(
     album: Album,
@@ -127,12 +134,30 @@ fun PlaylistItem(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LibraryArtworkRow(
+internal fun LibraryArtworkRow(
     title: String, subtitle: String, image: String?, shape: Shape,
     loading: Boolean, selected: Boolean, selectionIndex: Int?, onClick: () -> Unit, onLongPress: () -> Unit,
     badge: (@Composable () -> Unit)? = null,
+    /** Before the second line, such as a tick. */
+    mark: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GoogleArtworkRow(
+            title = title, subtitle = `in`.melo.utils.localizeTrackCount(subtitle), image = image, round = shape == CircleShape,
+            onClick = onClick, onLongClick = onLongPress, loading = loading, selected = selected,
+            selectionIndex = selectionIndex, badge = badge, mark = mark, trailing = trailing,
+        )
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalArtworkRow(
+            title = title, subtitle = `in`.melo.utils.localizeTrackCount(subtitle), image = image, round = shape == CircleShape,
+            onClick = onClick, onLongClick = onLongPress, loading = loading, picked = true.takeIf { selected },
+            selectionIndex = selectionIndex, badge = badge, mark = mark, trailing = trailing,
+        )
+        return
+    }
     val compact = LocalCompactLists.current
     val artSize = if (compact) 40.dp else 56.dp
     Row(
@@ -153,8 +178,11 @@ private fun LibraryArtworkRow(
                     Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     badge?.invoke()
                 }
-                if (subtitle.isNotBlank()) Text(`in`.melo.utils.localizeTrackCount(subtitle), style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space1)) {
+                    mark?.invoke()
+                    Text(`in`.melo.utils.localizeTrackCount(subtitle), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
         if (selected) SelectionMark(selectionIndex)

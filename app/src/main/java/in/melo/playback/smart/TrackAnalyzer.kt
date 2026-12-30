@@ -19,7 +19,6 @@ package `in`.melo.playback.smart
 import android.content.Context
 import android.media.MediaDataSource
 import android.net.Uri
-import android.os.Build
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
@@ -90,21 +89,12 @@ class TrackAnalyzer(private val context: Context, private val cache: AutomixAudi
      */
     private val stopped: Boolean get() = false
 
-    /** The last thermal status the system reported; see [overheated]. */
-    @Volatile private var thermalStatus = 0
-
     /**
-     * Registered on first use rather than at construction, for the reason
-     * [resolver] gives: there is no base context to ask for a service yet.
+     * The phone's heat; see [overheated]. Looked up on first use rather than at
+     * construction, for the reason [resolver] gives: there is no base context
+     * to ask for a service yet.
      */
-    private val thermalWatch by lazy {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            context.getSystemService(PowerManager::class.java)?.let { power ->
-                thermalStatus = power.currentThermalStatus
-                power.addThermalStatusListener(Runnable::run) { thermalStatus = it }
-            }
-        }
-    }
+    private val device by lazy { `in`.melo.presentation.utils.DeviceState.get(context) }
 
     /**
      * Whether the phone has asked apps to shed load. No new pass is started
@@ -116,10 +106,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AutomixAudi
      * once the phone has cooled. A pass already running finishes.
      */
     private val overheated: Boolean
-        get() {
-            thermalWatch
-            return thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
-        }
+        get() = device.thermalStatus.value >= PowerManager.THERMAL_STATUS_SEVERE
 
     /**
      * Resolved on first use, not at construction, for the reason [AnalysisStore]
@@ -668,7 +655,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AutomixAudi
         // player's own copy, which is the track by definition. A header that
         // will not parse yet is not held against the rendition — more bytes may
         // well fix it — but a length that genuinely disagrees is.
-        val expected = durationSeconds.takeIf { it.isFinite() && it > 0 }
+        val expected = (`in`.melo.playback.SongFirst.lengthSeconds(uri) ?: durationSeconds).takeIf { it.isFinite() && it > 0 }
         if (expected != null && rendition.key != cache.cacheKeyOf(uri)) {
             val length = openSource()?.use(AudioDecoder::containerDurationSeconds)
             if (length == null || length <= 0) {
@@ -776,7 +763,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AutomixAudi
             .filter { it.isComplete && it.key !in badRenditions }
         if (complete.isEmpty()) return null
 
-        val expected = durationSeconds.takeIf { it.isFinite() && it > 0 }
+        val expected = (`in`.melo.playback.SongFirst.lengthSeconds(uri) ?: durationSeconds).takeIf { it.isFinite() && it > 0 }
         // Without a length to check a sibling against, sharing would be a guess,
         // so only the rendition actually being played can be trusted.
         if (expected == null) {

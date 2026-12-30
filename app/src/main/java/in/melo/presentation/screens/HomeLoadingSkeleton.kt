@@ -26,6 +26,20 @@ internal fun HomeSkeletonTile(modifier: Modifier = Modifier) {
 /** Geometry matches the discovery cards and four-row track shelves after loading. */
 @Composable
 internal fun HomeFeedSkeleton() {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
+            `in`.melo.presentation.material.GoogleShelfSkeleton()
+            `in`.melo.presentation.material.GoogleRowSkeleton(4)
+        }
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
+            `in`.melo.presentation.brutal.BrutalShelfSkeleton()
+            `in`.melo.presentation.brutal.BrutalRowSkeleton(4)
+        }
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
         Column(Modifier.padding(horizontal = MeloLayout.PageGutter), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ShimmerBox(Modifier.width(180.dp).height(26.dp).clip(MeloLayout.ArtworkShape))

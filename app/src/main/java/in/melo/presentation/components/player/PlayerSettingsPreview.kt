@@ -104,36 +104,33 @@ private fun PreviewPlayer(
     val art = song.albumArtUriString
     val schemeFlow = remember(art) { art?.takeIf(String::isNotBlank)?.let(ui::getAlbumColorSchemeFlow) }
     val schemePair = schemeFlow?.collectAsStateWithLifecycle()?.value
+    val look = `in`.melo.data.preferences.PlayerLook.of(settings)
     // The colours the player sheet works out, from the same inputs.
     val theme = rememberSheetThemeState(
         activePlayerSchemePair = schemePair,
         isDarkTheme = LocalMeloDarkTheme.current,
-        playerThemePreference = settings.playerTheme,
+        songColours = look.songColours,
         currentSong = song,
         themedAlbumArtUri = art.takeIf { schemePair != null },
         systemColorScheme = MaterialTheme.colorScheme,
     )
     val brutal = `in`.melo.ui.theme.isBrutalDesign()
-    val artworkGradient = settings.playerArtworkGradient && !brutal
+    val artworkGradient = look.backdrop != `in`.melo.data.preferences.PlayerBackdrop.NONE
     // The progress bar moves while the song shows as playing, and keeps still where motion is turned down.
     val moving = playing && !`in`.melo.presentation.utils.LocalReducedMotion.current
-    CompositionLocalProvider(
-        LocalMaterialTheme provides if (artworkGradient) DarkColorScheme else theme.albumColorScheme,
-        LocalPlayerArtAccent provides (rememberMeshPalette(art).accent ?: theme.albumColorScheme.primary),
-        LocalPlayerPreview provides true,
-    ) {
+    `in`.melo.presentation.components.PlayerThemeProvider(look, theme.albumColorScheme, art) {
+    CompositionLocalProvider(LocalPlayerPreview provides true) {
         val playerGlass = rememberLayerBackdrop()
         val coverGlass = rememberLayerBackdrop()
         val playerAndCover = `in`.melo.ui.glass.backdrop.backdrops.rememberCombinedBackdrop(playerGlass, coverGlass)
         Box(Modifier.fillMaxSize().background(theme.playerAreaBackground)) {
             if (artworkGradient) {
                 val backdrop = Modifier.matchParentSize().layerBackdrop(playerGlass)
-                if (settings.playerBackdropStyle == AppSettings.BACKDROP_MESH) PlayerMeshBackdrop(art, backdrop)
-                else PlayerArtworkBackdrop(art, backdrop)
+                PlayerBackdropLayer(look.backdrop, art, backdrop)
             }
             CompositionLocalProvider(LocalPlayerGlassBackdrop provides playerAndCover.takeIf { artworkGradient }) {
                 val palette = playerPalette(artworkGradient)
-                val fullBleed = settings.fullScreenCoverArt
+                val fullBleed = look.fullCover
                 val chromeVeil = if (fullBleed && artworkGradient) Color.Black.copy(alpha = 0.22f) else Color.Transparent
                 val tweaks = remember { FullPlayerLoadingTweaks() }
                 val expanded = { 1f }
@@ -153,6 +150,7 @@ private fun PreviewPlayer(
                             onCast = {},
                             onQueue = {},
                             onMenu = if (settings.showPlayerMenuButton) ({}) else null,
+                            overCover = fullBleed,
                         )
                     },
                 ) { padding ->
@@ -235,9 +233,9 @@ private fun PreviewPlayer(
                                 expansionFractionProvider = expanded,
                                 isPlayingProvider = { moving },
                                 currentSheetState = PlayerSheetState.EXPANDED,
-                                progressActiveColor = palette.onBase,
+                                progressActiveColor = if (`in`.melo.ui.theme.isMaterialDesign()) LocalMaterialTheme.current.primary else palette.onBase,
                                 playerOnBaseColor = palette.onBase,
-                                progressStyle = settings.playerProgressStyle,
+                                progressStyle = `in`.melo.data.preferences.DesignSettings.drawnProgressStyle(settings.playerProgressStyle, settings.designSystem),
                                 allowRealtimeUpdates = true,
                                 isSheetDragGestureActive = false,
                                 loadingTweaks = tweaks,
@@ -282,6 +280,7 @@ private fun PreviewPlayer(
                 }
             }
         }
+    }
     }
 }
 

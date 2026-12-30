@@ -131,7 +131,7 @@ fun MeloScrubber(
     val latestInteractionSource by rememberUpdatedState(interactionSource)
     var touching by remember { mutableStateOf(false) }
     val swell by animateFloatAsState(if (touching) 1f else 0f, MeloMotion.press(), label = "scrubberSwell")
-    val reduceMotion = LocalReducedMotion.current
+    val reduceMotion = LocalReducedMotion.current || `in`.melo.presentation.utils.PerformancePause.BARS in `in`.melo.presentation.utils.LocalPerformancePauses.current
     val glow = style == AppSettings.PROGRESS_GLOW && accents != null
     val wave = style == AppSettings.PROGRESS_WAVE && accents != null
     val styleMotion = rememberStyleMotion(glow, wave, touching, isPlaying, !reduceMotion)
@@ -160,14 +160,26 @@ fun MeloScrubber(
     }
 
     // Playback reports the position a few times a second; tween between reports so the
-    // fill moves continuously, but snap when the jump can't be ordinary playback.
+    // fill moves continuously, but snap when the jump can't be ordinary playback. The fill only
+    // ever moves by whole pixels: a step shorter than one waits, and draws nothing meanwhile.
     val rendered = remember { mutableFloatStateOf(target.value) }
+    val barPx = remember { FloatArray(1) }
     var lastUpdateNanos by remember { mutableLongStateOf(0L) }
     LaunchedEffect(touching, enabled) {
         snapshotFlow { target.value }.collect { next ->
             val start = rendered.floatValue
             val now = System.nanoTime()
-            if (!enabled || touching || abs(start - next) > 0.1f || abs(start - next) <= 0.0001f) {
+            if (!enabled || touching || abs(start - next) > 0.1f || abs(start - next) <= 0.0001f && barPx[0] <= 0f) {
+                rendered.floatValue = next
+                lastUpdateNanos = now
+                return@collect
+            }
+            val pixels = abs(next - start) * barPx[0]
+            if (pixels < 1f && next < 1f) {
+                lastUpdateNanos = now
+                return@collect
+            }
+            if (pixels < 2f) {
                 rendered.floatValue = next
                 lastUpdateNanos = now
                 return@collect
@@ -181,7 +193,8 @@ fun MeloScrubber(
                 val frame = withFrameNanos { it }
                 if (firstFrame == 0L) firstFrame = frame
                 val t = ((frame - firstFrame).toDouble() / durationNanos).toFloat().coerceIn(0f, 1f)
-                rendered.floatValue = start + (next - start) * t
+                val stepped = wholePixels(start + (next - start) * t, barPx[0])
+                if (stepped != rendered.floatValue) rendered.floatValue = stepped
                 if (t >= 1f) break
             }
             rendered.floatValue = next
@@ -189,18 +202,17 @@ fun MeloScrubber(
     }
 
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    // Neo-Brutalism draws its own bar: a chunky pill outlined in ink on a small hard shadow, the
-    // accent up to the playhead and a round paper knob that grows under the finger. The glow and
-    // wave styles aren't offered there, so it is always this one.
+    // Neo-Brutalism draws its own bar, a square one with a block to hold. The glow and wave styles
+    // aren't offered there, so it is always this one.
     val brutal = `in`.melo.ui.theme.isBrutalDesign()
     val brutalScheme = MaterialTheme.colorScheme
     val brutalInk = brutalScheme.outline
     val brutalGround = brutalScheme.surfaceContainer
-    val brutalFill = brutalScheme.primary
+    val hostOnly = brutal && `in`.melo.presentation.components.player.LocalHostHoldsControls.current
     Canvas(
         modifier
             .fillMaxWidth()
-            .height(ScrubberTouchHeight)
+            .height(if (brutal) `in`.melo.presentation.brutal.Brutal.Target else ScrubberTouchHeight)
             .clearAndSetSemantics {
                 if (!semanticsLabel.isNullOrBlank()) contentDescription = semanticsLabel
                 progressBarRangeInfo = ProgressBarRangeInfo(semanticValue.value, 0f..1f, steps = 0)
@@ -261,6 +273,7 @@ fun MeloScrubber(
         if (!isVisible) return@Canvas
         val inset = trackEdgePadding.toPx().coerceIn(0f, size.width / 2f)
         val width = (size.width - inset * 2f).coerceAtLeast(0f)
+        barPx[0] = width
         // While a blend runs the whole bar is the fill, outgoing song and incoming alike, and it
         // is the fill's opacity that carries the mix: brightest on each beat, easing down
         // between them over the unplayed track colour.
@@ -273,15 +286,19 @@ fun MeloScrubber(
                 inset = inset,
                 width = width,
                 position = position,
-                swell = swell,
+                held = touching,
+                hatched = hostOnly,
                 rtl = rtl,
                 ink = brutalInk,
                 ground = brutalGround,
-                fill = if (touching) brutalFill
-                else mixPulse?.let { brutalFill.copy(alpha = it.alpha(brutalFill.alpha)) } ?: brutalFill,
+                fill = if (touching) brutalInk else mixPulse?.let { brutalInk.copy(alpha = it.alpha(1f)) } ?: brutalInk,
             ) { top, height ->
                 mark?.let {
-                    drawTransitionWindow(it, windowAlpha, brutalFill.copy(alpha = 0.5f), inset, width, top, height, mirrored = rtl)
+                    val from = if (rtl) 1f - it.end else it.start
+                    drawRect(
+                        brutalInk.copy(alpha = 0.4f * windowAlpha),
+                        Offset(inset + width * from.coerceIn(0f, 1f), top), Size(width * (it.end - it.start).coerceIn(0f, 1f), height),
+                    )
                 }
             }
             return@Canvas
@@ -322,15 +339,16 @@ fun MeloScrubber(
 }
 
 /**
- * Neo-Brutalism's bar, drawn by [MeloScrubber]: a [BrutalBarHeight] pill on a hard shadow, the
- * [ground] behind the [fill] up to [position], outlined in [ink], and a knob at the playhead that
- * grows by [swell]. [underFill] draws between the ground and the fill (the AutoMix window).
+ * Neo-Brutalism's bar, drawn by [MeloScrubber]: a square track with a heavy line round it, [fill]
+ * up to [position] and a block for a handle, which turns over while it is [held]. A bar only the
+ * host of a room may move is [hatched] past the position. [underFill] draws the AutoMix window.
  */
 private fun DrawScope.drawBrutalBar(
     inset: Float,
     width: Float,
     position: Float,
-    swell: Float,
+    held: Boolean,
+    hatched: Boolean,
     rtl: Boolean,
     ink: Color,
     ground: Color,
@@ -338,39 +356,40 @@ private fun DrawScope.drawBrutalBar(
     underFill: DrawScope.(top: Float, height: Float) -> Unit,
 ) {
     if (width <= 0f) return
+    val line = `in`.melo.ui.theme.BrutalTokens.Heavy.toPx()
     val height = BrutalBarHeight.toPx()
     val top = (size.height - height) / 2f
-    val radius = CornerRadius(height / 2f)
-    val border = `in`.melo.ui.theme.BrutalTokens.Border.toPx()
-    val shadow = `in`.melo.ui.theme.BrutalTokens.ShadowSmall.toPx()
-    drawRoundRect(ink, Offset(inset + shadow, top + shadow), Size(width, height), radius)
-    drawRoundRect(ground, Offset(inset, top), Size(width, height), radius)
-    underFill(top, height)
-    val filled = width * position.coerceIn(0f, 1f)
-    if (filled > 0f) {
-        val left = if (rtl) inset + width - filled else inset
-        clipRect(left = left, right = left + filled) {
-            drawRoundRect(fill, Offset(inset, top), Size(width, height), radius)
+    drawRect(ground, Offset(inset, top), Size(width, height))
+    if (hatched) clipRect(inset, top, inset + width, top + height) {
+        val step = 11.dp.toPx()
+        var x = inset - height
+        while (x < inset + width) {
+            drawLine(ink.copy(alpha = 0.27f), Offset(x, top + height), Offset(x + height, top), 2.dp.toPx())
+            x += step
         }
     }
-    drawRoundRect(
-        ink,
-        Offset(inset + border / 2f, top + border / 2f),
-        Size(width - border, height - border),
-        CornerRadius((height - border) / 2f),
-        style = androidx.compose.ui.graphics.drawscope.Stroke(border),
+    underFill(top, height)
+    val filled = width * position.coerceIn(0f, 1f)
+    drawRect(fill, Offset(if (rtl) inset + width - filled else inset, top), Size(filled, height))
+    drawRect(
+        ink, Offset(inset + line / 2f, top + line / 2f), Size(width - line, height - line),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(line),
     )
-    val knob = (BrutalKnobRadius + (BrutalKnobHeldRadius - BrutalKnobRadius) * swell).toPx()
-    val playhead = if (rtl) inset + width - filled else inset + filled
-    val centre = Offset(playhead.coerceIn(inset + knob, (inset + width - knob).coerceAtLeast(inset + knob)), size.height / 2f)
-    drawCircle(ink, knob, centre + Offset(shadow, shadow))
-    drawCircle(ground, knob, centre)
-    drawCircle(ink, knob - border / 2f, centre, style = androidx.compose.ui.graphics.drawscope.Stroke(border))
+    val handle = Size(BrutalHandleWidth.toPx(), BrutalHandleHeight.toPx())
+    val centre = if (rtl) inset + width - filled else inset + filled
+    val left = (centre - handle.width / 2f).coerceIn(inset, (inset + width - handle.width).coerceAtLeast(inset))
+    val at = Offset(left, (size.height - handle.height) / 2f)
+    drawRect(ink, at, handle)
+    if (!held) drawRect(ground, at + Offset(line, line), Size(handle.width - line * 2f, handle.height - line * 2f))
 }
 
-private val BrutalBarHeight = 12.dp
-private val BrutalKnobRadius = 10.dp
-private val BrutalKnobHeldRadius = 13.dp
+/** [fraction] of a bar [barPx] wide, moved to the pixel it falls in; as it is while the width is unknown. */
+internal fun wholePixels(fraction: Float, barPx: Float): Float =
+    if (barPx <= 0f) fraction else (fraction * barPx).roundToInt() / barPx
+
+private val BrutalBarHeight = 22.dp
+private val BrutalHandleWidth = 12.dp
+private val BrutalHandleHeight = 34.dp
 
 /**
  * What the Glow and Wave styles animate, read only in draw. [flare] is the glow's light
@@ -420,10 +439,10 @@ private fun rememberStyleMotion(glow: Boolean, wave: Boolean, touching: Boolean,
             motion.waveSwell.snapTo(1f)
             return@LaunchedEffect
         }
-        var last = System.nanoTime()
+        // The frame's own time, so each step is as long as the frame it is drawn for.
+        var last = withFrameNanos { it }
         while (isActive) {
-            val dt = withFrameNanos {
-                val now = System.nanoTime()
+            val dt = withFrameNanos { now ->
                 val elapsed = (now - last).coerceIn(0L, 100_000_000L) / 1_000_000_000f
                 last = now
                 elapsed

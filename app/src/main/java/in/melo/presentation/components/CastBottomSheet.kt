@@ -1406,7 +1406,7 @@ private fun CastDeviceRow(
 
     val isActiveDevice = device.isSelected && device.connectionState == MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTED
     // The turning scallop is Material Expressive's; the other themes keep the plain disc.
-    val scallopShape = if (material) RoundedStarShape(sides = 8, curve = 0.10, rotation = 0f) else CircleShape
+    val scallopShape = if (material) RoundedStarShape(sides = 8, curve = 0.10, rotation = 0f) else MeloLayout.PillShape
 
     // Animaciones
     val infiniteRotation = rememberInfiniteTransition(label = "activeDeviceRotation")
@@ -1435,7 +1435,7 @@ private fun CastDeviceRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CircleShape) // Mantenemos el clip circular para el ripple
+            .clip(MeloLayout.PillShape) // Mantenemos el clip circular para el ripple
             .clickable(
                 enabled = true,
                 onClick = when {
@@ -1448,7 +1448,7 @@ private fun CastDeviceRow(
                 }
             ),
         color = containerColor,
-        shape = CircleShape,
+        shape = MeloLayout.PillShape,
         border = rowBorder,
     ) {
         // Usamos Row con IntrinsicSize.Min para que la altura se adapte al contenido de texto
@@ -1478,7 +1478,7 @@ private fun CastDeviceRow(
                         )
                         .background(
                             color = onContainer.copy(alpha = MeloAlpha.Divider),
-                            shape = if (isActiveDevice) scallopShape else CircleShape
+                            shape = if (isActiveDevice) scallopShape else MeloLayout.PillShape
                         )
                 )
 
@@ -1701,8 +1701,7 @@ private fun QuickSettingTile(
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .then(if (brutalInk != null) Modifier.border(`in`.melo.ui.theme.BrutalTokens.Rule, brutalInk, CircleShape) else Modifier)
-                    .clip(CircleShape)
+                    .then(if (brutalInk != null) Modifier.border(`in`.melo.ui.theme.BrutalTokens.Border, brutalInk) else Modifier.clip(CircleShape))
                     .background(iconBoxColor),
                 contentAlignment = Alignment.Center
             ) {
@@ -1739,6 +1738,10 @@ private fun QuickSettingTile(
 
 @Composable
 private fun ScanningPlaceholderList() {
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalRowSkeleton(3)
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         repeat(3) {
             ShimmerBox(
@@ -1760,6 +1763,10 @@ private fun ScanningPlaceholderList() {
 
 @Composable
 private fun ScanningIndicator(isActive: Boolean) {
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        if (isActive) `in`.melo.presentation.brutal.BrutalSpinner(Modifier.size(18.dp)) else Spacer(Modifier.size(18.dp))
+        return
+    }
     val infinite = rememberInfiniteTransition(label = "scanPulse")
     val pulse by infinite.animateFloat(
         initialValue = 0.6f,

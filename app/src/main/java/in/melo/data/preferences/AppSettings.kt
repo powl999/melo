@@ -14,13 +14,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Every user-facing preference of the app. Never holds account material. */
 data class AppSettings(
     val themeMode: String = THEME_DARK,
     /**
-     * The design language: [DESIGN_MELO] (melo's own look), [DESIGN_MATERIAL] (Material 3 /
+     * The design language: [DESIGN_MELO] (melo's own look), [DESIGN_APPLE] (Melo's layouts without
+     * its gradients, which the Apple Quick Theme turns on), [DESIGN_MATERIAL] (Material 3 /
      * Material You, which the Google Quick Theme turns on) or [DESIGN_BRUTAL] (Neo-Brutalism, which
      * the Neo-Brutalism Quick Theme turns on). See [`in`.melo.ui.theme.MeloDesign].
      */
@@ -30,12 +32,46 @@ data class AppSettings(
     val disableBlur: Boolean = false,
     /** Soft colour from the playing song drifting behind the main pages. */
     val ambientBackground: Boolean = true,
+    /** Whether that colour comes to rest ([AMBIENT_SETTLES]) or never stops drifting ([AMBIENT_MOVING]). */
+    val ambientMotion: String = AMBIENT_SETTLES,
+    /** The refresh rate asked of the screen, one of [SCREEN_SPEEDS]. */
+    val screenSpeed: String = SCREEN_SPEED_AUTO,
+    /** Whether Melo rests what is heavy to draw: [PERFORMANCE_OFF], [PERFORMANCE_AUTO] or [PERFORMANCE_ON]. */
+    val performanceMode: String = PERFORMANCE_AUTO,
+    /** What goes on all the same while it does, by the keys of PerformancePause. */
+    val performanceKeeps: Set<String> = emptySet(),
     val playerTheme: String = ThemePreference.GLOBAL,
     val playerArtworkGradient: Boolean = true,
     /** Album, playlist and artist pages are painted in their cover's colours. */
     val detailPageTint: Boolean = true,
     /** The portrait player runs the cover to its edges, dissolving into the backdrop, instead of a square card. */
     val fullScreenCoverArt: Boolean = true,
+    /** The phone's clock, signal and battery go away while the player fills the screen, in every look. */
+    val playerHideStatusBar: Boolean = true,
+    /** The player stands over the phone's lock screen while music plays. Needs the phone's permission. */
+    val lockScreen: Boolean = false,
+    /** It stays for a while after pausing too. */
+    val lockScreenWhenPaused: Boolean = false,
+    /** Its look and parts. "auto" leaves a choice to the app's theme or to the look; see LockScreenLook. */
+    val lockScreenFace: String = "auto",
+    val lockScreenClock: String = "auto",
+    val lockScreenClockFont: String = "face",
+    val lockScreenClockColour: String = "plain",
+    val lockScreenDate: Boolean = true,
+    val lockScreenArt: String = "auto",
+    val lockScreenAnimated: Boolean = true,
+    val lockScreenLeft: String = "torch",
+    val lockScreenRight: String = "open",
+    /** The song's name, cover and lyrics stay off it: only the clock and the controls show. */
+    val lockScreenHideDetails: Boolean = false,
+    /** The screen stays lit for a while with it open. */
+    val lockScreenKeepOn: Boolean = false,
+    /** The Google theme's player wears the cover's colours. Its own setting, so the other looks keep theirs. */
+    val materialPlayerSongColours: Boolean = true,
+    /** The Google theme's portrait player runs the cover to its edges instead of a rounded card. */
+    val materialPlayerFullCover: Boolean = false,
+    /** Neo-Brutalism's player page takes the cover's colour instead of its own yellow or night page. Its own setting too. */
+    val brutalPlayerSongColours: Boolean = false,
     /** The next cover dissolves in over the last when the track changes, instead of sliding in. */
     val albumCoverMix: Boolean = true,
     /** Album and playlist pages show the whole cover as a full-width square instead of a cropped banner. */
@@ -149,6 +185,8 @@ data class AppSettings(
     val streamingQualityMobile: String = "high",
     val downloadQualityWifi: String = "high",
     val downloadQualityMobile: String = "high",
+    /** Songs are copied to the phone's Music folder as their downloads finish. */
+    val saveDownloadsToMusic: Boolean = false,
     /** Loudness normalization of Spotify and YouTube Music tracks from the loudness each service publishes. */
     val audioNormalization: Boolean = false,
     /** [`in`.melo.data.settings.OutputPcmMode] name: the PCM format asked of Android where the route can take it. */
@@ -171,6 +209,13 @@ data class AppSettings(
     val crossfadeSeconds: Int = 0,
     /** AutoMix: transitions timed and shaped from each track's beats, energy and vocals. */
     val automixEnabled: Boolean = false,
+    /** How fast music plays, and podcasts and audiobooks, in hundredths; see [speedOf]. */
+    val musicSpeed: Int = SPEED_NORMAL,
+    val podcastSpeed: Int = SPEED_NORMAL,
+    /** The shows with a speed of their own, the one changed last at the end. */
+    val showSpeeds: Map<String, Int> = emptyMap(),
+    /** Leaves long quiet parts out, where the output can. */
+    val skipSilence: Boolean = false,
     /** [`in`.melo.data.settings.AutomixPerformanceMode] name: how much CPU analysis may use. */
     val automixPerformance: String = "BALANCED",
     /** The ⋮ button at the top right of the full player. */
@@ -217,6 +262,25 @@ data class AppSettings(
     val lyricsTranslationLanguage: String = "",
     /** Translates each song's lyrics as soon as they show, without asking from the lyrics menu. */
     val autoTranslateLyrics: Boolean = false,
+    /** The size of the lyrics' words, in hundredths of their own: [LYRICS_TEXT_MIN] to [LYRICS_TEXT_MAX] in tens. */
+    val lyricsTextScale: Int = 100,
+    /** The room round the lyrics' lines, one of [LYRICS_SPACINGS]. */
+    val lyricsSpacing: String = LYRICS_SPACING_NORMAL,
+    /** Whether the lines not being sung are softened, and by how much. */
+    val lyricsBlur: Boolean = true,
+    val lyricsBlurStrength: Float = 2.5f,
+    /** Latin letters for lyrics in another script: a [`in`.melo.data.lyrics.latin.LatinLyricsMode] key. */
+    val lyricsLatin: String = "off",
+    /** Shows the line being sung, and its translation or the next line, in Android Auto's now-playing card. */
+    val carLyrics: Boolean = false,
+    /** The tabs along the top of a car's screen, in order: [CarTab] keys. */
+    val carTabs: String = CarTab.DEFAULT,
+    /** The buttons beside the playback controls in a car, in order: [CarButton] keys. */
+    val carButtons: String = CarButton.DEFAULT,
+    /** A held Next or Previous in a car seeks through the song. */
+    val carHoldToSeek: Boolean = false,
+    /** Bluetooth devices marked as a car: the screen stays on in Melo while music plays through one. */
+    val screenOnCars: List<String> = emptyList(),
     /** Puts the song title on the bold line of the card instead of the artist. */
     val discordUseDetails: Boolean = true,
     val discordShowAudioQuality: Boolean = true,
@@ -240,9 +304,18 @@ data class AppSettings(
     fun toJson(): JSONObject = JSONObject()
         .put("themeMode", themeMode).put("designSystem", designSystem).put("language", language)
         .put("disableBlur", disableBlur).put("ambientBackground", ambientBackground).put("playerTheme", playerTheme)
+        .put("ambientMotion", ambientMotion).put("screenSpeed", screenSpeed)
+        .put("performanceMode", performanceMode).put("performanceKeeps", performanceKeeps.sorted().joinToString(","))
         .put("playerArtworkGradient", playerArtworkGradient)
         .put("detailPageTint", detailPageTint)
-        .put("fullScreenCoverArt", fullScreenCoverArt).put("albumCoverMix", albumCoverMix)
+        .put("fullScreenCoverArt", fullScreenCoverArt).put("playerHideStatusBar", playerHideStatusBar)
+        .put("lockScreen", lockScreen).put("lockScreenWhenPaused", lockScreenWhenPaused)
+        .put("lockScreenFace", lockScreenFace).put("lockScreenClock", lockScreenClock).put("lockScreenClockFont", lockScreenClockFont)
+        .put("lockScreenClockColour", lockScreenClockColour).put("lockScreenDate", lockScreenDate).put("lockScreenArt", lockScreenArt)
+        .put("lockScreenAnimated", lockScreenAnimated).put("lockScreenLeft", lockScreenLeft).put("lockScreenRight", lockScreenRight)
+        .put("lockScreenHideDetails", lockScreenHideDetails).put("lockScreenKeepOn", lockScreenKeepOn).put("albumCoverMix", albumCoverMix)
+        .put("materialPlayerSongColours", materialPlayerSongColours).put("materialPlayerFullCover", materialPlayerFullCover)
+        .put("brutalPlayerSongColours", brutalPlayerSongColours)
         .put("directSourceStream", directSourceStream).put("addonLengthToleranceSec", addonLengthToleranceSec)
         .put("losslessUpgrade", losslessUpgrade).put("jioSaavn", jioSaavn)
         .put("playerBackdropStyle", playerBackdropStyle).put("playerProgressStyle", playerProgressStyle)
@@ -253,7 +326,7 @@ data class AppSettings(
         .put("foldMiniPlayer", foldMiniPlayer)
         .put("sidePlayer", sidePlayer).put("sidePlayerFullScreen", sidePlayerFullScreen)
         .put("immersiveLyrics", immersiveLyrics)
-        .put("immersiveLyricsTimeoutMs", immersiveLyricsTimeoutMs).put("lyricsProviders", lyricsProviders)
+        .put("immersiveLyricsTimeoutMs", immersiveLyricsTimeoutMs).put("lyricsProviders", lyricsProviders).put("lyricsProvidersKnown", LYRICS_PROVIDERS_KNOWN)
         .put("defaultTab", defaultTab)
         .put("navTabOrder", navTabOrder).put("hiddenNavTabs", hiddenNavTabs)
         .put("podcastsEnabled", podcastsEnabled).put("audiobooksEnabled", audiobooksEnabled).put("keepPlayingInBackground", keepPlayingInBackground)
@@ -279,12 +352,14 @@ data class AppSettings(
         .put("albumActions", albumActions).put("playlistActions", playlistActions)
         .put("swipeRight", swipeRight).put("swipeLeft", swipeLeft)
         .put("streamingQualityWifi", streamingQualityWifi).put("streamingQualityMobile", streamingQualityMobile)
-        .put("downloadQualityWifi", downloadQualityWifi).put("downloadQualityMobile", downloadQualityMobile).put("audioNormalization", audioNormalization)
+        .put("downloadQualityWifi", downloadQualityWifi).put("downloadQualityMobile", downloadQualityMobile).put("saveDownloadsToMusic", saveDownloadsToMusic).put("audioNormalization", audioNormalization)
         .put("outputPcmMode", outputPcmMode).put("preferUsbDac", preferUsbDac)
         .put("bitPerfectMode", bitPerfectMode).put("usbAllowFixedVolume", usbAllowFixedVolume).put("convertForLimitedDac", convertForLimitedDac)
         .put("animatedCanvas", animatedCanvas).put("canvasOverCellular", canvasOverCellular)
         .put("preferredCanvas", preferredCanvas)
         .put("crossfadeSeconds", crossfadeSeconds).put("automixEnabled", automixEnabled)
+        .put("musicSpeed", musicSpeed).put("podcastSpeed", podcastSpeed).put("skipSilence", skipSilence)
+        .put("showSpeeds", JSONArray().apply { showSpeeds.forEach { (show, speed) -> put(JSONObject().put("show", show).put("speed", speed)) } })
         .put("automixPerformance", automixPerformance)
         .put("showPlayerMenuButton", showPlayerMenuButton).put("miniPlayerSwipe", miniPlayerSwipe)
         .put("showSearchSources", showSearchSources)
@@ -298,6 +373,11 @@ data class AppSettings(
         .put("scrobblePrimaryArtistOnly", scrobblePrimaryArtistOnly).put("statsGenres", statsGenres).put("fasterSkips", fasterSkips)
         .put("lyricsTranslationLanguage", lyricsTranslationLanguage)
         .put("autoTranslateLyrics", autoTranslateLyrics)
+        .put("lyricsLatin", lyricsLatin)
+        .put("lyricsTextScale", lyricsTextScale).put("lyricsSpacing", lyricsSpacing)
+        .put("lyricsBlur", lyricsBlur).put("lyricsBlurStrength", lyricsBlurStrength.toDouble())
+        .put("carLyrics", carLyrics).put("carTabs", carTabs).put("carButtons", carButtons)
+        .put("carHoldToSeek", carHoldToSeek).put("screenOnCars", org.json.JSONArray(screenOnCars))
         .put("discordRpcEnabled", discordRpcEnabled).put("discordUseDetails", discordUseDetails)
         .put("discordShowAudioQuality", discordShowAudioQuality).put("discordAdvancedMode", discordAdvancedMode)
         .put("discordStatus", discordStatus).put("discordActivityType", discordActivityType)
@@ -305,6 +385,8 @@ data class AppSettings(
         .put("discordButton1Text", discordButton1Text).put("discordButton1Visible", discordButton1Visible)
         .put("discordButton2Text", discordButton2Text).put("discordButton2Visible", discordButton2Visible)
         .put("discordInfoDismissed", discordInfoDismissed)
+        // Saved since the Apple look became a design of its own; see QuickThemes.withAppleDesign.
+        .put(APPLE_DESIGN_KNOWN, true)
 
     companion object {
         const val THEME_SYSTEM = "system"
@@ -314,12 +396,25 @@ data class AppSettings(
         const val THEME_VIBRANT = "vibrant"
         /** melo's own look. */
         const val DESIGN_MELO = "melo"
+        /** Melo's layouts on plain pages, with one muted shade of the cover behind the player. */
+        const val DESIGN_APPLE = "apple"
         /** Material 3 / Material You. */
         const val DESIGN_MATERIAL = "material"
         /** Neo-Brutalism: thick ink borders, hard shadows, loud accents on off-white paper. */
         const val DESIGN_BRUTAL = "brutal"
         /** Every design a saved setting may name; anything else reads as [DESIGN_MELO]. */
-        val DESIGNS = setOf(DESIGN_MELO, DESIGN_MATERIAL, DESIGN_BRUTAL)
+        val DESIGNS = setOf(DESIGN_MELO, DESIGN_APPLE, DESIGN_MATERIAL, DESIGN_BRUTAL)
+        private const val APPLE_DESIGN_KNOWN = "appleDesignKnown"
+        const val AMBIENT_SETTLES = "settles"
+        const val AMBIENT_MOVING = "moving"
+        const val SCREEN_SPEED_AUTO = "auto"
+        const val SCREEN_SPEED_HIGHEST = "highest"
+        const val SCREEN_SPEED_90 = "90"
+        const val SCREEN_SPEED_60 = "60"
+        const val PERFORMANCE_OFF = "off"
+        const val PERFORMANCE_AUTO = "auto"
+        const val PERFORMANCE_ON = "on"
+        val SCREEN_SPEEDS = setOf(SCREEN_SPEED_AUTO, SCREEN_SPEED_HIGHEST, SCREEN_SPEED_90, SCREEN_SPEED_60)
         const val LANGUAGE_SYSTEM = "system"
         const val TAB_HOME = "home"
         const val TAB_EXPLORE = "explore"
@@ -353,17 +448,50 @@ data class AppSettings(
             val d = AppSettings()
             val savedPreloadTracks = if (json.optBoolean("preloadEntireQueue", false)) 10
                 else json.optInt("preloadTracks", d.preloadTracks)
-            return AppSettings(
+            val read = AppSettings(
                 themeMode = json.optString("themeMode", d.themeMode),
                 designSystem = json.optString("designSystem", d.designSystem)
                     .takeIf { it in DESIGNS } ?: d.designSystem,
                 language = json.optString("language", d.language),
                 disableBlur = json.optBoolean("disableBlur", d.disableBlur),
                 ambientBackground = json.optBoolean("ambientBackground", d.ambientBackground),
+                ambientMotion = json.optString("ambientMotion", d.ambientMotion)
+                    .takeIf { it == AMBIENT_SETTLES || it == AMBIENT_MOVING } ?: d.ambientMotion,
+                screenSpeed = json.optString("screenSpeed", d.screenSpeed)
+                    .takeIf { it in SCREEN_SPEEDS } ?: d.screenSpeed,
+                performanceMode = json.optString("performanceMode", d.performanceMode)
+                    .takeIf { it == PERFORMANCE_OFF || it == PERFORMANCE_AUTO || it == PERFORMANCE_ON } ?: d.performanceMode,
+                performanceKeeps = json.optString("performanceKeeps", "").split(',').filterTo(LinkedHashSet()) { it.isNotBlank() },
                 playerTheme = json.optString("playerTheme", d.playerTheme),
                 playerArtworkGradient = json.optBoolean("playerArtworkGradient", d.playerArtworkGradient),
                 detailPageTint = json.optBoolean("detailPageTint", d.detailPageTint),
                 fullScreenCoverArt = json.optBoolean("fullScreenCoverArt", d.fullScreenCoverArt),
+                playerHideStatusBar = json.optBoolean("playerHideStatusBar", d.playerHideStatusBar),
+                lockScreen = json.optBoolean("lockScreen", d.lockScreen),
+                lockScreenWhenPaused = json.optBoolean("lockScreenWhenPaused", d.lockScreenWhenPaused),
+                lockScreenFace = json.optString("lockScreenFace", d.lockScreenFace),
+                lockScreenClock = json.optString("lockScreenClock", d.lockScreenClock),
+                lockScreenClockFont = json.optString("lockScreenClockFont", d.lockScreenClockFont),
+                lockScreenClockColour = json.optString("lockScreenClockColour", d.lockScreenClockColour),
+                lockScreenDate = json.optBoolean("lockScreenDate", d.lockScreenDate),
+                lockScreenArt = json.optString("lockScreenArt", d.lockScreenArt),
+                lockScreenAnimated = json.optBoolean("lockScreenAnimated", d.lockScreenAnimated),
+                lockScreenLeft = json.optString("lockScreenLeft", d.lockScreenLeft),
+                lockScreenRight = json.optString("lockScreenRight", d.lockScreenRight),
+                lockScreenHideDetails = json.optBoolean("lockScreenHideDetails", d.lockScreenHideDetails),
+                lockScreenKeepOn = json.optBoolean("lockScreenKeepOn", d.lockScreenKeepOn),
+                // Never saved: on for anyone whose player takes the cover's colours now, either way.
+                materialPlayerSongColours = json.optBoolean(
+                    "materialPlayerSongColours",
+                    json.optBoolean("playerArtworkGradient", d.playerArtworkGradient) ||
+                        json.optString("playerTheme", d.playerTheme) == ThemePreference.ALBUM_ART,
+                ),
+                materialPlayerFullCover = json.optBoolean("materialPlayerFullCover", d.materialPlayerFullCover),
+                // Never saved: what this look's player did until now, which followed the other looks' choice.
+                brutalPlayerSongColours = json.optBoolean(
+                    "brutalPlayerSongColours",
+                    json.optString("playerTheme", d.playerTheme) == ThemePreference.ALBUM_ART,
+                ),
                 albumCoverMix = json.optBoolean("albumCoverMix", d.albumCoverMix),
                 directSourceStream = json.optBoolean("directSourceStream", d.directSourceStream),
                 addonLengthToleranceSec = json.optInt("addonLengthToleranceSec", d.addonLengthToleranceSec).coerceIn(1, 15),
@@ -389,7 +517,10 @@ data class AppSettings(
                 immersiveLyrics = json.optBoolean("immersiveLyrics", d.immersiveLyrics),
                 immersiveLyricsTimeoutMs = json.optLong("immersiveLyricsTimeoutMs", d.immersiveLyricsTimeoutMs),
                 // Before there were several providers, one switch turned LRCLIB off; keep that choice as "none".
-                lyricsProviders = if (json.has("lyricsProviders")) json.optString("lyricsProviders")
+                // Someone who left all six of the first providers on also gets the ones added since; any other choice stays as it is.
+                lyricsProviders = if (json.has("lyricsProviders")) json.optString("lyricsProviders").let { saved ->
+                        if (json.optInt("lyricsProvidersKnown") < LYRICS_PROVIDERS_KNOWN && saved.split(',').containsAll(FIRST_LYRICS_PROVIDERS)) d.lyricsProviders else saved
+                    }
                     else if (json.optBoolean("lyricsFallback", true)) d.lyricsProviders else "",
                 defaultTab = json.optString("defaultTab", d.defaultTab),
                 navTabOrder = json.optString("navTabOrder", d.navTabOrder),
@@ -444,6 +575,7 @@ data class AppSettings(
                 streamingQualityMobile = json.optString("streamingQualityMobile", d.streamingQualityMobile),
                 downloadQualityWifi = json.optString("downloadQualityWifi", d.downloadQualityWifi),
                 downloadQualityMobile = json.optString("downloadQualityMobile", d.downloadQualityMobile),
+                saveDownloadsToMusic = json.optBoolean("saveDownloadsToMusic", d.saveDownloadsToMusic),
                 audioNormalization = json.optBoolean("audioNormalization", d.audioNormalization),
                 outputPcmMode = `in`.melo.data.settings.OutputPcmMode.of(json.optString("outputPcmMode", d.outputPcmMode)).name,
                 preferUsbDac = json.optBoolean("preferUsbDac", d.preferUsbDac),
@@ -456,6 +588,14 @@ data class AppSettings(
                     .takeIf { it in setOf(CANVAS_APPLE, CANVAS_SPOTIFY) } ?: d.preferredCanvas,
                 crossfadeSeconds = json.optInt("crossfadeSeconds", d.crossfadeSeconds).coerceIn(0, 12),
                 automixEnabled = json.optBoolean("automixEnabled", d.automixEnabled),
+                musicSpeed = speedStep(json.optInt("musicSpeed", d.musicSpeed).toFloat(), false),
+                podcastSpeed = speedStep(json.optInt("podcastSpeed", d.podcastSpeed).toFloat(), true),
+                skipSilence = json.optBoolean("skipSilence", d.skipSilence),
+                showSpeeds = json.optJSONArray("showSpeeds")?.let { shows ->
+                    (0 until shows.length()).mapNotNull { shows.optJSONObject(it) }
+                        .filter { it.optString("show").isNotBlank() }
+                        .associate { it.getString("show") to speedStep(it.optInt("speed", SPEED_NORMAL).toFloat(), true) }
+                } ?: d.showSpeeds,
                 automixPerformance = json.optString("automixPerformance", d.automixPerformance),
                 showPlayerMenuButton = json.optBoolean("showPlayerMenuButton", d.showPlayerMenuButton),
                 miniPlayerSwipe = json.optString("miniPlayerSwipe", d.miniPlayerSwipe)
@@ -479,6 +619,19 @@ data class AppSettings(
                 fasterSkips = json.optBoolean("fasterSkips", d.fasterSkips),
                 lyricsTranslationLanguage = json.optString("lyricsTranslationLanguage", d.lyricsTranslationLanguage),
                 autoTranslateLyrics = json.optBoolean("autoTranslateLyrics", d.autoTranslateLyrics),
+                lyricsLatin = json.optString("lyricsLatin", d.lyricsLatin),
+                lyricsTextScale = lyricsTextStep(json.optInt("lyricsTextScale", d.lyricsTextScale).toFloat()),
+                lyricsSpacing = json.optString("lyricsSpacing", d.lyricsSpacing).takeIf { it in LYRICS_SPACINGS } ?: d.lyricsSpacing,
+                lyricsBlur = json.optBoolean("lyricsBlur", d.lyricsBlur),
+                lyricsBlurStrength = json.optDouble("lyricsBlurStrength", d.lyricsBlurStrength.toDouble()).toFloat()
+                    .takeIf { it.isFinite() }?.coerceIn(0f, 10f) ?: d.lyricsBlurStrength,
+                carLyrics = json.optBoolean("carLyrics", d.carLyrics),
+                carTabs = json.optString("carTabs", d.carTabs),
+                carButtons = json.optString("carButtons", d.carButtons),
+                carHoldToSeek = json.optBoolean("carHoldToSeek", d.carHoldToSeek),
+                screenOnCars = json.optJSONArray("screenOnCars")?.let { names ->
+                    (0 until names.length()).map(names::optString).filter(String::isNotBlank)
+                } ?: d.screenOnCars,
                 discordUseDetails = json.optBoolean("discordUseDetails", d.discordUseDetails),
                 discordShowAudioQuality = json.optBoolean("discordShowAudioQuality", d.discordShowAudioQuality),
                 discordAdvancedMode = json.optBoolean("discordAdvancedMode", d.discordAdvancedMode),
@@ -493,6 +646,7 @@ data class AppSettings(
                 discordButton2Visible = json.optBoolean("discordButton2Visible", d.discordButton2Visible),
                 discordInfoDismissed = json.optBoolean("discordInfoDismissed", d.discordInfoDismissed),
             )
+            return if (json.optBoolean(APPLE_DESIGN_KNOWN, false)) read else QuickThemes.withAppleDesign(read)
         }
     }
 }
@@ -520,6 +674,10 @@ class SettingsStore private constructor(context: Context) {
         }
     }
 }
+
+/** Raised when lyrics providers are added, so that settings saved before can take them on once. */
+private const val LYRICS_PROVIDERS_KNOWN = 2
+private val FIRST_LYRICS_PROVIDERS = listOf("lrcred", "betterlyrics", "lyricsplus", "unison", "lrclib", "kugou")
 
 /** The enabled lyrics providers, in their default order. */
 fun AppSettings.lyricsProviderList(): List<`in`.melo.data.repository.LyricsProvider> {

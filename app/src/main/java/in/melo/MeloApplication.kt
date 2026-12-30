@@ -16,6 +16,9 @@ import `in`.melo.data.NetworkMonitor
 import `in`.melo.data.UsageAnalytics
 import `in`.melo.data.preferences.SettingsStore
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MeloApplication : Application(), ImageLoaderFactory {
     @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -28,16 +31,20 @@ class MeloApplication : Application(), ImageLoaderFactory {
         val analyticsEnabled = SettingsStore.get(this).settings.value.analyticsEnabled
         `in`.melo.data.CrashReporting.setEnabled(SettingsStore.get(this).settings.value.crashReportsEnabled)
         `in`.melo.data.MeloTelemetry.initialize(this)
+        CoroutineScope(Dispatchers.IO).launch { runCatching { `in`.melo.data.preferences.OldLyricsBlur.move(this@MeloApplication) } }
         `in`.melo.together.Together.init(this)
+        `in`.melo.data.sources.SourcePicks.init(this)
         UsageAnalytics.setEnabled(this, analyticsEnabled)
         `in`.melo.data.diagnostics.DiagnosticLog.init(this)
         `in`.melo.data.diagnostics.DiagnosticLog.catchCrashes()
-        `in`.melo.data.diagnostics.DiagnosticLog.recordPastExits(this)
+        // Asks the system about earlier runs; the log takes the answer whenever it comes.
+        CoroutineScope(Dispatchers.IO).launch { `in`.melo.data.diagnostics.DiagnosticLog.recordPastExits(this@MeloApplication) }
         NetworkMonitor.start(this)
         `in`.melo.utils.Formats.init(this)
         `in`.melo.data.settings.MixSettings.bind(this)
         `in`.melo.playback.smart.AutomixModels.install(this)
         `in`.melo.data.scrobbling.ScrobbleRetry.install(this)
+        `in`.melo.data.lyrics.latin.JapaneseDictionary.install(this)
         `in`.melo.data.lyrics.LyricsTranslation.cacheDir = cacheDir
         `in`.melo.data.youtube.YouTubeMusic.init(this)
         `in`.melo.data.youtube.TrackMatcher.init(this)

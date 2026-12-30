@@ -73,6 +73,33 @@ class YouTubeBylineTest {
     }
 
     @Test
+    fun aQueueRowWithASongAndItsVideoIsTheSong() {
+        fun half(id: String, length: String, type: String) = JSONObject().put("playlistPanelVideoRenderer", JSONObject()
+            .put("videoId", id)
+            .put("title", JSONObject().put("runs", runs("Track")))
+            .put("longBylineText", JSONObject().put("runs", runs("Singer")))
+            .put("lengthText", JSONObject().put("simpleText", length))
+            .put("navigationEndpoint", JSONObject().put("watchEndpoint", JSONObject().put("watchEndpointMusicSupportedConfigs",
+                JSONObject().put("watchEndpointMusicConfig", JSONObject().put("musicVideoType", type))))))
+        fun pair(first: JSONObject, second: JSONObject) = JSONObject().put("playlistPanelVideoWrapperRenderer", JSONObject()
+            .put("primaryRenderer", first)
+            .put("counterpart", JSONArray().put(JSONObject().put("counterpartRenderer", second))))
+        val song = half("song", "3:44", "MUSIC_VIDEO_TYPE_ATV")
+        val video = half("video", "3:55", "MUSIC_VIDEO_TYPE_OMV")
+        for (row in listOf(pair(video, song), pair(song, video))) {
+            val only = YouTubePages.watchQueueRows(JSONObject().put("contents", JSONArray().put(row))).single()
+            assertEquals("song", only.youTubeVideoId)
+            assertEquals(224_000, only.durationMs)
+        }
+        // A track that exists only as a video still plays.
+        val alone = YouTubePages.watchQueueRows(JSONObject().put("contents", JSONArray().put(video))).single()
+        assertEquals("video", alone.youTubeVideoId)
+        assertEquals(true, alone.isVideo)
+        // A radio that begins on the song needs no other seed.
+        assertEquals(null, YouTubePages.songBehindRadio(JSONObject().put("contents", JSONArray().put(song)), "song"))
+    }
+
+    @Test
     fun listRowsNeverTakeALikeCountForTheArtist() {
         val title = JSONObject().put("text", "Take Me to Your Heart")
             .put("navigationEndpoint", JSONObject().put("watchEndpoint", JSONObject().put("videoId", "abc123")))

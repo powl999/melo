@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Car settings, and what Melo shows on a car's screen. -->
+<resources>
+    <string name="settings_car_title">Auto</string>
+    <string name="settings_car_subtitle">Schede e pulsanti di Android Auto e lo schermo in un’auto con Bluetooth</string>
+    <string name="settings_car_tabs_section">Schede in auto</string>
+    <string name="settings_car_tabs_footer">Un’auto mostra fino a quattro schede. Per aggiungerne una, disattivane prima un’altra. Tutto ciò che non ha una scheda è in Libreria.</string>
+    <string name="settings_car_tab_shown">Sullo schermo dell’auto</string>
+    <string name="settings_car_tab_hidden">Non sullo schermo dell’auto</string>
+    <string name="settings_car_tab_in_library">In Libreria</string>
+    <string name="settings_car_tab_library_hidden">Disattivata. Gli elenchi senza scheda non si possono aprire in auto</string>
+    <string name="settings_car_tab_unavailable">Disattivato in Layout</string>
+    <string name="settings_car_buttons_section">Pulsanti in auto</string>
+    <string name="settings_car_buttons_footer">Accanto ai comandi di riproduzione, in quest’ordine. La notifica del player sul telefono usa gli stessi pulsanti.</string>
+    <string name="settings_car_button_shown">Visibile</string>
+    <string name="settings_car_button_hidden">Nascosto</string>
+    <string name="settings_car_driving_section">Alla guida</string>
+    <string name="settings_car_hold_title">Tieni premuto per scorrere</string>
+    <string name="settings_car_hold_subtitle">Con Android Auto, tieni premuto Successivo o Precedente per spostarti nel brano. Due pressioni rapide valgono come una pressione lunga: per saltare due brani fai una pausa tra l’una e l’altra</string>
+    <string name="settings_car_screen_section">Tieni acceso lo schermo</string>
+    <string name="settings_car_screen_footer">Per un’auto senza Android Auto. Lo schermo resta acceso mentre la musica passa da un dispositivo scelto e Melo è aperto.</string>
+    <string name="settings_car_screen_connected">Connesso</string>
+    <string name="settings_car_screen_away">Non connesso</string>
+    <string name="settings_car_screen_none_title">Nessun dispositivo Bluetooth</string>
+    <string name="settings_car_screen_none_subtitle">Collega il telefono all’auto, poi sceglila qui</string>
+    <string name="car_button_like">Mi piace</string>
+    <string name="car_button_shuffle">Casuale</string>
+    <string name="car_button_repeat">Ripeti</string>
+    <string name="car_button_lyrics">Testo</string>
+    <string name="car_skip_back">Indietro di 10 secondi</string>
+    <string name="car_skip_ahead">Avanti di 30 secondi</string>
+    <string name="car_lyrics_on">Testo attivo</string>
+    <string name="car_lyrics_off">Testo disattivato</string>
+    <string name="auto_empty_podcasts">Impossibile caricare i podcast. Controlla la connessione.</string>
+    <string name="auto_empty_audiobooks">Impossibile caricare gli audiolibri. Controlla la connessione.</string>
+</resources>

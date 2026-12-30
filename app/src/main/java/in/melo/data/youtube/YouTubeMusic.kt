@@ -96,7 +96,7 @@ object YouTubeMusic {
 
     // Catalogue ----------------------------------------------------------------------------------
 
-    /** Songs first, then official uploads of artists the songs already show, as YouTube Music does. */
+    /** Songs first, then official uploads of artists the songs already show. */
     fun search(query: String): YouTubePage {
         val songs = musicRequest("search", JSONObject().put("query", query).put("params", SONGS_FILTER))
         val videos = runCatching { musicRequest("search", JSONObject().put("query", query).put("params", VIDEOS_FILTER)) }.getOrNull()
@@ -119,19 +119,19 @@ object YouTubeMusic {
     /** The Videos filter alone, with its continuation: every row is a music video or an upload. */
     fun searchVideosPage(query: String): YouTubePage {
         val videos = musicRequest("search", JSONObject().put("query", query).put("params", VIDEOS_FILTER))
-        return YouTubePage(parseSearchTrackRows(videos).map { it.copy(isVideo = true) }.distinctBy(Music::id), findContinuation(videos, preferShelf = false))
+        return YouTubePage(parseSearchTrackRows(videos).map { it.copy(isVideo = true, playAsVideo = true) }.distinctBy(Music::id), findContinuation(videos, preferShelf = false))
     }
 
     fun searchVideosMore(token: String): YouTubePage {
         val response = musicRequest("search", JSONObject().put("continuation", token))
-        return YouTubePage(parseSearchTrackRows(response).map { it.copy(isVideo = true) }.distinctBy(Music::id), findContinuation(response, preferShelf = false))
+        return YouTubePage(parseSearchTrackRows(response).map { it.copy(isVideo = true, playAsVideo = true) }.distinctBy(Music::id), findContinuation(response, preferShelf = false))
     }
 
     internal fun searchVideos(query: String): List<Music> =
-        parseTrackRows(musicRequest("search", JSONObject().put("query", query).put("params", VIDEOS_FILTER)))
+        parseSearchTrackRows(musicRequest("search", JSONObject().put("query", query).put("params", VIDEOS_FILTER)))
 
     internal fun searchSongs(query: String): List<Music> =
-        parseTrackRows(musicRequest("search", JSONObject().put("query", query).put("params", SONGS_FILTER)))
+        parseSearchTrackRows(musicRequest("search", JSONObject().put("query", query).put("params", SONGS_FILTER)))
 
     /** Every track of a public playlist, following its continuations. */
     fun playlist(playlistId: String, limit: Int = MAX_PLAYLIST_TRACKS): YouTubePlaylist {
@@ -181,7 +181,6 @@ object YouTubeMusic {
     internal fun watchQueue(
         target: YouTubeWatchTarget,
         limit: Int = MAX_PLAYLIST_TRACKS,
-        preferAudio: Boolean = false,
     ): List<Music> {
         val bareId = target.playlistId.removePrefix("VL")
         val ids = listOf(target.playlistId, bareId, "VL$bareId").distinct()
@@ -191,13 +190,17 @@ object YouTubeMusic {
                 target.params?.let { put("params", it) }
             }
             val first = musicRequest("next", body)
-            val tracks = ArrayList(YouTubePages.watchQueueRows(first, preferAudio))
+            // The song behind a video seed; its own radio begins on a song, so this turns once.
+            if (bareId == RADIO_PREFIX + target.videoId) YouTubePages.songBehindRadio(first, target.videoId)?.let { song ->
+                return watchQueue(YouTubeWatchTarget(RADIO_PREFIX + song, song, target.params), limit)
+            }
+            val tracks = ArrayList(YouTubePages.watchQueueRows(first))
             val seen = HashSet<String>()
             var token = findContinuation(first, preferShelf = false)
             var pages = 0
             while (token != null && tracks.size < limit && seen.add(token) && pages++ < MAX_QUEUE_PAGES) {
                 val page = musicRequest("next", JSONObject().put("continuation", token))
-                val rows = YouTubePages.watchQueueRows(page, preferAudio)
+                val rows = YouTubePages.watchQueueRows(page)
                 if (rows.isEmpty()) break
                 tracks += rows
                 token = findContinuation(page, preferShelf = false)
@@ -209,8 +212,14 @@ object YouTubeMusic {
     }
 
     /** The chips YouTube Music shows above the radio of [videoId]. */
-    internal fun radioStyles(videoId: String): List<RadioStyle> =
-        parseRadioStyles(musicRequest("next", JSONObject().put("playlistId", "RDAMVM$videoId").put("videoId", videoId)))
+    internal fun radioStyles(videoId: String): List<RadioStyle> {
+        fun radio(id: String) = musicRequest("next", JSONObject().put("playlistId", RADIO_PREFIX + id).put("videoId", id))
+        val own = radio(videoId)
+        return parseRadioStyles(YouTubePages.songBehindRadio(own, videoId)?.let(::radio) ?: own)
+    }
+
+    /** What the playlist id of a track's radio begins with; the track's video id follows. */
+    internal const val RADIO_PREFIX = "RDAMVM"
 
     /** A catalogue request for the album, artist and track pages. */
     internal fun browseRequest(endpoint: String, body: JSONObject): JSONObject = musicRequest(endpoint, body)
@@ -358,7 +367,7 @@ internal fun parseTrackRows(response: JSONObject): List<Music> {
 }
 
 /** Search keeps normal songs and music videos, excluding rows YouTube identifies as podcast episodes. */
-private fun parseSearchTrackRows(response: JSONObject): List<Music> {
+internal fun parseSearchTrackRows(response: JSONObject): List<Music> {
     val rows = ArrayList<Music>()
     walkJson(response) { node ->
         val renderer = node.optJSONObject("musicResponsiveListItemRenderer") ?: return@walkJson
@@ -420,10 +429,12 @@ internal fun parseTrackRow(renderer: JSONObject): Music? {
         id = YTM_TRACK_PREFIX + videoId, title = title, subtitle = artist, kind = MusicKind.Track,
         imageUrl = largestYouTubeImage(image, videoId), durationMs = duration?.let(::durationMs) ?: 0,
         album = if (albumIndex >= 0) texts[albumIndex] else "",
-        isVideo = if (videoType != null) videoType == VIDEO_TYPE_OFFICIAL || videoType == VIDEO_TYPE_UPLOAD
+        isVideo = if (videoType != null) isVideoType(videoType)
             else texts.firstOrNull() == "Video",
     )
 }
+
+internal fun isVideoType(type: String): Boolean = type == VIDEO_TYPE_OFFICIAL || type == VIDEO_TYPE_UPLOAD
 
 private fun musicVideoTypeOf(renderer: JSONObject): String? {
     var type: String? = null

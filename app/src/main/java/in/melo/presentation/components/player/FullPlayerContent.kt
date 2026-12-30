@@ -8,6 +8,9 @@
  */
 package `in`.melo.presentation.components.player
 
+import `in`.melo.presentation.brutal.ruleBelow
+import `in`.melo.presentation.brutal.ruleAfter
+import `in`.melo.presentation.brutal.ruleAbove
 import `in`.melo.ui.theme.MeloMotion
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.geometry.Rect
@@ -17,7 +20,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import `in`.melo.presentation.components.SafeOriginalAlbumArtSize
 import `in`.melo.presentation.components.CurrentLyricStrip
+import `in`.melo.data.lyrics.latin.LatinLyricsMode
+import `in`.melo.presentation.components.rememberShownLyrics
 import `in`.melo.data.preferences.AppSettings
+import `in`.melo.data.preferences.PlayerBackdrop
+import `in`.melo.data.preferences.PlayerLook
 import `in`.melo.presentation.icons.MeloIcons
 import `in`.melo.presentation.icons.meloPainter
 import android.annotation.SuppressLint
@@ -81,6 +88,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -188,6 +196,8 @@ fun FullPlayerContent(
     totalDurationProvider: () -> Long,
     // State
     isCastConnecting: Boolean = false,
+    /** Composed out of sight ahead of time, so that opening the player is quick. */
+    prewarmed: Boolean = false,
     // Event Handlers
     onPlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
@@ -216,14 +226,19 @@ fun FullPlayerContent(
     var selectedLyricsMode by rememberSaveable(song.id) { mutableStateOf<Boolean?>(null) }
     var showOutputSheet by remember { mutableStateOf(false) }
     var showAudioPipeline by remember { mutableStateOf(false) }
+    var changingSource by remember { mutableStateOf<Song?>(null) }
     var showFetchLyricsDialog by remember { mutableStateOf(false) }
     var saveLyricsLauncherContent by remember { mutableStateOf<String?>(null) }
     val lyricsSearchUiState by playerViewModel.lyricsSearchUiState.collectAsStateWithLifecycle()
     val lyricsSyncOffset by playerViewModel.lyricsSyncOffset.collectAsStateWithLifecycle()
     val isImmersiveTemporarilyDisabled by playerViewModel.isImmersiveTemporarilyDisabled.collectAsStateWithLifecycle()
     val appSettings by playerViewModel.settings.collectAsStateWithLifecycle()
-    // Neo-Brutalism draws the player on flat paper, so the blurred artwork backdrop stays off.
-    val artworkGradient = appSettings.playerArtworkGradient && !`in`.melo.ui.theme.isBrutalDesign()
+    val look = PlayerLook.of(appSettings)
+    val progressStyle = `in`.melo.data.preferences.DesignSettings.drawnProgressStyle(appSettings.playerProgressStyle, appSettings.designSystem)
+    val google = `in`.melo.ui.theme.isMaterialDesign()
+    val brutal = `in`.melo.ui.theme.isBrutalDesign()
+    // Google and Neo-Brutalism draw the player on one flat colour, with no artwork behind it.
+    val artworkGradient = look.backdrop != PlayerBackdrop.NONE
     val stableForLyrics by playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
     val currentLyrics = stableForLyrics.lyrics
     val context = LocalContext.current
@@ -314,7 +329,7 @@ fun FullPlayerContent(
     val playerOnAccentColor = palette.onAccent
     val transportPlayPauseColors = palette.playPause
     val transportSkipButtonColors = palette.skip
-    val progressActiveColor = palette.onBase
+    val progressActiveColor = if (google) LocalMaterialTheme.current.primary else palette.onBase
     val placeholderColor = palette.placeholder
     val placeholderOnColor = palette.placeholderOn
 
@@ -437,12 +452,14 @@ fun FullPlayerContent(
 
     // Portrait on a phone-shaped screen only: on a wide one a full-width square would
     // leave no room for the controls under it, so the card stays.
-    val fullBleedCover = appSettings.fullScreenCoverArt && !isLandscape &&
+    val fullBleedCover = look.fullCover && !isLandscape &&
         window.width <= window.height * FULL_BLEED_MAX_ASPECT
     val playerCanvas = rememberPlayerCanvas(
-        song, appSettings.animatedCanvas, appSettings.canvasOverCellular,
+        song, appSettings.animatedCanvas && `in`.melo.presentation.utils.PerformancePause.COVERS !in `in`.melo.presentation.utils.LocalPerformancePauses.current, appSettings.canvasOverCellular,
         spotifyFirst = appSettings.preferredCanvas == AppSettings.CANVAS_SPOTIFY,
     )
+    // On its side Neo-Brutalism's cover runs from edge to edge at the start, whatever the setting.
+    val flushSideways = brutal && isLandscape && !bandedLandscape && tabletopHinge == null
     val canvasSheetState by rememberUpdatedState(currentSheetState)
     // The cover is recorded too, so a button over a full-bleed cover bends the cover, not what lies under it.
     val coverGlass = rememberLayerBackdrop()
@@ -451,7 +468,7 @@ fun FullPlayerContent(
     val albumCoverSection: @Composable (Modifier) -> Unit = { modifier ->
         CompositionLocalProvider(LocalPlayerGlassBackdrop provides null) {
         FullPlayerAlbumCoverSection(
-            fullBleed = fullBleedCover,
+            fullBleed = fullBleedCover || flushSideways,
             canvas = playerCanvas,
             canvasPlaying = { isPlayingProvider() && canvasSheetState == PlayerSheetState.EXPANDED },
             song = song,
@@ -480,8 +497,10 @@ fun FullPlayerContent(
     val togetherListening by `in`.melo.together.Together.state.collectAsStateWithLifecycle()
     val hostHoldsControls = togetherListening.following
 
+    val roomHost = togetherListening.host?.displayName?.takeIf { hostHoldsControls }
     val playerProgressSection: @Composable () -> Unit = {
-        Box(Modifier.graphicsLayer { alpha = if (hostHoldsControls) HOST_ONLY_ALPHA else 1f }) {
+        CompositionLocalProvider(LocalHostHoldsControls provides hostHoldsControls) {
+        Box(Modifier.graphicsLayer { alpha = if (hostHoldsControls && !brutal) HOST_ONLY_ALPHA else 1f }) {
         FullPlayerProgressSection(
             song = song,
             audioMetaText = audioMetaText,
@@ -494,18 +513,24 @@ fun FullPlayerContent(
             currentSheetState = currentSheetState,
             progressActiveColor = progressActiveColor,
             playerOnBaseColor = playerOnBaseColor,
-            progressStyle = appSettings.playerProgressStyle,
+            progressStyle = progressStyle,
             allowRealtimeUpdates = allowRealtimeUpdates,
             isSheetDragGestureActive = isSheetDragGestureActive,
             loadingTweaks = loadingTweaks,
             onAudioMetaClick = { showAudioPipeline = true },
+            roomHost = roomHost?.let { stringResource(R.string.together_listening_with, it) },
+            onRoomClick = { `in`.melo.presentation.screens.TogetherUi.show() },
         )
+        }
         }
     }
 
+    // The strip is one line, so Latin letters show there only when they take the line's place.
+    val stripLatin = LatinLyricsMode.of(appSettings.lyricsLatin).takeIf { it == LatinLyricsMode.Instead } ?: LatinLyricsMode.Off
+    val stripLyrics = rememberShownLyrics(currentLyrics, stripLatin)
     val lyricStripSection: @Composable () -> Unit = {
         CurrentLyricStrip(
-            synced = currentLyrics?.synced,
+            synced = stripLyrics?.synced,
             hasPlainLyrics = !currentLyrics?.plain.isNullOrEmpty(),
             loading = stableForLyrics.isLoadingLyrics || !lyricsLookedUp,
             trackKey = song.id,
@@ -548,7 +573,6 @@ fun FullPlayerContent(
             )
             }
             // In someone's room the caption says whose music this is, a tap away from the room.
-            val roomHost = togetherListening.host?.displayName?.takeIf { hostHoldsControls }
             AudioStatsCaption(
                 format = roomHost?.let { stringResource(R.string.together_listening_with, it) } ?: audioMetaText,
                 ink = playerOnBaseColor,
@@ -616,6 +640,19 @@ fun FullPlayerContent(
     // shaded glass so they read on any sleeve. The queue already has its button by the title.
     val coverChromeVeil = Color.Black.copy(alpha = 0.28f)
     val landscapeCoverChrome: @Composable BoxScope.() -> Unit = {
+        if (google) `in`.melo.presentation.material.GoogleCoverChrome(
+            collapseIcon = collapseButton.first,
+            collapseDescription = collapseButton.second,
+            onCollapse = onCollapse,
+            onCast = { showOutputSheet = true },
+            onMenu = if (appSettings.showPlayerMenuButton) ({ onShowSongOptions(song.copy(duration = totalDurationProvider().takeIf { it > 0 } ?: song.duration)) }) else null,
+        ) else if (brutal) `in`.melo.presentation.brutal.BrutalCoverKeys(
+            collapseIcon = collapseButton.first,
+            collapseDescription = collapseButton.second,
+            onCollapse = onCollapse,
+            onCast = { showOutputSheet = true },
+            onMenu = if (appSettings.showPlayerMenuButton) ({ onShowSongOptions(song.copy(duration = totalDurationProvider().takeIf { it > 0 } ?: song.duration)) }) else null,
+        ) else {
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -666,7 +703,17 @@ fun FullPlayerContent(
                 )
             }
         }
+        }
     }
+    // Only the player on screen owns the status bar: not the copy composed ahead of time to warm it
+    // up, nor one in a side pane with a page beside it.
+    if (!prewarmed && dockedPlayer?.fullScreen != false) {
+        // No clock or battery over the cover, its lyrics or its queue.
+        if (appSettings.playerHideStatusBar) `in`.melo.ui.HideStatusBar { expansionFractionProvider() > 0.9f }
+        // One dark shade lies behind all three in the Apple look, so icons that do show are white.
+        if (look.backdrop == PlayerBackdrop.CALM) LightStatusIcons { expansionFractionProvider() > 0.9f }
+    }
+    if (google && fullBleedCover) LightStatusIcons { expansionFractionProvider() > 0.9f && lyricsMorph.progress.value < 0.5f && `in`.melo.presentation.components.QueueDeck.shown < 0.5f }
 
     // The artwork backdrop is recorded as it draws, so the player's buttons can be clear glass over it.
     val playerGlass = rememberLayerBackdrop()
@@ -679,11 +726,7 @@ fun FullPlayerContent(
             val slide = `in`.melo.presentation.components.scoped.LocalFullPlayerSlide.current
             val pinned = Modifier.matchParentSize().graphicsLayer { translationY = -slide() }
                 .layerBackdrop(playerGlass)
-            if (appSettings.playerBackdropStyle == AppSettings.BACKDROP_MESH) {
-                PlayerMeshBackdrop(song.albumArtUriString, pinned)
-            } else {
-                PlayerArtworkBackdrop(song.albumArtUriString, pinned)
-            }
+            PlayerBackdropLayer(look.backdrop, song.albumArtUriString, pinned)
         }
     Scaffold(
         containerColor = Color.Transparent,
@@ -774,6 +817,7 @@ fun FullPlayerContent(
                         onShowQueueClicked()
                     },
                     onMenu = if (appSettings.showPlayerMenuButton) ({ onShowSongOptions(song.copy(duration = totalDurationProvider().takeIf { it > 0 } ?: song.duration)) }) else null,
+                    overCover = fullBleedCover,
                 )
             }
         }
@@ -800,6 +844,15 @@ fun FullPlayerContent(
                     lyricStripSection = lyricStripSection,
                     playerProgressSection = playerProgressSection,
                     controlsSection = controlsSection,
+                )
+            } else if (flushSideways) {
+                `in`.melo.presentation.brutal.BrutalPlayerSideways(
+                    cover = albumCoverSection,
+                    keys = { Box(Modifier.fillMaxSize()) { landscapeCoverChrome() } },
+                    names = landscapeSongMetadataSection,
+                    sungLine = lyricStripSection,
+                    seek = playerProgressSection,
+                    controls = controlsSection,
                 )
             } else if (isLandscape) {
                 FullPlayerLandscapeContent(
@@ -846,19 +899,16 @@ fun FullPlayerContent(
             onDismissLyricsSearch = { playerViewModel.resetLyricsSearchState() },
             lyricsSyncOffset = lyricsSyncOffset,
             onLyricsSyncOffsetChange = { playerViewModel.setLyricsSyncOffset(song.id, it) },
-            lyricsTextStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = null),
-            progressStyle = appSettings.playerProgressStyle,
+            lyricsTextStyle = MaterialTheme.typography.titleLarge.let { if (google || brutal) it else it.copy(fontFamily = null) },
+            progressStyle = progressStyle,
             // The lyrics take the player's artwork backdrop with them, a shade deeper so white
             // lines read on any cover.
             backdrop = if (artworkGradient) {
                 { m ->
                     Box(m) {
-                        if (appSettings.playerBackdropStyle == AppSettings.BACKDROP_MESH) {
-                            PlayerMeshBackdrop(song.albumArtUriString, Modifier.matchParentSize())
-                        } else {
-                            PlayerArtworkBackdrop(song.albumArtUriString, Modifier.matchParentSize())
-                        }
-                        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.24f)))
+                        PlayerBackdropLayer(look.backdrop, song.albumArtUriString, Modifier.matchParentSize())
+                        // The one-shade backdrop is dark enough as it is, and stays the player's own.
+                        if (look.backdrop != PlayerBackdrop.CALM) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.24f)))
                     }
                 }
             } else null,
@@ -899,11 +949,11 @@ fun FullPlayerContent(
             titleStyle = playerTitleStyle(),
             artistStyle = playerArtistStyle(),
             titleInk = playerOnBaseColor,
-            artistInk = playerOnBaseColor.copy(alpha = PLAYER_ARTIST_INK_ALPHA),
+            artistInk = playerArtistInk(playerOnBaseColor),
             headerTitleStyle = TextStyle(fontSize = MeloTextSize.Title, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
             headerArtistStyle = TextStyle(fontSize = MeloTextSize.Emphasis, lineHeight = 19.sp),
             headerInk = lyricsInk,
-            headerArtistInk = lyricsInk.copy(alpha = 0.62f),
+            headerArtistInk = if (google) lyricsInk else lyricsInk.copy(alpha = 0.62f),
         )
     }
     // The AutoMix overview is not drawn here: it is mounted by the sheet after the queue, so it lies over it.
@@ -918,8 +968,12 @@ fun FullPlayerContent(
     }
 
     if (showAudioPipeline) {
-        `in`.melo.presentation.components.AudioPipelineDialog(onDismiss = { showAudioPipeline = false })
+        `in`.melo.presentation.components.AudioPipelineDialog(
+            onDismiss = { showAudioPipeline = false },
+            onChangeSource = if (`in`.melo.data.sources.SourcePicks.canChange(song.id)) ({ showAudioPipeline = false; changingSource = song }) else null,
+        )
     }
+    changingSource?.let { `in`.melo.presentation.components.sources.ChangeSourceSheet(it, playerViewModel) { changingSource = null } }
 
     val artistPickerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     if (showArtistPicker && currentSongArtists.isNotEmpty()) {
@@ -964,7 +1018,7 @@ internal fun FullPlayerAlbumCoverSection(
 ) {
     val shouldDelay = loadingTweaks.delayAll || loadingTweaks.delayAlbumCarousel
     // A full-screen cover doesn't shrink: that would open bare backdrop down the screen's edges.
-    val shouldApplyPausedScale = !fullBleed && !isPlayingProvider() && !playWhenReadyProvider()
+    val shouldApplyPausedScale = !fullBleed && !`in`.melo.ui.theme.isBrutalDesign() && !isPlayingProvider() && !playWhenReadyProvider()
     // Use a short deterministic tween instead of spring(StiffnessLow). The original
     // spring took ~1s to settle, producing ~60 frames of graphicsLayer invalidations
     // that overlapped with any subsequent sheet-collapse gesture. A 260 ms tween
@@ -977,13 +1031,17 @@ internal fun FullPlayerAlbumCoverSection(
     )
 
     val morph = LocalLyricsMorph.current
-    val restingCorner = if (fullBleed) 0.dp else 18.dp
+    val google = `in`.melo.ui.theme.isMaterialDesign()
+    val brutal = `in`.melo.ui.theme.isBrutalDesign()
+    val restingCorner = if (fullBleed || brutal) 0.dp else if (google) `in`.melo.presentation.material.GoogleTokens.PlayerCoverCorner else 18.dp
     if (morph != null) SideEffect {
         morph.playerArtCorner = restingCorner
-        morph.playerArtFades = fullBleed
+        morph.playerArtFades = fullBleed && !google && !brutal
     }
     val miniStartPx = LocalMiniCoverStartPx.current
     val cardInsetPx = with(LocalDensity.current) { 16.dp.toPx() }
+    val sideways = `in`.melo.sharedui.adaptive.currentWindowLayout.isWide
+    val heavy = `in`.melo.ui.theme.BrutalTokens.Heavy
     BoxWithConstraints(
         modifier = modifier
             // Where the lyrics fold starts from: the whole full-screen cover, or the card at
@@ -995,8 +1053,11 @@ internal fun FullPlayerAlbumCoverSection(
                 }
             }
             .dockFlight(expansionFractionProvider, miniStartPx, restingCorner)
+            // A cover from edge to edge stops at a hard line instead of fading into the page.
+            .then(if (!brutal || !fullBleed) Modifier else if (sideways) Modifier.ruleAfter(heavy) else Modifier.ruleAbove(heavy).ruleBelow(heavy))
             .fillMaxWidth()
-            .padding(vertical = if (fullBleed) 0.dp else 8.dp)
+            // Neo-Brutalism's framed cover is given an exact square, which a margin here would cut into.
+            .padding(vertical = if (fullBleed || brutal) 0.dp else 8.dp)
     ) {
         // Full screen, the cover takes whatever height it is given down to the deck, cropped to fill.
         val carouselHeight = if (fullBleed) {
@@ -1067,8 +1128,8 @@ internal fun FullPlayerAlbumCoverSection(
                 itemSpacing = if (fullBleed) 0.dp else 8.dp,
                 itemCornerRadius = when {
                     fullBleed -> 0.dp
-                    `in`.melo.ui.theme.isMaterialDesign() -> `in`.melo.ui.theme.MaterialShapeScale.ExtraLarge
-                    `in`.melo.ui.theme.isBrutalDesign() -> `in`.melo.ui.theme.BrutalTokens.CornerLarge
+                    google -> `in`.melo.presentation.material.GoogleTokens.PlayerCoverCorner
+                    brutal -> `in`.melo.ui.theme.BrutalTokens.Corner
                     else -> 18.dp
                 },
                 fillHeight = fullBleed,
@@ -1079,7 +1140,10 @@ internal fun FullPlayerAlbumCoverSection(
                         scaleY = albumArtScale
                     }
                     // The foot fills back in as the cover flies down to the mini player.
-                    .then(if (fullBleed) Modifier.artworkBottomFade(floor = { dockProgress(expansionFractionProvider()) }) else Modifier),
+                    .then(if (fullBleed && google) Modifier.clip(RoundedCornerShape(
+                        bottomStart = `in`.melo.presentation.material.GoogleTokens.LargeCorner,
+                        bottomEnd = `in`.melo.presentation.material.GoogleTokens.LargeCorner,
+                    )) else if (fullBleed && !brutal) Modifier.artworkBottomFade(floor = { dockProgress(expansionFractionProvider()) }) else Modifier),
                 albumArtQuality = albumArtQuality,
                 coverMix = coverMix,
                 canvas = canvas,
@@ -1099,6 +1163,18 @@ internal fun FullPlayerPortraitContent(
     fullBleed: Boolean = false,
     lyricStripSection: @Composable () -> Unit = {},
 ) {
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalPlayerColumn(
+            bars = paddingValues,
+            fullCover = fullBleed,
+            cover = albumCoverSection,
+            names = songMetadataSection,
+            sungLine = { BesideQueue(lyricStripSection) },
+            seek = { QueueEdge(playerProgressSection) },
+            controls = controlsSection,
+        )
+        return
+    }
     if (fullBleed) {
         FullBleedPortraitContent(paddingValues, albumCoverSection) {
             PlayerDeck(songMetadataSection, lyricStripSection, playerProgressSection, controlsSection)
@@ -1173,7 +1249,7 @@ internal fun FullPlayerTabletopContent(
                 .fillMaxWidth()
                 .weight(1f)
                 .padding(bottom = paddingValues.calculateBottomPadding())
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = if (`in`.melo.ui.theme.isBrutalDesign()) 0.dp else 24.dp),
             verticalArrangement = Arrangement.Center,
         ) {
             PlayerDeck(songMetadataSection, lyricStripSection, playerProgressSection, controlsSection)
@@ -1198,22 +1274,31 @@ private fun PlayerDeck(
         }
         val spread = LocalDeckSpread.current
         Spacer(Modifier.height(4.dp + spread.title))
-        Box(Modifier.fillMaxWidth().graphicsLayer { alpha = 1f - `in`.melo.presentation.components.QueueDeck.shown }) {
-            lyricStripSection()
-        }
-        // A preview in Settings is not the player: it leaves the queue's line where the player put it.
-        val preview = LocalPlayerPreview.current
-        if (!preview) androidx.compose.runtime.DisposableEffect(Unit) { onDispose { `in`.melo.presentation.components.QueueDeck.topPx = 0f } }
-        Box(
-            if (preview) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().onGloballyPositioned {
-                `in`.melo.presentation.components.QueueDeck.topPx = it.positionInRoot().y
-            },
-        ) { playerProgressSection() }
+        BesideQueue(lyricStripSection)
+        QueueEdge(playerProgressSection)
         Spacer(Modifier.height(4.dp + spread.transport))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             controlsSection()
         }
     }
+}
+
+/** The line being sung, which goes as the queue comes up over it. */
+@Composable
+private fun BesideQueue(lyricStripSection: @Composable () -> Unit) =
+    Box(Modifier.fillMaxWidth().graphicsLayer { alpha = 1f - `in`.melo.presentation.components.QueueDeck.shown }) { lyricStripSection() }
+
+/** The scrubber, whose top is where an open queue ends. */
+@Composable
+private fun QueueEdge(playerProgressSection: @Composable () -> Unit) {
+    // A preview in Settings is not the player: it leaves the queue's line where the player put it.
+    val preview = LocalPlayerPreview.current
+    if (!preview) androidx.compose.runtime.DisposableEffect(Unit) { onDispose { `in`.melo.presentation.components.QueueDeck.topPx = 0f } }
+    Box(
+        if (preview) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().onGloballyPositioned {
+            `in`.melo.presentation.components.QueueDeck.topPx = it.positionInRoot().y
+        },
+    ) { playerProgressSection() }
 }
 
 /** True inside the player preview in Settings, which must not touch the real player's shared state. */
@@ -1281,7 +1366,11 @@ private fun FullBleedPortraitContent(
         }
         val grantedPx = halfSpreadPx * 2 + titleExtraPx
         val spread = with(density) { DeckSpread(transport = halfSpreadPx.toDp(), title = titleExtraPx.toDp()) }
-        albumCoverSection(Modifier.height(coverBottom + FULL_BLEED_TITLE_GAP / 2))
+        if (`in`.melo.ui.theme.isMaterialDesign()) {
+            // The cover ends in its own corners, with a flat shade behind the clock alone.
+            albumCoverSection(Modifier.height(coverBottom))
+            Box(Modifier.fillMaxWidth().height(statusTop).background(LocalMaterialTheme.current.scrim.copy(alpha = 0.55f)))
+        } else albumCoverSection(Modifier.height(coverBottom + FULL_BLEED_TITLE_GAP / 2))
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1386,6 +1475,20 @@ internal fun isBandedLandscape(width: Dp, height: Dp): Boolean =
     (width - 48.dp - LANDSCAPE_PANE_GAP) / 2 + LANDSCAPE_COVER_PADDING * 2 + BANDED_CHROME_ALLOWANCE <= height
 
 
+/** White status bar icons while [on]: over a full-screen cover, whatever the app's theme. */
+@Composable
+private fun LightStatusIcons(on: () -> Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val window = androidx.activity.compose.LocalActivity.current?.window ?: return
+    val light by remember { derivedStateOf(on) }
+    if (light) androidx.compose.runtime.DisposableEffect(window) {
+        val bars = androidx.core.view.WindowCompat.getInsetsController(window, view)
+        val before = bars.isAppearanceLightStatusBars
+        bars.isAppearanceLightStatusBars = false
+        onDispose { bars.isAppearanceLightStatusBars = before }
+    }
+}
+
 /** The player's inks and button colours, from the player scheme in [LocalMaterialTheme]. */
 internal data class PlayerPalette(
     val onBase: Color,
@@ -1443,7 +1546,23 @@ internal fun PlayerTopBar(
     onCast: () -> Unit,
     onQueue: () -> Unit,
     onMenu: (() -> Unit)?,
+    /** The cover runs from edge to edge under the bar. */
+    overCover: Boolean = false,
 ) {
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalPlayerBar(
+            overCover, collapseIcon, collapseDescription, inTogetherRoom, onCollapse, onTogether, onCast, onQueue, onMenu,
+            Modifier.graphicsLayer { this.alpha = alpha() },
+        )
+        return
+    }
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GooglePlayerBar(
+            collapseIcon, collapseDescription, inTogetherRoom, onCollapse, onTogether, onCast, onQueue, onMenu,
+            Modifier.graphicsLayer { this.alpha = alpha() },
+        )
+        return
+    }
     TopAppBar(
         modifier = Modifier.graphicsLayer { this.alpha = alpha() },
         colors = TopAppBarDefaults.topAppBarColors(

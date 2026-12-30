@@ -82,9 +82,11 @@ class AmbientBlobs internal constructor(
  * Three soft colour blobs that drift slowly behind a page: [primary], a dimmer [primary] and
  * [secondary], crossfading when the colours change. Plain radial gradients, no blur pass. With
  * [animate] off (reduced motion) they hold still. [dark] picks how strongly they tint the page.
+ * With [settles] they drift for a few seconds, slow down and rest, and set off again whenever
+ * [stir] changes: another page, another song.
  */
 @Composable
-fun rememberAmbientBlobs(primary: Color, secondary: Color, animate: Boolean, dark: Boolean): AmbientBlobs {
+fun rememberAmbientBlobs(primary: Color, secondary: Color, animate: Boolean, dark: Boolean, settles: Boolean, stir: Any?): AmbientBlobs {
     val first by animateColorAsState(ambientTone(primary), tween(AMBIENT_COLOR_FADE_MS), label = "ambientFirst")
     val second by animateColorAsState(ambientTone(secondary), tween(AMBIENT_COLOR_FADE_MS), label = "ambientSecond")
     // Stepped a few times a second, not every frame: the blobs are slow and soft enough that the
@@ -93,7 +95,8 @@ fun rememberAmbientBlobs(primary: Color, secondary: Color, animate: Boolean, dar
     // on the scroll, and pick up again from where they stopped.
     val phase = remember { mutableFloatStateOf(0.15f) }
     if (animate) {
-        LaunchedEffect(Unit) {
+        LaunchedEffect(settles, if (settles) stir else Unit) {
+            var driftedMs = 0L
             var elapsedMs = phase.floatValue * AMBIENT_CYCLE_MS
             var last = SystemClock.uptimeMillis()
             while (true) {
@@ -102,12 +105,21 @@ fun rememberAmbientBlobs(primary: Color, secondary: Color, animate: Boolean, dar
                 val step = (now - last).coerceAtMost(AMBIENT_STEP_MS * 2)
                 last = now
                 if (AmbientHold.holding(now)) continue
-                elapsedMs = (elapsedMs + step) % AMBIENT_CYCLE_MS
+                val pace = if (settles) ambientPace(driftedMs) else 1f
+                if (pace <= 0f) return@LaunchedEffect
+                driftedMs += step
+                elapsedMs = (elapsedMs + step * pace) % AMBIENT_CYCLE_MS
                 phase.floatValue = elapsedMs / AMBIENT_CYCLE_MS
             }
         }
     }
     return AmbientBlobs({ first }, { second }, phase, if (dark) AMBIENT_ALPHA_DARK else AMBIENT_ALPHA_LIGHT)
+}
+
+/** How fast settling blobs still drift after [driftedMs] of it: full speed, then easing to a stop. */
+internal fun ambientPace(driftedMs: Long): Float {
+    val left = ((AMBIENT_SETTLE_MS - driftedMs).toFloat() / AMBIENT_SLOWING_MS).coerceIn(0f, 1f)
+    return left * left * (3f - 2f * left)
 }
 
 /**
@@ -243,13 +255,15 @@ private const val AMBIENT_RADIUS_FRACTION = 0.48f
 private const val AMBIENT_CYCLE_MS = 36_000
 private const val AMBIENT_COLOR_FADE_MS = 900
 private const val AMBIENT_STEP_MS = 120L
+/** How long the blobs drift before they rest, and how much of that is spent slowing down. */
+private const val AMBIENT_SETTLE_MS = 6_000L
+private const val AMBIENT_SLOWING_MS = 2_500L
 private const val AMBIENT_TOUCH_HOLD_MS = 1_500L
 
 /**
  * How far a page has scrolled, read from the scrolls inside it: [offsetPx] is that distance
  * (zero or less, as a header's translation), [fraction] goes from 0 at the top to 1 a little
- * way down. A page's header rides up with it by [offsetPx] instead of sitting
- * over the content as a filled bar.
+ * way down: what a bar over the page shows behind itself.
  */
 class ScrolledUnder internal constructor(private val fullAfterPx: Float, initialOffsetPx: Float = 0f) {
     private var offset by mutableFloatStateOf(initialOffsetPx)
@@ -272,7 +286,7 @@ class ScrolledUnder internal constructor(private val fullAfterPx: Float, initial
 
 /**
  * Kept with the page's saved state, like its scroll position, so a page come back to from one
- * opened over it keeps its header where the scroll left it rather than over the content.
+ * opened over it keeps its bar as the scroll left it.
  */
 @Composable
 fun rememberScrolledUnder(): ScrolledUnder {
@@ -281,32 +295,6 @@ fun rememberScrolledUnder(): ScrolledUnder {
         px,
         saver = androidx.compose.runtime.saveable.Saver(save = { it.offsetPx }, restore = { ScrolledUnder(px, it) }),
     ) { ScrolledUnder(px) }
-}
-
-/**
- * The soft fade along the top of a page once it scrolls: the page colour under
- * the status bar easing to nothing a little below it, so content leaving the top doesn't run
- * hard into the clock. It is a fade, not a bar, so the colour background still shows through.
- */
-@Composable
-fun StatusBarFade(shown: () -> Float) {
-    val color = androidx.compose.material3.MaterialTheme.colorScheme.background
-    val inset = androidx.compose.foundation.layout.WindowInsets.statusBars
-        .asPaddingValues().calculateTopPadding()
-    val brush = remember(color) {
-        Brush.verticalGradient(
-            colorStops = Array(8) { i ->
-                val t = i / 7f
-                t to color.copy(alpha = 0.85f * (1f - t) * (1f - t))
-            },
-        )
-    }
-    androidx.compose.foundation.layout.Box(
-        Modifier
-            .fillMaxWidth()
-            .height(inset + 28.dp)
-            .drawBehind { val a = shown(); if (a > 0f) drawRect(brush, alpha = a) },
-    )
 }
 
 /**

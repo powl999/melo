@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Asked for only by the lock screen player, which opens while Melo is not on screen. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -36,6 +38,11 @@
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-feature android:name="android.hardware.nfc.hce" android:required="false" />
+
+    <!-- To find the camera the lock screen player opens. -->
+    <queries>
+        <intent><action android:name="android.media.action.STILL_IMAGE_CAMERA_SECURE" /></intent>
+    </queries>
 
     <!-- Voice requests such as "play X on Melo" reach the media session's search, not an activity. -->
     <application
@@ -173,6 +180,12 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- The player over the phone's lock screen, in a task of its own so Melo's stays where it was. -->
+        <activity android:name=".lockscreen.LockScreenActivity" android:exported="false"
+            android:launchMode="singleInstance" android:taskAffinity="" android:excludeFromRecents="true"
+            android:showWhenLocked="true" android:theme="@style/Theme.Melo.LockScreen"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density"
+            tools:targetApi="27" />
         <!-- The Cast notification's target: brings Melo's task forward instead of recreating it. -->
         <activity android:name=".playback.CastNotificationTrampoline" android:exported="false"
             android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true"

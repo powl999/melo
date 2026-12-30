@@ -15,7 +15,6 @@ import android.util.LruCache
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.core.graphics.ColorUtils
 import `in`.melo.presentation.viewmodel.ColorSchemePair
 import com.google.android.material.color.utilities.DynamicScheme
 import com.google.android.material.color.utilities.Hct
@@ -624,12 +623,15 @@ private fun isArgbNearGrayscale(argb: Int): Boolean {
 }
 
 private fun ColorScheme.toGrayscaleColorScheme(): ColorScheme {
+    // The grey of the colour's own HSL lightness.
     fun convert(color: Color): Color {
-        val hsl = FloatArray(3)
-        ColorUtils.colorToHSL(color.toArgb(), hsl)
-        hsl[0] = 0f
-        hsl[1] = 0f
-        return Color(ColorUtils.HSLToColor(hsl))
+        val argb = color.toArgb()
+        val red = ((argb ushr 16) and 0xFF) / 255f
+        val green = ((argb ushr 8) and 0xFF) / 255f
+        val blue = (argb and 0xFF) / 255f
+        val lightness = (maxOf(red, green, blue) + minOf(red, green, blue)) / 2f
+        val grey = Math.round(255 * lightness).coerceIn(0, 255)
+        return Color(red = grey, green = grey, blue = grey)
     }
 
     return copy(

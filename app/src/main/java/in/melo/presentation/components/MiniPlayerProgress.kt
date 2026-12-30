@@ -49,6 +49,8 @@ fun Modifier.miniPlayerProgress(
     glow: Boolean = true,
     shape: Shape = RectangleShape,
     corner: (Size) -> Float = { 0f },
+    /** One flat colour, with no brightening: Google's line. */
+    flat: Boolean = false,
 ): Modifier = drawWithContent {
     drawContent()
     val duration = durationMs()
@@ -62,7 +64,8 @@ fun Modifier.miniPlayerProgress(
     if (!glow) {
         val h = PLAIN_LINE.toPx()
         clipPath(outline) {
-            drawRect(line, topLeft = Offset(0f, size.height - h), size = Size(end, h))
+            if (flat) drawRect(color, topLeft = Offset(0f, size.height - h), size = Size(end, h))
+            else drawRect(line, topLeft = Offset(0f, size.height - h), size = Size(end, h))
         }
         return@drawWithContent
     }

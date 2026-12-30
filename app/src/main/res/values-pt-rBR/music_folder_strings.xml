@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_folder_save">Salvar na pasta Música</string>
+    <string name="music_folder_refused">O complemento mantém os arquivos dentro do Melo</string>
+    <string name="music_folder_confirm_title">Salvar na pasta Música?</string>
+    <string name="music_folder_confirm_text">Copia %1$s para Music/Melo, onde outros apps de música as encontram. Ocupa cerca de %2$s a mais.</string>
+    <string name="music_folder_saved_one">“%1$s” salva em Music/Melo</string>
+    <string name="music_folder_saved_many">%1$s em Music/Melo</string>
+    <string name="music_folder_already_one">“%1$s” já está em Music/Melo</string>
+    <string name="music_folder_already_many">Já estão em Music/Melo</string>
+    <string name="music_folder_partly">%1$d salvas, %2$d não puderam ser salvas</string>
+    <string name="music_folder_full">Espaço insuficiente. %1$d salvas, %2$d ficaram de fora</string>
+    <string name="music_folder_show">Mostrar</string>
+    <string name="music_folder_stopped">Interrompido. %1$d salvas</string>
+    <string name="music_folder_saving">Salvando %1$d de %2$d em Music/Melo</string>
+    <string name="music_folder_stop">Parar de salvar</string>
+    <string name="music_folder_unsaved_title">Não foi possível salvar na pasta Música</string>
+    <string name="music_folder_why_download">O download não está completo</string>
+    <string name="music_folder_why_file">O Melo não conhece esse tipo de arquivo</string>
+    <string name="music_folder_why_space">Espaço insuficiente</string>
+    <string name="music_folder_why_failed">O telefone não aceitou o arquivo</string>
+    <string name="music_folder_untagged">Músicas com artista e título só no nome do arquivo: %1$d</string>
+    <string name="music_folder_auto_title">Salvar também novos downloads em Música</string>
+    <string name="music_folder_auto_subtitle">Copia cada música para Music/Melo quando o download termina, então ela ocupa o dobro do espaço</string>
+    <string name="music_folder_auto_waiting">Aguardando a permissão de armazenamento</string>
+    <string name="music_folder_permission_title">Permissão de armazenamento necessária</string>
+    <string name="music_folder_permission_text">Nesta versão do Android, o Melo só pode gravar na pasta Música com a permissão de armazenamento.</string>
+    <string name="music_folder_permission_open">Abrir configurações</string>
+    <string name="music_folder_save_all">Salvar tudo na pasta Música</string>
+</resources>

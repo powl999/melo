@@ -8,6 +8,7 @@
  */
 package `in`.melo.presentation.components
 
+import androidx.compose.foundation.layout.Box
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,7 +61,7 @@ import `in`.melo.ui.theme.MeloTextSize
 @Immutable
 internal class PickableLine(
     val text: String,
-    /** The romanization or translation shown under the line, or null. */
+    /** The Latin letters or translation shown under the line, or null. */
     val subText: String?,
     /** The line's sweep, for synced lyrics; null for plain ones. */
     val timing: SweptLine?,
@@ -254,6 +256,25 @@ internal fun LyricsPickBar(
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        Box(modifier) {
+            `in`.melo.presentation.brutal.BrutalAnswers(
+                dismiss = {
+                    `in`.melo.presentation.brutal.BrutalAnswer(stringResource(R.string.common_cancel), {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onCancel()
+                    })
+                },
+                confirm = {
+                    `in`.melo.presentation.brutal.BrutalAnswer(stringResource(R.string.detail_share), {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onShare()
+                    }, enabled = shareEnabled)
+                },
+            )
+        }
+        return
+    }
     Row(
         modifier = modifier
             .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -299,6 +320,16 @@ internal fun ShareButton(
 ) {
     if (`in`.melo.ui.theme.isBrutalDesign()) {
         BrutalShareButton(label, icon, accent, enabled, modifier, onClick)
+        return
+    }
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (accent) androidx.compose.material3.Button(onClick, modifier.heightIn(min = 48.dp), enabled, content = content)
+        else androidx.compose.material3.FilledTonalButton(onClick, modifier.heightIn(min = 48.dp), enabled, content = content)
         return
     }
     val background = if (accent) Color.White.copy(alpha = if (enabled) 1f else 0.3f)

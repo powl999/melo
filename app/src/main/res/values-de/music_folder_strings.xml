@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_folder_save">Im Musikordner speichern</string>
+    <string name="music_folder_refused">Das Add-on behält seine Dateien in Melo</string>
+    <string name="music_folder_confirm_title">Im Musikordner speichern?</string>
+    <string name="music_folder_confirm_text">Kopiert %1$s nach Music/Melo, wo andere Musik-Apps sie finden. Braucht etwa %2$s mehr.</string>
+    <string name="music_folder_saved_one">„%1$s“ in Music/Melo gespeichert</string>
+    <string name="music_folder_saved_many">%1$s in Music/Melo gespeichert</string>
+    <string name="music_folder_already_one">„%1$s“ ist schon in Music/Melo</string>
+    <string name="music_folder_already_many">Schon in Music/Melo</string>
+    <string name="music_folder_partly">%1$d gespeichert, %2$d nicht</string>
+    <string name="music_folder_full">Zu wenig Speicherplatz. %1$d gespeichert, %2$d ausgelassen</string>
+    <string name="music_folder_show">Anzeigen</string>
+    <string name="music_folder_stopped">Angehalten. %1$d gespeichert</string>
+    <string name="music_folder_saving">%1$d von %2$d wird in Music/Melo gespeichert</string>
+    <string name="music_folder_stop">Speichern anhalten</string>
+    <string name="music_folder_unsaved_title">Konnte nicht im Musikordner gespeichert werden</string>
+    <string name="music_folder_why_download">Der Download ist nicht vollständig</string>
+    <string name="music_folder_why_file">Melo kennt diese Art von Datei nicht</string>
+    <string name="music_folder_why_space">Zu wenig Speicherplatz</string>
+    <string name="music_folder_why_failed">Das Telefon hat die Datei nicht angenommen</string>
+    <string name="music_folder_untagged">Titel, bei denen Künstler und Titel nur im Dateinamen stehen: %1$d</string>
+    <string name="music_folder_auto_title">Neue Downloads auch in Musik speichern</string>
+    <string name="music_folder_auto_subtitle">Kopiert jeden Titel nach Music/Melo, sobald sein Download fertig ist. Er belegt den Platz dann doppelt</string>
+    <string name="music_folder_auto_waiting">Wartet auf die Speicherberechtigung</string>
+    <string name="music_folder_permission_title">Speicherberechtigung nötig</string>
+    <string name="music_folder_permission_text">Auf dieser Android-Version kann Melo nur mit der Speicherberechtigung in den Musikordner schreiben.</string>
+    <string name="music_folder_permission_open">Einstellungen öffnen</string>
+    <string name="music_folder_save_all">Alle im Musikordner speichern</string>
+</resources>

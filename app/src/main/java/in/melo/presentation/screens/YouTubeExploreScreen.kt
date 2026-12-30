@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -76,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import `in`.melo.MeloModel
+import `in`.melo.presentation.components.underBar
 import `in`.melo.R
 import `in`.melo.data.Music
 import `in`.melo.data.MusicKind
@@ -87,6 +89,8 @@ import `in`.melo.presentation.components.ListeningShelfPlaceholder
 import `in`.melo.presentation.components.MiniPlayerHeight
 import `in`.melo.presentation.components.MusicOptionsHost
 import `in`.melo.presentation.components.SmartImage
+import `in`.melo.presentation.material.container
+import `in`.melo.presentation.material.onContainer
 import `in`.melo.presentation.navigation.Screen
 import `in`.melo.presentation.navigation.navigateSafely
 import `in`.melo.presentation.navigation.openMusic
@@ -106,29 +110,30 @@ fun YouTubeExploreScreen(model: MeloModel, navController: NavHostController, pad
     var optionsFor by remember { mutableStateOf<Music?>(null) }
     BackHandler(enabled = state.selected != null) { model.closeYouTubeExploreCategory() }
     LaunchedEffect(model) { model.refreshYouTubeExplore() }
-    // The title scrolls away with the page rather than staying as a filled bar over
-    // it, leaving only a soft fade under the status bar.
+    // The title and the buttons stay: clear at the top, the page blurred behind them once it scrolls.
+    val fixedBar = `in`.melo.ui.theme.isMaterialDesign() || `in`.melo.ui.theme.isBrutalDesign()
+    val barPage = `in`.melo.presentation.components.rememberBarBackdrop()
     val topBarScroll = `in`.melo.presentation.components.rememberScrolledUnder()
     LaunchedEffect(state.selected?.key) { topBarScroll.reset() }
     Scaffold(
-        modifier = Modifier.fillMaxSize().nestedScroll(topBarScroll.connection),
+        modifier = Modifier.fillMaxSize().then(if (fixedBar) Modifier else Modifier.nestedScroll(topBarScroll.connection)),
         containerColor = `in`.melo.presentation.components.pageBackground(),
         topBar = {
-            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(0, topBarScroll.offsetPx.toInt()) }) {
-            HomeGradientTopBar(
-                onSettingsClick = { navController.navigateSafely(Screen.Settings.route) },
-                onHistoryClick = { navController.navigateSafely(Screen.History.route) },
-                profileImageUrl = youtubeAccount?.photoUrl,
-                spotifyConnected = discovery.spotifyEnabled,
-                spotifyProfile = spotifyProfile,
-                onProfileClick = { navController.navigateSafely(Screen.SettingsCategory.createRoute("account")) },
-                isScrolled = false,
-                transparentContainer = true,
-                settingsButtonDirect = true,
-                title = stringResource(R.string.explore_title),
-            )
+            val bar: @Composable () -> Unit = {
+                HomeGradientTopBar(
+                    tab = `in`.melo.presentation.navigation.Screen.Search.route,
+                    onSettingsClick = { navController.navigateSafely(Screen.Settings.route) },
+                    onHistoryClick = { navController.navigateSafely(Screen.History.route) },
+                    profileImageUrl = youtubeAccount?.photoUrl,
+                    spotifyConnected = discovery.spotifyEnabled,
+                    spotifyProfile = spotifyProfile,
+                    onProfileClick = { navController.navigateSafely(Screen.SettingsCategory.createRoute("account")) },
+                    transparentContainer = true,
+                    settingsButtonDirect = true,
+                    title = stringResource(R.string.explore_title),
+                )
             }
-            `in`.melo.presentation.components.StatusBarFade { topBarScroll.fraction }
+            if (fixedBar) bar() else `in`.melo.presentation.components.StayingBar(topBarScroll, barPage, bar)
         },
     ) { innerPadding ->
         MeloPullToRefreshBox(
@@ -138,7 +143,7 @@ fun YouTubeExploreScreen(model: MeloModel, navController: NavHostController, pad
                 if (selected == null) model.refreshYouTubeExplore(force = true)
                 else model.selectYouTubeExploreCategory(selected)
             },
-            modifier = Modifier.fillMaxSize().background(`in`.melo.presentation.components.pageBackground()),
+            modifier = Modifier.fillMaxSize().background(`in`.melo.presentation.components.pageBackground()).then(if (fixedBar) Modifier else Modifier.underBar(barPage)),
             indicatorTop = innerPadding.calculateTopPadding(),
         ) {
             AnimatedContent(
@@ -202,6 +207,7 @@ private fun ExploreCategoryGrid(
     bottomPadding: Dp,
     topPadding: Dp,
 ) {
+    val brutal = `in`.melo.ui.theme.isBrutalDesign()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = ((maxWidth - MeloLayout.PageGutter * 2 + 12.dp) / (220.dp + 12.dp))
             .toInt().coerceIn(2, 6)
@@ -211,7 +217,7 @@ private fun ExploreCategoryGrid(
                 top = topPadding + 8.dp,
                 bottom = bottomPadding + 28.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(MeloLayout.Space3),
+            verticalArrangement = Arrangement.spacedBy(if (brutal) 0.dp else MeloLayout.Space3),
         ) {
             item(key = "explore_title") {
                 Column(
@@ -244,12 +250,23 @@ private fun ExploreCategoryGrid(
                 }
                 else -> sections.forEachIndexed { sectionIndex, section ->
                     if (section.title.isNotBlank()) item(key = "explore_section_title_$sectionIndex") {
-                        Text(
+                        if (brutal) `in`.melo.presentation.brutal.BrutalHeading(section.title)
+                        else Text(
                             section.title,
                             modifier = Modifier.padding(horizontal = MeloLayout.PageGutter).padding(top = MeloLayout.Space2),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
+                    }
+                    if (brutal) {
+                        // One ruled block for every line of genres, so a long section still loads lazily.
+                        val lines = section.categories.distinctBy(YouTubeExploreCategory::key).chunked(columns)
+                        items(lines, key = { line -> "explore_${sectionIndex}_${line.first().key}" }) { line ->
+                            `in`.melo.presentation.brutal.BrutalGenreLine(line.map { category ->
+                                `in`.melo.presentation.brutal.BrutalGenre(category.key, category.title, category.imageUrl, { onCategoryClick(category) }, { onCategoryVisible(category) })
+                            }, columns, first = line === lines.first())
+                        }
+                        return@forEachIndexed
                     }
                     val rows = section.categories.distinctBy(YouTubeExploreCategory::key).chunked(columns)
                     items(rows, key = { row -> "explore_${sectionIndex}_${row.first().key}" }) { row ->
@@ -283,6 +300,22 @@ private fun ExploreCategoryCard(
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(category.key, category.imageUrl) { if (category.imageUrl == null) onVisible() }
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        // Every genre keeps its own of the theme's colours.
+        val tone = `in`.melo.presentation.material.GoogleTone.entries[(category.title.hashCode() and Int.MAX_VALUE) % `in`.melo.presentation.material.GoogleTone.entries.size]
+        with(`in`.melo.presentation.material.GoogleTokens) {
+            Row(
+                modifier.heightIn(min = 72.dp).clip(Tile).background(tone.container())
+                    .combinedClickable(onClick = onClick, role = androidx.compose.ui.semantics.Role.Button).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(category.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = tone.onContainer(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                category.imageUrl?.let { SmartImage(it, contentDescription = null, shape = Cover, modifier = Modifier.size(56.dp)) }
+            }
+        }
+        return
+    }
     val foreground = if (LocalMeloDarkTheme.current) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary
     val base = remember(category.stripeColor, category.title) {
         category.stripeColor?.let { Color(it) } ?: exploreFallbackColor(category.title)
@@ -340,7 +373,13 @@ private fun ExploreCategoryPage(
         verticalArrangement = Arrangement.spacedBy(MeloLayout.SectionGap),
     ) {
         item(key = "explore_category_header") {
-            Row(
+            if (`in`.melo.ui.theme.isBrutalDesign()) Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                `in`.melo.presentation.brutal.BrutalIconKey(MeloIcons.ArrowBack, stringResource(R.string.explore_back), onBack, loose = true)
+                `in`.melo.presentation.brutal.StretchText(category.title, `in`.melo.ui.theme.BrutalNames.Large, Modifier.weight(1f), heading = true)
+            } else Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -372,6 +411,20 @@ private fun ExploreCategoryPage(
         }
         shelves.forEachIndexed { index, shelf ->
             item(key = "explore_shelf_${shelf.title}_$index") {
+                val open: (Music) -> Unit = { item ->
+                    if (item.kind == MusicKind.Track) model.loadRadio(item) { selected -> navController.openMusic(ui, selected) }
+                    else navController.openMusic(ui, item)
+                }
+                if (`in`.melo.ui.theme.isBrutalDesign()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(`in`.melo.presentation.brutal.BrutalHeadingGap)) {
+                        `in`.melo.presentation.brutal.BrutalHeading(shelf.title)
+                        `in`.melo.presentation.brutal.BrutalShelf(shelf.items.distinctBy(Music::id).map { item ->
+                            `in`.melo.presentation.brutal.BrutalCard(item.id, item.title, item.subtitle.ifBlank { item.kind.label }, item.imageUrl,
+                                onClick = { open(item) }, onLongClick = { onLongPress(item) })
+                        })
+                    }
+                    return@item
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(MeloLayout.Space3)) {
                     Text(
                         shelf.title,
@@ -386,10 +439,7 @@ private fun ExploreCategoryPage(
                         items(shelf.items, key = Music::id) { item ->
                             ExplorePlaylistTile(
                                 item = item,
-                                onClick = {
-                                    if (item.kind == MusicKind.Track) model.loadRadio(item) { selected -> navController.openMusic(ui, selected) }
-                                    else navController.openMusic(ui, item)
-                                },
+                                onClick = { open(item) },
                                 onLongClick = { onLongPress(item) },
                             )
                         }
@@ -420,7 +470,7 @@ private fun ExplorePlaylistTile(item: Music, onClick: () -> Unit, onLongClick: (
     }
 }
 
-private fun exploreFallbackColor(title: String): Color = when ((title.hashCode() and Int.MAX_VALUE) % 8) {
+internal fun exploreFallbackColor(title: String): Color = when ((title.hashCode() and Int.MAX_VALUE) % 8) {
     0 -> Color(0xFFCC6A55)
     1 -> Color(0xFFC07A92)
     2 -> Color(0xFF9C8AC0)

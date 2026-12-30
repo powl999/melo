@@ -44,33 +44,28 @@ class MeloBrutalTest {
         assertFalse(MeloDesign.brutal)
     }
 
-    @Test fun cornersSnapToTheBrutalScale() {
-        assertEquals(0.dp, BrutalTokens.snap(2.dp))
-        assertEquals(6.dp, BrutalTokens.snap(8.dp))
-        assertEquals(10.dp, BrutalTokens.snap(12.dp))
-        assertEquals(16.dp, BrutalTokens.snap(14.dp))
-        assertEquals(16.dp, BrutalTokens.snap(26.dp))
-        assertEquals(16.dp, BrutalTokens.snap(40.dp))
-    }
-
-    @Test fun roundThingsStayRound() {
-        assertEquals(RoundedCornerShape(percent = 50), BrutalTokens.shape(BrutalTokens.RoundFrom))
-        assertEquals(RoundedCornerShape(percent = 50), BrutalTokens.shape(100.dp))
-        assertEquals(RoundedCornerShape(10.dp), BrutalTokens.shape(12.dp))
+    @Test fun everyCornerIsSquare() {
+        for (corner in listOf(2.dp, 8.dp, 14.dp, 26.dp, 48.dp, 100.dp)) {
+            assertEquals(0.dp, BrutalTokens.snap(corner))
+            assertEquals(RoundedCornerShape(0.dp), BrutalTokens.shape(corner))
+        }
     }
 
     @Test fun meloCornersFollowTheBrutalScaleWhileItIsOn() {
         MeloDesign.active = MeloDesign.BRUTAL
-        assertEquals(16.dp, meloCorner(18.dp))
-        assertEquals(10.dp, meloCorner(10.dp))
-        assertEquals(BrutalTokens.snap(26.dp), MeloLayout.CornerMenu)
+        assertEquals(0.dp, meloCorner(18.dp))
+        assertEquals(0.dp, MeloLayout.CornerMenu)
     }
 
-    @Test fun brutalKeepsMelosMotionAndFont() {
+    @Test fun brutalKeepsMelosMotionAndHasItsOwnFont() {
         MeloDesign.active = MeloDesign.MELO
-        val melo = listOf(MeloMotion.Fast, MeloMotion.Standard, MeloMotion.Emphasised, MeloMotion.Slow, MeloSans)
+        val melo = listOf(MeloMotion.Fast, MeloMotion.Standard, MeloMotion.Emphasised, MeloMotion.Slow)
+        val meloSans = MeloSans
         MeloDesign.active = MeloDesign.BRUTAL
-        assertEquals(melo, listOf(MeloMotion.Fast, MeloMotion.Standard, MeloMotion.Emphasised, MeloMotion.Slow, MeloSans))
+        assertEquals(melo, listOf(MeloMotion.Fast, MeloMotion.Standard, MeloMotion.Emphasised, MeloMotion.Slow))
+        assertSame(BrutalFlex, MeloSans)
+        MeloDesign.active = MeloDesign.MELO
+        assertSame(meloSans, MeloSans)
     }
 
     @Test fun switchingBackToMeloRestoresEveryToken() {
@@ -104,6 +99,12 @@ class MeloBrutalTest {
                 "onTertiaryContainer" to (s.onTertiaryContainer to s.tertiaryContainer),
                 "onError" to (s.onError to s.error),
                 "primaryOnPage" to (s.primary to s.background),
+                "onErrorContainer" to (s.onErrorContainer to s.errorContainer),
+                "redOnCell" to (s.error to s.surfaceContainer),
+                "redOnPage" to (s.error to s.background),
+                "secondOnCell" to (s.onSurfaceVariant to s.surfaceContainer),
+                "secondOnSunk" to (s.onSurfaceVariant to s.surfaceVariant),
+                "inkOnSunk" to (s.onSurface to s.surfaceVariant),
             )
             for ((name, pair) in pairs) {
                 val ratio = contrast(pair.first, pair.second)
@@ -112,12 +113,21 @@ class MeloBrutalTest {
         }
     }
 
-    @Test fun thePlayerIsPaperAndTheMiniPlayerIsYellowWithInk() {
+    @Test fun everyTabColourReadsWithInkByDayAndAsWordsAtNight() {
+        for (tab in listOf(BrutalPalette.Coral, BrutalPalette.Sky, BrutalPalette.Lime, BrutalPalette.Lilac, BrutalPalette.Yellow)) {
+            assertTrue(contrast(BrutalPalette.Ink, tab) >= 4.5f)
+            assertTrue(contrast(tab, BrutalPalette.NightPaper) >= 4.5f)
+        }
+    }
+
+    @Test fun thePlayerIsYellowByDayAndDarkAtNight() {
+        assertEquals(BrutalPalette.Yellow, brutalPlayerScheme(dark = false).primaryContainer)
+        assertEquals(BrutalPalette.NightPaper, brutalPlayerScheme(dark = true).primaryContainer)
         for (dark in listOf(false, true)) {
             val player = brutalPlayerScheme(dark)
-            assertEquals(brutalColorScheme(dark).background, player.primaryContainer)
             assertTrue(contrast(player.onPrimaryContainer, player.primaryContainer) >= 4.5f)
             assertTrue(contrast(player.tertiaryFixedDim, player.onTertiaryFixed) >= 4.5f)
+            assertTrue(contrast(player.onSurface, player.surfaceContainer) >= 4.5f)
         }
         val mini = brutalMiniPlayerScheme()
         assertEquals(BrutalPalette.Yellow, mini.surface)

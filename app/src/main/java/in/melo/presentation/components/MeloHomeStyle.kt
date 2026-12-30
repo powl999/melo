@@ -44,7 +44,9 @@ val LocalHomePressMotion = staticCompositionLocalOf { true }
  * a rim matches the cards beside it.
  */
 fun Modifier.artworkRim(shape: Shape, glass: Boolean = false): Modifier = composed {
-    if (`in`.melo.ui.theme.isBrutalDesign()) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        this
+    } else if (`in`.melo.ui.theme.isBrutalDesign()) {
         border(`in`.melo.ui.theme.BrutalTokens.Border, `in`.melo.ui.theme.brutalInk(), shape)
     } else {
         lightRim(shape, glass)

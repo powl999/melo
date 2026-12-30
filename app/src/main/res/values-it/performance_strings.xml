@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="performance_title">Modalità prestazioni</string>
+    <string name="performance_subtitle">Rende Melo più leggero per telefoni meno recenti, giornate calde e batteria scarica.</string>
+    <string name="performance_off">Disattivata</string>
+    <string name="performance_auto">Automatica</string>
+    <string name="performance_on">Attivata</string>
+    <string name="performance_off_detail">Niente è in pausa</string>
+    <string name="performance_auto_detail">Con il risparmio energetico attivo o il telefono molto caldo</string>
+    <string name="performance_on_detail">Sempre</string>
+    <string name="performance_what">Cosa mette in pausa</string>
+    <string name="performance_idle">Ora niente è in pausa</string>
+    <string name="performance_now">Attiva ora</string>
+    <string name="performance_now_battery">Attiva ora: risparmio energetico</string>
+    <string name="performance_now_hot">Attiva ora: il telefono è caldo</string>
+    <string name="performance_paused">In pausa per la modalità prestazioni</string>
+    <string name="performance_footer">Le tue impostazioni restano come sono e valgono di nuovo dopo. Una modifica aspetta la pagina o il brano successivo.</string>
+    <string name="performance_glass">Vetro</string>
+    <string name="performance_glass_detail">Vetro e satinato diventano pieni</string>
+    <string name="performance_blur">Sfocatura</string>
+    <string name="performance_blur_detail">Nel lettore, nei testi e nelle pagine</string>
+    <string name="performance_background">Sfondo in movimento</string>
+    <string name="performance_background_detail">Il colore resta ma sta fermo</string>
+    <string name="performance_covers">Copertine in movimento</string>
+    <string name="performance_covers_detail">Le copertine restano ferme, anche nella schermata di blocco</string>
+    <string name="performance_bars">Barre di avanzamento in movimento</string>
+    <string name="performance_bars_detail">Onde e bagliore stanno fermi</string>
+    <string name="performance_screen">Schermo veloce</string>
+    <string name="performance_screen_detail">Melo non chiede 90 o 120 Hz</string>
+    <string name="performance_offer_title">Rendere Melo più leggero su questo telefono?</string>
+    <string name="performance_offer_text">Questo telefono ha poca memoria. La modalità prestazioni toglie vetro, sfocatura e immagini in movimento. Puoi cambiarla in Impostazioni, Aspetto.</string>
+    <string name="performance_offer_yes">Sì</string>
+    <string name="performance_offer_no">No, grazie</string>
+</resources>

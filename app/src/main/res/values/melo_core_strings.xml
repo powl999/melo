@@ -35,7 +35,13 @@
     <string name="lyrics_provider_lyricsplus">Syllable timings on community mirrors</string>
     <string name="lyrics_provider_unison">Lyrics contributed by listeners</string>
     <string name="lyrics_provider_lrclib">Open database of synced lyrics</string>
-    <string name="lyrics_provider_kugou">Whole lines, strong on Asian releases</string>
+    <string name="lyrics_provider_kugou">Word by word on most songs, strong on Asian releases</string>
+    <string name="lyrics_provider_amll">Community word timings, found by Spotify track ID</string>
+    <string name="lyrics_provider_apple">Word timings from Apple Music, through Lyrically</string>
+    <string name="lyrics_provider_lrcmux">Timings from Deezer and YouTube Music, strong on Indian songs</string>
+    <string name="lyrics_provider_qq">Karaoke timings, strong on Chinese and popular songs</string>
+    <string name="lyrics_provider_netease">Karaoke timings, with lines for most other songs</string>
+    <string name="lyrics_provider_synclrc">Karaoke timings gathered from several services</string>
     <string name="lyrics_return_to_player">Return to player</string>
     <string name="settings_cache_images_title">Cached artwork</string>
     <string name="settings_cache_lyrics_title">Saved lyrics</string>
@@ -127,7 +133,6 @@
     <string name="home_dial_tile_style_glass">Glass</string>
     <string name="home_dial_new_release_tags">Mark new releases</string>
     <string name="home_dial_reorder">Arrange items</string>
-    <string name="home_dial_reorder_pins">Reorder pinned items</string>
     <string name="home_dial_reorder_hint">Drag items to change their order. Pin favourites to keep them at the start of Speed Dial.</string>
     <string name="home_dial_no_items">No items are available to arrange yet.</string>
     <string name="explore_title">Explore</string>
@@ -269,9 +274,6 @@
     <string name="download_waiting_network">Waiting for a connection</string>
     <string name="download_retry_needed">Retry incomplete downloads</string>
     <string name="home_downloads">Downloaded on this device</string>
-    <string name="downloads_singles">Individually downloaded tracks</string>
-    <string name="downloads_playlists">Downloaded playlists</string>
-    <string name="downloads_albums">Downloaded albums</string>
     <string name="download_progress">Downloading… %1$d %%</string>
     <string name="download_preparing">Preparing download…</string>
     <string name="track_download_complete">%1$s: downloaded</string>
@@ -333,7 +335,6 @@
     <string name="playlist_add_failed">The track could not be added.</string>
     <string name="playlist_add_tracks_to">Add to “%1$s”</string>
     <string name="playlist_add_tracks">Add tracks</string>
-    <string name="playlist_export_csv_short">Export CSV</string>
     <string name="detail_more_actions">More actions</string>
     <string name="detail_share">Share</string>
     <string name="detail_edit">Edit</string>
@@ -345,6 +346,8 @@
     <string name="settings_pages_tint_subtitle">Paint album, playlist and artist pages in the colours of their cover</string>
     <string name="settings_full_screen_cover_art_title">Full-screen cover art</string>
     <string name="settings_full_screen_cover_art_subtitle">Runs the cover to the edges of the player instead of a square card</string>
+    <string name="settings_player_hide_status_bar_title">Hide status bar</string>
+    <string name="settings_player_hide_status_bar_subtitle">Hides the clock, signal and battery while the player is open</string>
     <string name="settings_album_cover_mix_title">Album cover mix</string>
     <string name="settings_album_cover_mix_subtitle">Blends the next cover into the last when the track changes</string>
     <string name="settings_pages_album">Albums and artists</string>
@@ -464,7 +467,6 @@
     <string name="artist_world_rank">#%1$d in the world</string>
     <string name="artist_subscribers">%1$s subscribers</string>
     <string name="artist_stats_failed">Couldn\'t load stats. Tap to retry</string>
-    <string name="artist_show_less">Show less</string>
     <string name="artist_recent_album">Recent Album</string>
     <string name="artist_recent_single">Recent Single</string>
     <string name="artist_recent_ep">Recent EP</string>
@@ -498,8 +500,6 @@
     <string name="addons_add_one_first">Add an add-on first</string>
     <string name="addons_lossless_upgrade">Upgrade to lossless while playing</string>
     <string name="addons_lossless_upgrade_subtitle">Switch a track playing from YouTube Music to an add-on’s lossless copy of the same recording, or to JioSaavn’s 320 kbps when that is clearly better</string>
-    <string name="upgrade_quality">Upgrade quality</string>
-    <string name="upgrade_searching">Looking for lossless…</string>
     <string name="addons_direct_stream_footer">A track no add-on holds, or one already downloaded, still plays from YouTube Music. If an add-on stream fails, playback carries on from YouTube Music. An upgrade switches only to a copy that runs the same length and plays, with a short break in the audio.</string>
     <string name="addons_tolerance">Length tolerance</string>
     <string name="addons_tolerance_value">%1$d s</string>
@@ -700,7 +700,6 @@
     <string name="settings_preferred_canvas_subtitle">Whose clip plays when both have one. The other is still used when your choice has none</string>
     <string name="canvas_source_apple">Apple Music</string>
     <string name="canvas_source_spotify">Spotify</string>
-    <string name="player_canvas_source">Canvas: %1$s</string>
     <string name="settings_fold_mini_player_title">Fold into the tab bar</string>
     <string name="settings_fold_mini_player_subtitle">Scrolling down folds the tab bar to the page you’re on and docks the mini player beside it</string>
     <string name="settings_side_player_title">Player beside pages</string>
@@ -747,12 +746,9 @@
     <string name="song_menu_dislike_removed">Dislike removed</string>
     <string name="song_menu_info">Song info</string>
     <string name="song_menu_audio_effects">Audio effects</string>
-    <string name="song_menu_lyrics_offset">Lyrics offset</string>
-    <string name="song_menu_fixes">Song fixes</string>
     <string name="song_menu_fixes_reset_lyrics">Reset lyrics</string>
     <string name="song_menu_tile_artist">Artist</string>
     <string name="song_menu_tile_album">Album</string>
-    <string name="song_menu_tile_like">Like</string>
     <string name="song_info_release_date">Release date</string>
     <string name="song_info_views">Views</string>
     <string name="song_info_likes">Likes</string>
@@ -760,7 +756,6 @@
     <string name="song_info_unavailable">Unavailable</string>
     <string name="song_info_error">Some details could not be loaded.</string>
     <string name="song_info_retry">Retry</string>
-    <string name="song_menu_tile_unlike">Unlike</string>
     <string name="menu_add_to_playlist">Add to playlist</string>
     <string name="menu_start_radio">Start radio</string>
     <string name="menu_add_speed_dial">Add to speed dial</string>

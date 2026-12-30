@@ -111,8 +111,12 @@ fun PlaylistDetailScreen(model: MeloModel, navController: NavHostController, pla
     val localFiles by model.localTracks.collectAsStateWithLifecycle()
     val exportCsv = `in`.melo.presentation.components.rememberPlaylistCsvExport(model)
     // Positions in the stored playlist, so removing a track still targets the right one once sorted.
-    val ordered = remember(content?.tracks, saved, sort, localFiles) {
-        model.withLocalFiles(content?.tracks.orEmpty()).mapIndexed { index, music -> index to music.toSong(music.id in saved) }
+    val hiddenArtists by `in`.melo.data.HiddenArtists.list.collectAsStateWithLifecycle()
+    val ordered = remember(content?.tracks, saved, sort, localFiles, hiddenArtists) {
+        // Only a mix a service made leaves songs by hidden artists out.
+        val shown = `in`.melo.data.HiddenArtists.songsOf(current, content?.tracks.orEmpty()).mapTo(HashSet(), Music::id)
+        model.withLocalFiles(content?.tracks.orEmpty()).withIndex().filter { (index, _) -> content?.tracks?.get(index)?.id in shown }
+            .map { (index, music) -> index to music.toSong(music.id in saved) }
             .sortedForPlaylist(sort) { it.second.title }
     }
     // Search inside this playlist, opened from the play row's round button.
@@ -217,13 +221,16 @@ fun PlaylistDetailScreen(model: MeloModel, navController: NavHostController, pla
     val sourceName = when {
         isLocalList -> stringResource(R.string.badge_local)
         isYouTubeList -> stringResource(R.string.search_source_youtube)
+        isOwned -> stringResource(R.string.playlist_made_by_you)
         else -> null
     }
     val entrance = rememberEntranceRun(listState)
     val shareContext = LocalContext.current
     val editable = isLocalList || isOwned || ownsYouTube
+    val saveToMusic = musicFolderAction(ui, current)
     val actions = buildList {
         add(downloadAction(ui, current))
+        saveToMusic?.let(::add)
         if (editable) add(ActionSpec(DetailAction.ADD_TRACKS, MeloIcons.Add, stringResource(R.string.playlist_add_tracks),
             { addingTracks = true }, enabled = isLocalList || online))
         if (!isLocalList && !isYouTubeList && !isLiked && discovery.spotifyEnabled) add(ActionSpec(DetailAction.SAVE,
@@ -249,31 +256,81 @@ fun PlaylistDetailScreen(model: MeloModel, navController: NavHostController, pla
         if (isLocalList || (inSpotifyLibrary && !isLiked) || inYouTubeLibrary) add(ActionSpec(DetailAction.DELETE, MeloIcons.Delete,
             stringResource(R.string.playlist_delete), { deleting = true }, destructive = true))
     }
+    val googleDesign = `in`.melo.ui.theme.isMaterialDesign()
+    val brutal = `in`.melo.ui.theme.isBrutalDesign()
+    val addSongs = actions.firstOrNull { (googleDesign || brutal) && it.action == DetailAction.ADD_TRACKS }
+    // Liked songs and lists with no picture keep the theme's background under a short head.
+    val plain = if (!isLiked && (content == null || !current.imageUrl.isNullOrBlank())) null else remember(content?.tracks, isLiked) {
+        PlainHead(
+            if (isLiked) MeloIcons.Favorite else MeloIcons.QueueMusic,
+            content?.tracks.orEmpty().asSequence().mapNotNull { it.imageUrl?.takeIf(String::isNotBlank) }.distinct().take(3).toList(),
+            banded = isLiked,
+        )
+    }
     CollectionDetailLayout(
         current.copy(subtitle = sourceName.orEmpty()),
         displayedTrackCount, ui, navController, listState,
-        trailing = { DetailMoreMenu(DetailPage.PLAYLIST, actions, ui) },
+        trailing = {
+            if (addSongs != null) GlassCircleButton(addSongs.icon, addSongs.label, addSongs.onClick, enabled = addSongs.enabled)
+            DetailMoreMenu(DetailPage.PLAYLIST, actions - setOfNotNull(addSongs), ui)
+        },
+        plain = plain,
+        runtime = remember(content) { `in`.melo.utils.listLength(content?.tracks.orEmpty().map(Music::durationMs), displayedTrackCount) },
+        labels = remember(songs, sort, filter.isBlank(), displayedTrackCount) {
+            `in`.melo.presentation.components.ScrollLabels(songs.size, if (filter.isBlank()) displayedTrackCount else songs.size) { row ->
+                songs.getOrNull(row)?.takeIf { sort == PlaylistSort.TITLE }?.let { `in`.melo.presentation.components.indexLetter(it.title) }
+            }
+        },
     ) {
         item(key = "playlist_actions") {
-            DetailPlayRow(
+            val search = if (reordering) null else PlayRowSearch(filter) { filter = it }
+            val playable = content == null || ordered.isNotEmpty()
+            if (`in`.melo.ui.theme.isAppleDesign()) PlainHeadControls({ ui.playItem(current) }, { ui.shuffleItem(current) }, playable, search)
+            else DetailPlayRow(
                 onPlay = { ui.playItem(current) },
                 onShuffle = { ui.shuffleItem(current) },
-                enabled = content == null || ordered.isNotEmpty(),
-                search = if (reordering) null else PlayRowSearch(filter) { filter = it },
+                enabled = playable,
+                search = search,
             )
-            if (reordering) Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (reordering && brutal) `in`.melo.presentation.brutal.BrutalGroupStrip(stringResource(R.string.playlist_reorder_hint)) {
+                `in`.melo.presentation.brutal.BrutalTextKey(stringResource(R.string.playlist_reorder_done), { reordering = false })
+            } else if (reordering) Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.playlist_reorder_hint), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { reordering = false }) { Text(stringResource(R.string.playlist_reorder_done)) }
             }
             `in`.melo.presentation.components.CollectionDownloadProgress(ui, current)
         }
         if (songs.isEmpty() && detail?.loading != false) item {
-            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { MeloSpinner() }
+            if (googleDesign) `in`.melo.presentation.material.GoogleRowSkeleton(6)
+            else if (brutal) `in`.melo.presentation.brutal.BrutalRowSkeleton(6)
+            else Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { MeloSpinner() }
         }
-        if (detail?.error != null) item { Text(detail.error, color = MaterialTheme.colorScheme.error) }
+        if (detail?.error != null) item { if (googleDesign) `in`.melo.presentation.material.GoogleStateView(MeloIcons.QueueMusic, detail.error, action = stringResource(R.string.melo_retry), isError = true) { model.loadDetail(item, refresh = true) }
+            else if (brutal) `in`.melo.presentation.brutal.BrutalStateView(MeloIcons.QueueMusic, detail.error, action = stringResource(R.string.melo_retry)) { model.loadDetail(item, refresh = true) }
+            else Text(detail.error, color = MaterialTheme.colorScheme.error) }
                     // A playlist whose count is known but whose tracks did not come is not empty: say so and offer a retry.
                     val unread = ordered.isEmpty() && (content?.total ?: 0) > 0 && detail?.loading == false
-                    if (unread) item {
+                    if ((googleDesign || brutal) && ordered.isEmpty() && detail?.loading == false && detail.error == null) item {
+                        val title = stringResource(if (unread) R.string.playlist_tracks_unavailable else R.string.playlist_empty_title)
+                        val action = when {
+                            unread && online -> stringResource(R.string.google_signin_retry)
+                            !unread && addSongs?.enabled == true -> addSongs.label
+                            else -> null
+                        }
+                        val act: () -> Unit = {
+                            if (!unread) addSongs?.onClick?.invoke()
+                            else {
+                                if (isLiked) model.refreshLibrary()
+                                model.loadDetail(item, refresh = true)
+                            }
+                        }
+                        if (brutal) `in`.melo.presentation.brutal.BrutalStateView(MeloIcons.QueueMusic, title, action = action, onAction = act)
+                        else `in`.melo.presentation.material.GoogleStateView(MeloIcons.QueueMusic, title, action = action, onAction = act)
+                    } else if (brutal && ordered.isNotEmpty() && songs.isEmpty() && filter.isNotBlank()) item {
+                        `in`.melo.presentation.brutal.BrutalStateView(MeloIcons.Search, stringResource(if (content?.nextPage != null) R.string.playlist_filter_loading else R.string.playlist_filter_empty))
+                    } else if (googleDesign && ordered.isNotEmpty() && songs.isEmpty() && filter.isNotBlank()) item {
+                        `in`.melo.presentation.material.GoogleStateView(MeloIcons.Search, stringResource(if (content?.nextPage != null) R.string.playlist_filter_loading else R.string.playlist_filter_empty))
+                    } else if (unread) item {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
                             Text(stringResource(R.string.playlist_tracks_unavailable))
                             TextButton(onClick = {
@@ -281,7 +338,7 @@ fun PlaylistDetailScreen(model: MeloModel, navController: NavHostController, pla
                                 model.loadDetail(item, refresh = true)
                             }, enabled = online) { Text(stringResource(R.string.google_signin_retry)) }
                         }
-                    } else if (ordered.isEmpty() && detail?.loading == false) item { Text(stringResource(R.string.playlist_empty_title), Modifier.padding(16.dp)) }
+                    } else if (!googleDesign && !brutal && ordered.isEmpty() && detail?.loading == false) item { Text(stringResource(R.string.playlist_empty_title), Modifier.padding(16.dp)) }
                     else if (songs.isEmpty() && filter.isNotBlank()) item {
                         Text(stringResource(if (content?.nextPage != null) R.string.playlist_filter_loading else R.string.playlist_filter_empty), Modifier.padding(16.dp))
                     }
@@ -304,18 +361,31 @@ fun PlaylistDetailScreen(model: MeloModel, navController: NavHostController, pla
                         // Drag handles only appear in reorder mode, chosen from the page's buttons.
                         if (reordering && isLocalList && sort == PlaylistSort.DEFAULT && filter.isBlank()) {
                             ReorderableItem(reorderState, key = rowKeys[index]) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    `in`.melo.presentation.components.MeloRowIconButton(onClick = {}, modifier = Modifier.draggableHandle()) {
-                                        Icon(MeloIcons.DragHandle, stringResource(R.string.reorder))
+                                // The slot goes inside, so a dragged row passes over its neighbours.
+                                `in`.melo.presentation.components.RowSlot(index, songs.size) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        `in`.melo.presentation.components.MeloRowIconButton(onClick = {}, modifier = Modifier.draggableHandle()) {
+                                            Icon(MeloIcons.DragHandle, stringResource(R.string.reorder))
+                                        }
+                                        row(Modifier.weight(1f))
                                     }
-                                    row(Modifier.weight(1f))
                                 }
                             }
-                        } else row(Modifier)
+                        } else `in`.melo.presentation.components.RowSlot(index, songs.size) { row(Modifier) }
                     }
                     if (isOwned) {
                         item(key = "recommendation_heading") {
-                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (googleDesign) `in`.melo.presentation.material.GoogleSectionHeader(
+                                stringResource(R.string.spotify_playlist_suggestions), Modifier.padding(top = 16.dp),
+                                subtitle = stringResource(R.string.spotify_playlist_suggestions_description),
+                            ) {
+                                TextButton(onClick = { suggestionRevision++ }, enabled = online && !suggestionsLoading) { Text(stringResource(R.string.spotify_playlist_refresh)) }
+                            } else if (brutal) `in`.melo.presentation.brutal.BrutalHeading(
+                                stringResource(R.string.spotify_playlist_suggestions), Modifier.padding(top = 14.dp, bottom = 4.dp),
+                                subtitle = stringResource(R.string.spotify_playlist_suggestions_description),
+                            ) {
+                                `in`.melo.presentation.brutal.BrutalTextKey(stringResource(R.string.spotify_playlist_refresh), { suggestionRevision++ }, enabled = online && !suggestionsLoading)
+                            } else Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(stringResource(R.string.spotify_playlist_suggestions), style = MaterialTheme.typography.titleMedium)
                                     Text(stringResource(R.string.spotify_playlist_suggestions_description), style = MaterialTheme.typography.bodySmall)
@@ -325,24 +395,46 @@ fun PlaylistDetailScreen(model: MeloModel, navController: NavHostController, pla
                         }
                         if (suggestionsLoading) item { MeloProgressBar(Modifier.fillMaxWidth().padding(12.dp)) }
                         if (suggestionError != null) item { Text(suggestionError.orEmpty(), Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error) }
-                        itemsIndexed(suggestions.take(5), key = { _, track -> "suggestion:${track.id}" }) { _, track ->
+                        val offered = suggestions.take(5)
+                        itemsIndexed(offered, key = { _, track -> "suggestion:${track.id}" }, contentType = { _, _ -> "suggestion" }) { index, track ->
+                            val add: () -> Unit = {
+                                addingSuggestion = track.id
+                                scope.launch {
+                                    try {
+                                        model.addSpotifyPlaylistTracks(current, listOf(track))
+                                        suggestions = suggestions.filterNot { it.id == track.id }
+                                    } catch (cancelled: CancellationException) { throw cancelled }
+                                    catch (failure: Exception) { model.showMessage(failure.message.orEmpty()) }
+                                    finally { addingSuggestion = null }
+                                }
+                            }
+                            if (brutal) {
+                                `in`.melo.presentation.components.RowSlot(index, offered.size) {
+                                    // Tapping the row adds it too, as its only action.
+                                    `in`.melo.presentation.brutal.BrutalArtworkRow(track.title, track.subtitle, track.imageUrl, { if (online && addingSuggestion == null) add() }) {
+                                        `in`.melo.presentation.brutal.BareKey(MeloIcons.Add, stringResource(R.string.spotify_playlist_add_suggestion), add, enabled = online && addingSuggestion == null)
+                                    }
+                                }
+                                return@itemsIndexed
+                            }
+                            if (googleDesign) {
+                                `in`.melo.presentation.components.RowSlot(index, offered.size) {
+                                    // Tapping the row adds it too, as its only action.
+                                    `in`.melo.presentation.material.GoogleArtworkRow(track.title, track.subtitle, track.imageUrl, { if (online && addingSuggestion == null) add() }) {
+                                        androidx.compose.material3.IconButton(add, enabled = online && addingSuggestion == null) {
+                                            Icon(MeloIcons.Add, stringResource(R.string.spotify_playlist_add_suggestion))
+                                        }
+                                    }
+                                }
+                                return@itemsIndexed
+                            }
                             Row(Modifier.fillMaxWidth().padding(MeloLayout.Space3), verticalAlignment = Alignment.CenterVertically) {
                                 coil.compose.AsyncImage(track.imageUrl, null, Modifier.size(48.dp))
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                     Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(track.subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                MeloIconButton(MeloIcons.Add, stringResource(R.string.spotify_playlist_add_suggestion), onClick = {
-                                    addingSuggestion = track.id
-                                    scope.launch {
-                                        try {
-                                            model.addSpotifyPlaylistTracks(current, listOf(track))
-                                            suggestions = suggestions.filterNot { it.id == track.id }
-                                        } catch (cancelled: CancellationException) { throw cancelled }
-                                        catch (failure: Exception) { model.showMessage(failure.message.orEmpty()) }
-                                        finally { addingSuggestion = null }
-                                    }
-                                }, enabled = online && addingSuggestion == null)
+                                MeloIconButton(MeloIcons.Add, stringResource(R.string.spotify_playlist_add_suggestion), onClick = add, enabled = online && addingSuggestion == null)
                             }
                         }
                     }

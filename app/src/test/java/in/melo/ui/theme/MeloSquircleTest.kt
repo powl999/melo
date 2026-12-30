@@ -39,7 +39,7 @@ class MeloSquircleTest {
         }
     }
 
-    @Test fun brutalSnapsEachCorner() {
+    @Test fun brutalSquaresEveryCorner() {
         MeloDesign.active = MeloDesign.BRUTAL
         val shape = meloSquircle(
             cornerRadiusTL = 26.dp, smoothnessAsPercentTL = 60,
@@ -47,20 +47,8 @@ class MeloSquircleTest {
             cornerRadiusBR = 4.dp, smoothnessAsPercentBR = 60,
             cornerRadiusBL = 60.dp, smoothnessAsPercentBL = 60,
         )
-        assertEquals(
-            AbsoluteRoundedCornerShape(
-                topLeft = CornerSize(16.dp), topRight = CornerSize(10.dp),
-                bottomRight = CornerSize(6.dp), bottomLeft = CornerSize(50),
-            ),
-            shape,
-        )
-    }
-
-    @Test fun brutalKeepsPillsRound() {
-        MeloDesign.active = MeloDesign.BRUTAL
-        assertEquals(AbsoluteRoundedCornerShape(CornerSize(50)), meloSquircle(cornerRadius = BrutalTokens.RoundFrom))
-        assertEquals(CornerSize(50), brutalCornerSize(100.dp))
-        assertEquals(CornerSize(0.dp), brutalCornerSize(0.dp))
+        assertEquals(AbsoluteRoundedCornerShape(CornerSize(0.dp)), shape)
+        assertEquals(CornerSize(0.dp), brutalCornerSize(100.dp))
     }
 
     @Test fun switchingBackRestoresTheSquircle() {

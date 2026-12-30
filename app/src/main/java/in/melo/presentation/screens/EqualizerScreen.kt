@@ -383,7 +383,9 @@ fun EqualizerScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                // Neo-Brutalism joins the two keys.
+                val joined = `in`.melo.ui.theme.isBrutalDesign()
+                if (!joined) Spacer(modifier = Modifier.width(12.dp))
 
                 // Power toggle
                 val isEnabled = uiState.isEnabled
@@ -425,7 +427,7 @@ fun EqualizerScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                if (!joined) Spacer(modifier = Modifier.width(12.dp))
             }
         )
     }
@@ -447,6 +449,16 @@ private fun PresetTabsRow(
              presets.indexOfFirst { it.name == selectedPreset.name }.coerceAtLeast(0)
         }
     }.coerceAtLeast(0)
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        val edit = stringResource(R.string.equalizer_edit_presets_cd)
+        `in`.melo.presentation.brutal.BrutalStrip(
+            presets.mapIndexed { index, preset ->
+                `in`.melo.presentation.brutal.BrutalChoice(preset.displayName, index == selectedIndex, icon = MeloIcons.Star.takeIf { preset.isCustom && preset.name != "custom" }) { onPresetSelected(preset) }
+            } + `in`.melo.presentation.brutal.BrutalChoice(edit, false, icon = MeloIcons.Edit, role = androidx.compose.ui.semantics.Role.Button) { onEditClick() },
+            Modifier.fillMaxWidth(),
+        )
+        return
+    }
     val coroutineScope = rememberCoroutineScope()
     
     // We don't use a Pager, so we need a manual scroll state if we wanted to auto-scroll.
@@ -460,7 +472,7 @@ private fun PresetTabsRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().height(56.dp),
     ) {
-      itemsIndexed(presets) { index, preset ->
+      itemsIndexed(presets, key = { index, preset -> "$index:${preset.name}" }) { index, preset ->
             val isPinnedCustom = preset.isCustom
             
             TabAnimation(
@@ -641,6 +653,14 @@ private fun BandSlidersSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         repeat(pagerState.pageCount) { iteration ->
+                            if (`in`.melo.ui.theme.isBrutalDesign()) {
+                                val ink = `in`.melo.ui.theme.brutalInk()
+                                Box(
+                                    Modifier.padding(4.dp).size(12.dp).border(`in`.melo.ui.theme.BrutalTokens.Border, ink)
+                                        .background(if (pagerState.currentPage == iteration) ink else Color.Transparent),
+                                )
+                                return@repeat
+                            }
                              val color = if (pagerState.currentPage == iteration) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest
                             Box(
                                 modifier = Modifier
@@ -817,12 +837,11 @@ private fun VerticalBandSlider(
                 .size(38.dp)
                 .then(
                     if (`in`.melo.ui.theme.isBrutalDesign()) {
-                        Modifier.border(`in`.melo.ui.theme.BrutalTokens.Rule, `in`.melo.ui.theme.brutalInk(), CircleShape)
+                        Modifier.border(`in`.melo.ui.theme.BrutalTokens.Border, `in`.melo.ui.theme.brutalInk())
                     } else {
-                        Modifier
+                        Modifier.clip(CircleShape)
                     },
                 )
-                .clip(CircleShape)
                 .background(
                     if (isEnabled) MaterialTheme.colorScheme.primaryContainer
                     else MaterialTheme.colorScheme.surfaceContainerHighest
@@ -916,6 +935,8 @@ private fun CustomVerticalSlider(
     // The rounded star is Material Expressive's; the other themes keep a round thumb, as their own sliders have.
     val finalShape = thumbShape ?: if (`in`.melo.ui.theme.isMaterialDesign()) starShape else CircleShape
     val brutalInk = if (`in`.melo.ui.theme.isBrutalDesign()) `in`.melo.ui.theme.brutalInk() else null
+    val brutalCell = `in`.melo.presentation.brutal.Brutal.cell
+    val brutalPlay = `in`.melo.ui.theme.BrutalPalette.Yellow
     
     val thumbPath = remember(thumbSizePx, finalShape) {
         val outline = finalShape.createOutline(
@@ -952,15 +973,8 @@ private fun CustomVerticalSlider(
         androidx.compose.foundation.Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                // Neo-Brutalism outlines a full-width track in ink, as its other controls are.
-                .then(
-                    if (brutalInk != null && trackThickness == androidx.compose.ui.unit.Dp.Unspecified) {
-                        Modifier.border(`in`.melo.ui.theme.BrutalTokens.Border, brutalInk, MeloLayout.PillShape)
-                    } else {
-                        Modifier
-                    },
-                )
-                .clip(MeloLayout.PillShape)
+                // Neo-Brutalism draws its own square track and handle below.
+                .then(if (brutalInk != null) Modifier else Modifier.clip(MeloLayout.PillShape))
                 .pointerInput(enabled, valueRange.start, valueRange.endInclusive, safeTrackHeight, heightPx) {
                     if (!enabled) return@pointerInput
                     fun dispatchValue(touchY: Float, forceHaptic: Boolean = false) {
@@ -1009,6 +1023,24 @@ private fun CustomVerticalSlider(
                 }
         ) {
             val centerX = size.width / 2
+            if (brutalInk != null) {
+                // The seek track stood on its end: filled from the foot, with a block across it.
+                val line = `in`.melo.ui.theme.BrutalTokens.Heavy.toPx()
+                val full = trackThickness == androidx.compose.ui.unit.Dp.Unspecified
+                val track = if (full) 22.dp.toPx() else trackThickness.toPx()
+                val left = centerX - track / 2
+                if (full) {
+                    drawRect(brutalCell, Offset(left, 0f), androidx.compose.ui.geometry.Size(track, size.height))
+                    if (enabled) drawRect(brutalInk, Offset(left, thumbCenterY), androidx.compose.ui.geometry.Size(track, size.height - thumbCenterY))
+                    drawRect(brutalInk, Offset(left + line / 2, line / 2), androidx.compose.ui.geometry.Size(track - line, size.height - line), style = Stroke(line))
+                } else drawRect(brutalInk, Offset(left, 0f), androidx.compose.ui.geometry.Size(track, size.height))
+                val wide = if (full) 36.dp.toPx() else 22.dp.toPx()
+                val tall = 14.dp.toPx()
+                val block = Offset(centerX - wide / 2, thumbCenterY - tall / 2)
+                drawRect(if (enabled) brutalPlay else brutalCell, block, androidx.compose.ui.geometry.Size(wide, tall))
+                drawRect(brutalInk, block + Offset(line / 2, line / 2), androidx.compose.ui.geometry.Size(wide - line, tall - line), style = Stroke(line))
+                return@Canvas
+            }
             
             // Determine track drawing width
             val trackWidth = if (trackThickness != androidx.compose.ui.unit.Dp.Unspecified) {

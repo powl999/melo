@@ -8,6 +8,7 @@
  */
 package `in`.melo.presentation.screens
 
+import `in`.melo.presentation.brutal.ruleAbove
 import `in`.melo.ui.theme.MeloMotion
 import `in`.melo.ui.glass.MeloAlertDialog
 import `in`.melo.ui.glass.MeloSlider
@@ -25,7 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +61,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
@@ -113,6 +114,7 @@ import `in`.melo.presentation.components.MeloButton
 import `in`.melo.presentation.components.MeloButtonSize
 import `in`.melo.presentation.components.MeloButtonStyle
 import `in`.melo.presentation.components.MeloCard
+import `in`.melo.presentation.material.GoogleRowText
 
 
 /**
@@ -203,6 +205,10 @@ fun SettingsSection(
     title: String?,
     icon: @Composable () -> Unit = {},
     footer: String? = null,
+    /** The footer tells how things stand now, so a change of it is read out. */
+    footerLive: Boolean = false,
+    /** Under Google, the colour every icon of the group stands on. */
+    tone: `in`.melo.presentation.material.GoogleTone = `in`.melo.presentation.material.GoogleTone.SECONDARY,
     content: @Composable () -> Unit,
 ) {
     SettingsMatchScope(title) {
@@ -215,23 +221,29 @@ fun SettingsSection(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = MeloLayout.PageGutter, top = MeloLayout.Space4, bottom = MeloLayout.Space2)
+                    modifier = Modifier.padding(start = MeloLayout.Space2, bottom = MeloLayout.Space2)
                         .semantics { heading() },
-                ) else if (title != null) Text(
+                ) else if (title != null && !`in`.melo.ui.theme.isBrutalDesign()) Text(
                     text = title.uppercase(),
                     style = MaterialTheme.typography.labelMedium,
-                    // Neo-Brutalism sets the group heading in bold ink.
-                    fontWeight = if (`in`.melo.ui.theme.isBrutalDesign()) FontWeight.Bold else FontWeight.Medium,
+                    fontWeight = FontWeight.Medium,
                     letterSpacing = 0.6.sp,
-                    color = if (`in`.melo.ui.theme.isBrutalDesign()) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = MeloLayout.PageGutter, top = MeloLayout.Space2, bottom = MeloLayout.Space2),
                 )
             },
         ) {
             Column {
-                `in`.melo.presentation.components.MeloGroupedList { content() }
-                if (showFooter) SettingsFootnote(footer!!, Modifier.padding(top = MeloLayout.Space1))
+                androidx.compose.runtime.CompositionLocalProvider(LocalSettingsTone provides tone) {
+                    // Neo-Brutalism's table carries its own name, on a strip along its top.
+                    if (`in`.melo.ui.theme.isBrutalDesign()) `in`.melo.presentation.brutal.BrutalTable(title = title) { content() }
+                    else `in`.melo.presentation.components.MeloGroupedList { content() }
+                }
+                if (showFooter) SettingsFootnote(
+                    footer!!,
+                    Modifier.padding(top = MeloLayout.Space1)
+                        .then(if (footerLive) Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite } else Modifier),
+                )
             }
         }
     }
@@ -247,6 +259,9 @@ fun SettingsFootnote(text: String, modifier: Modifier = Modifier) {
         modifier = modifier.padding(horizontal = MeloLayout.PageGutter).padding(top = MeloLayout.Space1),
     )
 }
+
+/** The colour a Google settings group's icons stand on. */
+private val LocalSettingsTone = androidx.compose.runtime.staticCompositionLocalOf { `in`.melo.presentation.material.GoogleTone.SECONDARY }
 
 private val SettingsTileSize = 30.dp
 private val SettingsRowMinHeight = 52.dp
@@ -272,21 +287,38 @@ internal fun SettingsRow(
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val dim = if (enabled) 1f else MeloAlpha.Disabled
+    val google = `in`.melo.ui.theme.isMaterialDesign()
+    val brutal = `in`.melo.ui.theme.isBrutalDesign()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = SettingsRowMinHeight)
-            .padding(horizontal = MeloLayout.PageGutter, vertical = 10.dp),
+            .heightIn(min = if (google) `in`.melo.presentation.material.GoogleTokens.RowMinHeight else if (brutal) 58.dp else SettingsRowMinHeight)
+            .padding(horizontal = if (google) MeloLayout.Space3 else if (brutal) 10.dp else MeloLayout.PageGutter, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeloLayout.Space3),
     ) {
         if (leadingIcon != null) {
-            Box(Modifier.graphicsLayer { alpha = dim }) { SettingsIconTile { leadingIcon() } }
+            Box(Modifier.graphicsLayer { alpha = dim }) {
+                if (google) `in`.melo.presentation.material.GoogleIconDisc(LocalSettingsTone.current) {
+                    // Rows tint their icons for the page; on the disc they take the disc's own ink.
+                    val ink = androidx.compose.material3.LocalContentColor.current
+                    val colors = MaterialTheme.colorScheme
+                    MaterialTheme(colors.copy(onSurface = ink, onSurfaceVariant = ink, primary = ink, secondary = ink), content = leadingIcon)
+                }
+                else if (brutal) SettingsIconTile {
+                    // One ink for every icon, whatever a row gave its own.
+                    val ink = MaterialTheme.colorScheme.onSurface
+                    val colors = MaterialTheme.colorScheme
+                    MaterialTheme(colors.copy(onSurfaceVariant = ink, primary = ink, secondary = ink, tertiary = ink), content = leadingIcon)
+                }
+                else SettingsIconTile { leadingIcon() }
+            }
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.run { if (brutal) titleMedium else bodyLarge },
+                fontWeight = if (google) FontWeight.Medium else null,
                 color = titleColor.copy(alpha = titleColor.alpha * dim),
             )
             if (!subtitle.isNullOrBlank()) {
@@ -305,8 +337,8 @@ internal fun SettingsRow(
 /** The grey chevron that ends a row which opens something. */
 @Composable
 fun SettingsChevron() {
-    // Material lists open their pages without a trailing chevron.
-    if (`in`.melo.ui.theme.isMaterialDesign()) return
+    // Material and Neo-Brutalism lists open their pages without a trailing chevron.
+    if (`in`.melo.ui.theme.isMaterialDesign() || `in`.melo.ui.theme.isBrutalDesign()) return
     Icon(
         imageVector = MeloIcons.KeyboardArrowRight,
         contentDescription = null,
@@ -473,6 +505,9 @@ fun ThemeSelectorItem(
         options: Map<String, String>,
         selectedKey: String,
         onSelectionChanged: (String) -> Unit,
+        enabled: Boolean = true,
+        /** A line under an option in the sheet, by its key. */
+        details: Map<String, String> = emptyMap(),
         leadingIcon: @Composable () -> Unit
 ) {
     if (!settingsShown(label, description, *options.values.toTypedArray())) return
@@ -481,14 +516,16 @@ fun ThemeSelectorItem(
 
     MeloCard(
             modifier = Modifier.fillMaxWidth(),
-            onClick = { showSheet = true },
+            onClick = if (enabled) ({ showSheet = true }) else null,
     ) {
         // Title and value only; the description is the note under the options in the sheet.
-        SettingsRow(title = label, subtitle = null, leadingIcon = leadingIcon) {
-            Text(
+        // Google and Neo-Brutalism set the value under the title, where a long one has room.
+        val google = `in`.melo.ui.theme.isMaterialDesign() || `in`.melo.ui.theme.isBrutalDesign()
+        SettingsRow(title = label, subtitle = if (google) selectedOption else null, leadingIcon = leadingIcon, enabled = enabled) {
+            if (!google) Text(
                 text = selectedOption,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else MeloAlpha.Disabled),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 150.dp),
@@ -508,6 +545,7 @@ fun ThemeSelectorItem(
                 showSheet = false
             },
             onDismiss = { showSheet = false },
+            details = details,
         )
     }
 }
@@ -526,6 +564,17 @@ fun SettingsOptionsSheet(
 ) {
     if (`in`.melo.ui.theme.isMaterialDesign()) {
         MaterialOptionsSheet(title, options, selectedKey, onSelect, onDismiss, note, details)
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.components.MeloBottomSheet(onDismissRequest = onDismiss) {
+            `in`.melo.presentation.brutal.BrutalSheetTitle(title, note = note)
+            Column(Modifier.heightIn(max = 480.dp).ruleAbove().verticalScroll(rememberScrollState()).selectableGroup()) {
+                options.forEach { (key, optionLabel) ->
+                    `in`.melo.presentation.brutal.BrutalChoiceRow(optionLabel, key == selectedKey, { onSelect(key) }, details[key])
+                }
+            }
+        }
         return
     }
     `in`.melo.presentation.components.MeloBottomSheet(
@@ -605,17 +654,17 @@ private fun MaterialOptionsSheet(
         Column(Modifier.padding(bottom = MeloLayout.Space6)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier
-                    .padding(horizontal = 24.dp)
-                    .padding(top = MeloLayout.Space2, bottom = MeloLayout.Space2)
+                    .padding(horizontal = MeloLayout.PageGutter)
+                    .padding(top = MeloLayout.Space2, bottom = if (note.isNullOrBlank()) MeloLayout.Space4 else MeloLayout.Space1)
                     .semantics { heading() },
             )
             if (!note.isNullOrBlank()) Text(
                 text = note,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = MeloLayout.Space3),
+                modifier = Modifier.padding(horizontal = MeloLayout.PageGutter).padding(bottom = MeloLayout.Space4),
             )
             Column(
                 Modifier
@@ -623,24 +672,16 @@ private fun MaterialOptionsSheet(
                     .verticalScroll(rememberScrollState())
                     .selectableGroup(),
             ) {
-                options.forEach { (key, optionLabel) ->
+                options.entries.forEachIndexed { index, (key, optionLabel) ->
                     val isSelected = key == selectedKey
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(key) })
-                            .padding(horizontal = 24.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // The row is the target and reads the state, so the button itself takes no clicks.
-                        if (`in`.melo.ui.theme.isBrutalDesign()) BrutalRadioMark(isSelected)
-                        else androidx.compose.material3.RadioButton(selected = isSelected, onClick = null)
-                        Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                            Text(optionLabel, style = MaterialTheme.typography.bodyLarge)
-                            details[key]?.let {
-                                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                    `in`.melo.presentation.components.RowSlot(index, options.size) {
+                        `in`.melo.presentation.material.GoogleRow(
+                            active = isSelected, chosen = isSelected, role = Role.RadioButton, onClick = { onSelect(key) },
+                            minHeight = 56.dp, endPadding = MeloLayout.Space4,
+                        ) {
+                            // The row is the target and reads the state, so the button itself takes no clicks.
+                            androidx.compose.material3.RadioButton(selected = isSelected, onClick = null, modifier = Modifier.padding(horizontal = 4.dp))
+                            GoogleRowText(optionLabel, details[key], active = isSelected, titleLines = 3, supportingLines = 4)
                         }
                     }
                 }
@@ -673,7 +714,7 @@ fun SliderSettingsItem(
                 Text(
                         text = label,
                         modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.run { if (`in`.melo.ui.theme.isBrutalDesign()) titleMedium else bodyLarge },
                         color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = MeloAlpha.Disabled)
                 )
                 Spacer(modifier = Modifier.width(MeloLayout.Space2))
@@ -820,32 +861,6 @@ fun SettingsAccountRow(title: String, subtitle: String, picture: @Composable () 
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             trailing()
-        }
-    }
-}
-
-/**
- * Neo-Brutalism's radio mark: a paper circle outlined in ink, with a filled ink-rimmed dot in the
- * accent when chosen. Drawn only; the row it sits in is the target and reads the state.
- */
-@Composable
-private fun BrutalRadioMark(selected: Boolean) {
-    val scheme = MaterialTheme.colorScheme
-    androidx.compose.foundation.layout.Box(
-        Modifier
-            .padding(1.dp)
-            .size(22.dp)
-            .background(scheme.surfaceContainer, androidx.compose.foundation.shape.CircleShape)
-            .border(`in`.melo.ui.theme.BrutalTokens.Border, scheme.outline, androidx.compose.foundation.shape.CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (selected) {
-            androidx.compose.foundation.layout.Box(
-                Modifier
-                    .size(10.dp)
-                    .background(scheme.primary, androidx.compose.foundation.shape.CircleShape)
-                    .border(1.5.dp, scheme.outline, androidx.compose.foundation.shape.CircleShape),
-            )
         }
     }
 }

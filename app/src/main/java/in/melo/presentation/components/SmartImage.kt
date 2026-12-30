@@ -19,11 +19,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
@@ -71,14 +71,18 @@ fun SmartImage(
     alpha: Float = 1f,
     placeholderModel: Any? = null,
     placeHolderBackgroundColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    onState: ((AsyncImagePainter.State) -> Unit)? = null
+    onState: ((AsyncImagePainter.State) -> Unit)? = null,
+    /** Which part of a picture stays when it is cropped. */
+    alignment: Alignment = Alignment.Center,
+    /** Lighter than [onState], for a caller that only draws something else in place of a picture that failed. */
+    onError: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val clippedModifier = modifier.clip(shape)
     val reducedMotion = `in`.melo.presentation.utils.rememberReducedMotion()
     val effectiveCrossfade = if (reducedMotion) 0 else crossfadeDurationMillis.coerceAtMost(180)
     // A cover that failed while the network was down is asked for again when it returns.
-    val online by `in`.melo.data.NetworkMonitor.online.collectAsState()
+    val online = `in`.melo.data.NetworkMonitor.onlineOnScreen
     val requestTargetSize = remember(targetSize) {
         safeAlbumArtTargetSize(targetSize)
     }
@@ -187,9 +191,9 @@ fun SmartImage(
             }
         }
     } else {
-        Box(clippedModifier.background(placeHolderBackgroundColor)) {
-            Placeholder(Modifier.matchParentSize(), placeholderResId, null, placeHolderBackgroundColor,
-                MaterialTheme.colorScheme.onSurfaceVariant, alpha)
+        // What stands there until the cover comes is drawn, not laid out: a list has one for every row.
+        Box(clippedModifier.background(placeHolderBackgroundColor)
+            .drawnPlaceholder(meloPainter(placeholderResId), placeHolderBackgroundColor, MaterialTheme.colorScheme.onSurfaceVariant, alpha)) {
             AsyncImage(
                 model = request,
                 contentDescription = contentDescription,
@@ -197,7 +201,9 @@ fun SmartImage(
                 contentScale = contentScale,
                 colorFilter = colorFilter,
                 alpha = alpha,
-                error = meloPainter(errorResId)
+                error = meloPainter(errorResId),
+                onError = onError?.let { failed -> { _ -> failed() } },
+                alignment = alignment,
             )
         }
     }
@@ -261,6 +267,22 @@ private fun handleDirectModel(
     }
 }
 
+/** Draws what [Placeholder] shows, without parts of its own. */
+private fun Modifier.drawnPlaceholder(icon: Painter, containerColor: Color, iconColor: Color, alpha: Float): Modifier = drawBehind {
+    drawRect(containerColor, alpha = alpha)
+    val room = androidx.compose.ui.geometry.Size(
+        minOf(PlaceholderIconSize.toPx(), size.width), minOf(PlaceholderIconSize.toPx(), size.height),
+    )
+    val own = icon.intrinsicSize
+    val scale = if (own.isSpecified && own.minDimension > 0f) minOf(room.width / own.width, room.height / own.height) else 0f
+    val drawn = if (scale > 0f) androidx.compose.ui.geometry.Size(own.width * scale, own.height * scale) else room
+    translate((size.width - drawn.width) / 2, (size.height - drawn.height) / 2) {
+        with(icon) { draw(drawn, alpha, ColorFilter.tint(iconColor)) }
+    }
+}
+
+private val PlaceholderIconSize = 32.dp
+
 @Composable
 private fun Placeholder(
     modifier: Modifier,
@@ -280,7 +302,7 @@ private fun Placeholder(
             painter = meloPainter(drawableResId),
             contentDescription = contentDescription,
             colorFilter = ColorFilter.tint(iconColor),
-            modifier = Modifier.size(32.dp),
+            modifier = Modifier.size(PlaceholderIconSize),
             contentScale = ContentScale.Fit
         )
     }

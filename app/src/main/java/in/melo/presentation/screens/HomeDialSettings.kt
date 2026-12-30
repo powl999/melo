@@ -8,8 +8,10 @@
  */
 package `in`.melo.presentation.screens
 
-import `in`.melo.ui.glass.MeloSegmentedControl
-import `in`.melo.ui.glass.MeloSwitch
+import `in`.melo.presentation.components.MenuBreak
+import `in`.melo.presentation.components.MenuLine
+import `in`.melo.presentation.components.MenuPageTitle
+import androidx.compose.runtime.saveable.rememberSaveable
 import `in`.melo.presentation.icons.MeloIcons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -76,75 +78,56 @@ internal fun orderDialEntries(entries: List<HomeSpeedDialEntry>, encoded: String
     ).map(IndexedValue<HomeSpeedDialEntry>::value)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Home's menu: Speed Dial on or off and where its tiles come from, the pins' order, then the pages
+ * that hold everything else. The tile source is a page of its own that Back leaves.
+ */
 @Composable
-internal fun HomeDialSettingsMenuContent(
+internal fun HomeMenuContent(
     settings: AppSettings,
     spotifyConnected: Boolean,
     onSettingsChange: ((AppSettings.() -> AppSettings) -> Unit),
+    /** Null with fewer than two pins, which have no order. */
+    onReorderPins: (() -> Unit)?,
+    /** For the looks whose menu offers it. */
+    onRefresh: (() -> Unit)?,
+    onCustomizeForYou: () -> Unit,
+    onAllSettings: () -> Unit,
 ) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2),
-    ) {
-        DialSwitchRow(stringResource(R.string.home_dial_speed_dial), settings.homeSpeedDialEnabled) {
-            onSettingsChange { copy(homeSpeedDialEnabled = it) }
+    var choosingSource by rememberSaveable { mutableStateOf(false) }
+    val sources = listOf(
+        Triple(AppSettings.DIAL_SOURCE_HISTORY, R.string.home_dial_source_history, MeloIcons.History),
+        Triple(AppSettings.DIAL_SOURCE_YOUTUBE, R.string.home_dial_source_youtube, MeloIcons.PlayArrow),
+        Triple(AppSettings.DIAL_SOURCE_SPOTIFY, R.string.home_dial_source_spotify, MeloIcons.MusicNote),
+    )
+    Column(Modifier.fillMaxWidth()) {
+        if (choosingSource) {
+            androidx.activity.compose.BackHandler { choosingSource = false }
+            MenuPageTitle(stringResource(R.string.home_dial_source)) { choosingSource = false }
+            sources.forEach { (key, name, icon) ->
+                val chosen = settings.homeDialSource == key
+                val usable = key != AppSettings.DIAL_SOURCE_SPOTIFY || spotifyConnected
+                MenuLine(
+                    stringResource(name), if (chosen) MeloIcons.Check else icon, chosen = chosen, enabled = usable,
+                    value = if (chosen) stringResource(R.string.home_menu_in_use) else null,
+                    reason = if (usable) null else stringResource(R.string.home_menu_connect_spotify),
+                    leads = false,
+                ) { onSettingsChange { copy(homeDialSource = key) } }
+            }
+            return@Column
         }
-        if (settings.homeSpeedDialEnabled) {
-            DialSwitchRow(stringResource(R.string.home_dial_artist_dial), settings.homeArtistDialEnabled) {
-                onSettingsChange { copy(homeArtistDialEnabled = it) }
-            }
-            DialSwitchRow(stringResource(R.string.home_dial_mixes_dial), settings.homeMixesDialEnabled) {
-                onSettingsChange { copy(homeMixesDialEnabled = it) }
-            }
-            DialSwitchRow(stringResource(R.string.home_dial_local_files), settings.homeDialLocalFiles) {
-                onSettingsChange { copy(homeDialLocalFiles = it) }
-            }
-            DialSwitchRow(stringResource(R.string.home_dial_feeling_lucky), settings.homeLuckyTileEnabled) {
-                onSettingsChange { copy(homeLuckyTileEnabled = it) }
-            }
-            Text(stringResource(R.string.home_dial_source), style = MaterialTheme.typography.titleSmall)
-            val dialSources = listOf(
-                AppSettings.DIAL_SOURCE_HISTORY to R.string.home_dial_source_history,
-                AppSettings.DIAL_SOURCE_YOUTUBE to R.string.home_dial_source_youtube,
-                AppSettings.DIAL_SOURCE_SPOTIFY to R.string.home_dial_source_spotify,
-            )
-            MeloSegmentedControl(
-                options = dialSources.map { stringResource(it.second) },
-                selectedIndex = dialSources.indexOfFirst { it.first == settings.homeDialSource },
-                onSelect = { index -> onSettingsChange { copy(homeDialSource = dialSources[index].first) } },
-                optionEnabled = { index -> dialSources[index].first != AppSettings.DIAL_SOURCE_SPOTIFY || spotifyConnected },
-            )
-            Text(stringResource(R.string.home_dial_rows), style = MaterialTheme.typography.titleSmall)
-            val rowChoices = listOf(3, 4)
-            MeloSegmentedControl(
-                options = rowChoices.map { stringResource(R.string.home_dial_grid_value, it) },
-                selectedIndex = rowChoices.indexOf(settings.homeDialRows),
-                onSelect = { index -> onSettingsChange { copy(homeDialRows = rowChoices[index]) } },
-            )
-            DialSwitchRow(stringResource(R.string.home_dial_labels), settings.homeDialLabels) {
-                onSettingsChange { copy(homeDialLabels = it) }
-            }
-            DialSwitchRow(stringResource(R.string.home_dial_pin_icon), settings.homeDialPinIcon) {
-                onSettingsChange { copy(homeDialPinIcon = it) }
-            }
-            DialSwitchRow(stringResource(R.string.home_dial_new_release_tags), settings.homeDialNewReleaseTags) {
-                onSettingsChange { copy(homeDialNewReleaseTags = it) }
-            }
-            if (`in`.melo.data.preferences.DesignSettings.shows(`in`.melo.data.preferences.DesignOnlySetting.DIAL_TILE_STYLE, settings.designSystem)) {
-                Text(stringResource(R.string.home_dial_tile_style), style = MaterialTheme.typography.titleSmall)
-                val tileStyles = listOf(
-                    AppSettings.DIAL_TILE_STYLE_PLAIN to R.string.home_dial_tile_style_plain,
-                    AppSettings.DIAL_TILE_STYLE_EDGE to R.string.home_dial_tile_style_edge,
-                    AppSettings.DIAL_TILE_STYLE_GLASS to R.string.home_dial_tile_style_glass,
-                )
-                MeloSegmentedControl(
-                    options = tileStyles.map { stringResource(it.second) },
-                    selectedIndex = tileStyles.indexOfFirst { it.first == settings.homeDialTileStyle },
-                    onSelect = { index -> onSettingsChange { copy(homeDialTileStyle = tileStyles[index].first) } },
-                )
-            }
+        MenuLine(stringResource(R.string.home_dial_speed_dial), MeloIcons.Rows, checked = settings.homeSpeedDialEnabled, leads = false, first = true) {
+            onSettingsChange { copy(homeSpeedDialEnabled = !homeSpeedDialEnabled) }
         }
+        if (settings.homeSpeedDialEnabled) MenuLine(
+            stringResource(R.string.home_dial_source), MeloIcons.Album,
+            value = sources.firstOrNull { it.first == settings.homeDialSource }?.let { stringResource(it.second) },
+        ) { choosingSource = true }
+        if (onReorderPins != null) MenuLine(stringResource(R.string.home_menu_reorder_pins), MeloIcons.PushPin, onClick = onReorderPins)
+        MenuBreak()
+        if (onRefresh != null) MenuLine(stringResource(R.string.spotify_playlist_refresh), MeloIcons.Refresh, leads = false, first = true, onClick = onRefresh)
+        MenuLine(stringResource(R.string.for_you_customize), MeloIcons.Tune, first = onRefresh == null, onClick = onCustomizeForYou)
+        MenuLine(stringResource(R.string.home_menu_all_settings), MeloIcons.Settings, onClick = onAllSettings)
     }
 }
 
@@ -240,13 +223,5 @@ internal fun HomeDialSettingsSheet(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DialSwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-        MeloSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

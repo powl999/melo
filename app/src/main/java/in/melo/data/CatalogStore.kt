@@ -126,6 +126,8 @@ private class StoredPin(
     val artwork: Int = 0,
     val audio: Int? = null,
     val tracks: List<String> = emptyList(),
+    val isVideo: Boolean = false,
+    val showId: String? = null,
 ) {
     fun toMusic(): Music? {
         val kind = MusicKind.entries.firstOrNull { it.name == kind } ?: return null
@@ -134,7 +136,7 @@ private class StoredPin(
             subtitle = `in`.melo.utils.localizeTrackCount(mendSavedSubtitle(subtitle, kind)), kind = kind,
             imageUrl = imageUrl, durationMs = durationMs, album = album, mediaUri = mediaUri, quality = quality,
             ownerUsername = ownerUsername?.takeIf(String::isNotBlank), note = note, genre = genre,
-            artwork = artwork, audio = audio, tracks = tracks,
+            artwork = artwork, audio = audio, tracks = tracks, isVideo = isVideo, showId = showId,
         )
     }
 
@@ -143,7 +145,7 @@ private class StoredPin(
             id = item.id, title = item.title, subtitle = item.subtitle, kind = item.kind.name,
             imageUrl = item.imageUrl, durationMs = item.durationMs, album = item.album, mediaUri = item.mediaUri,
             quality = item.quality, ownerUsername = item.ownerUsername, note = item.note, genre = item.genre,
-            artwork = item.artwork, audio = item.audio, tracks = item.tracks,
+            artwork = item.artwork, audio = item.audio, tracks = item.tracks, isVideo = item.isVideo, showId = item.showId,
         )
     }
 }

@@ -130,7 +130,7 @@ internal fun FullPlayerSongMetadataSection(
             currentSongArtists = currentSongArtists,
             expansionFractionProvider = expansionFractionProvider,
             textColor = playerOnBaseColor,
-            artistTextColor = playerOnBaseColor.copy(alpha = PLAYER_ARTIST_INK_ALPHA),
+            artistTextColor = playerArtistInk(playerOnBaseColor),
             playerViewModel = playerViewModel,
             chipColor = chipColor,
             chipContentColor = chipContentColor,
@@ -162,6 +162,33 @@ internal fun SongMetadataDisplaySection(
     modifier: Modifier = Modifier,
     isPlayingProvider: () -> Boolean = { true }
 ) {
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        val current = song ?: return
+        PlayerSongInfo(
+            title = current.title,
+            artist = current.displayArtist,
+            artistId = current.artistId,
+            artists = currentSongArtists,
+            expansionFractionProvider = expansionFractionProvider,
+            textColor = textColor,
+            artistTextColor = artistTextColor,
+            playerViewModel = playerViewModel,
+            onClickTitle = { playerViewModel?.openAlbumOf(current) },
+            onClickArtist = onClickArtist,
+            modifier = modifier,
+            brutalKeys = {
+                if (playerViewModel != null) PlayerAddButton(current, playerViewModel, textColor, dark = false, compact = false)
+                else `in`.melo.presentation.brutal.BrutalIconKey(MeloIcons.Add, null, {})
+                `in`.melo.presentation.brutal.BrutalKey(onClickLyrics, description = stringResource(R.string.common_lyrics)) {
+                    Icon(meloPainter(R.drawable.rounded_lyrics_24), null, Modifier.size(22.dp))
+                }
+                if (showQueueButton) `in`.melo.presentation.brutal.BrutalKey(onClickQueue, description = stringResource(R.string.player_cd_open_queue)) {
+                    Icon(meloPainter(R.drawable.rounded_queue_music_24), null, Modifier.size(22.dp))
+                }
+            },
+        )
+        return
+    }
     // The lyrics and queue chips are the dock's glass, so the player's controls match.
     val chipDark = `in`.melo.presentation.components.LocalMaterialTheme.current.surface.luminance() < 0.5f
     Row(
@@ -169,7 +196,7 @@ internal fun SongMetadataDisplaySection(
             .fillMaxWidth()
             .heightIn(min = 70.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (`in`.melo.ui.theme.isMaterialDesign()) 8.dp else 12.dp)
     ) {
         song?.let { currentSong ->
             PlayerSongInfo(
@@ -199,6 +226,14 @@ internal fun SongMetadataDisplaySection(
                 contentAlignment = Alignment.Center,
             ) { Icon(imageVector = MeloIcons.Add, contentDescription = null, tint = chipContentColor) }
         }
+        if (`in`.melo.ui.theme.isMaterialDesign()) {
+            val size = if (showQueueButton) `in`.melo.presentation.material.GoogleTokens.BarButton else 48.dp
+            `in`.melo.presentation.material.GooglePlayerButton(R.drawable.rounded_lyrics_24, R.string.common_lyrics, onClickLyrics, size = size)
+            if (showQueueButton) `in`.melo.presentation.material.GooglePlayerButton(
+                R.drawable.rounded_queue_music_24, R.string.player_cd_open_queue, onClickQueue, size = size,
+            )
+            return@Row
+        }
         if (!showQueueButton) {
             Box(
                 modifier = Modifier
@@ -218,7 +253,7 @@ internal fun SongMetadataDisplaySection(
             Box(
                 modifier = Modifier
                     .size(height = 42.dp, width = 50.dp)
-                    .playerDockGlass(if (`in`.melo.ui.theme.isMaterialDesign()) CircleShape else MeloLayout.PanelShape, chipDark)
+                    .playerDockGlass(MeloLayout.PanelShape, chipDark)
                     .clickable { onClickLyrics() },
                 contentAlignment = Alignment.Center
             ) {
@@ -259,7 +294,9 @@ internal fun PlayerSongInfo(
     onClickTitle: () -> Unit,
     onClickArtist: () -> Unit,
     modifier: Modifier = Modifier,
-    isPlayingProvider: () -> Boolean = { true }
+    isPlayingProvider: () -> Boolean = { true },
+    /** The keys beside the artist in the Neo-Brutalism theme. */
+    brutalKeys: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
 ) {
     val coroutineScope = rememberCoroutineScope()
     var isNavigatingToArtist by remember { mutableStateOf(false) }
@@ -272,6 +309,18 @@ internal fun PlayerSongInfo(
     }
     val resolvedArtistId by remember(artists, artistId) {
         derivedStateOf { artists.firstOrNull { it.id != 0L && it.id != -1L }?.id ?: artistId }
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalPlayerNames(
+            title = visibleTitle,
+            artist = visibleArtist,
+            onTitle = onClickTitle,
+            onArtist = onClickArtist,
+            onArtistHeld = { playerViewModel?.triggerArtistNavigationFromPlayer(resolvedArtistId) },
+            modifier = modifier,
+            keys = brutalKeys,
+        )
+        return
     }
     val titleStyle = playerTitleStyle().copy(color = textColor)
     val artistStyle = playerArtistStyle().copy(color = artistTextColor)
@@ -302,7 +351,8 @@ internal fun PlayerSongInfo(
                     iterations = Int.MAX_VALUE,
                     spacing = MarqueeSpacing(24.dp),
                     velocity = 25.dp,
-                    initialDelayMillis = 2_000
+                    initialDelayMillis = 2_000,
+                    repeatDelayMillis = `in`.melo.presentation.components.MarqueeRestMs,
                 ) else Modifier)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -327,7 +377,8 @@ internal fun PlayerSongInfo(
                     iterations = Int.MAX_VALUE,
                     spacing = MarqueeSpacing(24.dp),
                     velocity = 25.dp,
-                    initialDelayMillis = 2_000
+                    initialDelayMillis = 2_000,
+                    repeatDelayMillis = `in`.melo.presentation.components.MarqueeRestMs,
                 ) else Modifier)
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -361,14 +412,19 @@ internal fun PlayerSongInfo(
 }
 
 /** The artist line's share of the player's ink: a step back from the title. */
-internal const val PLAYER_ARTIST_INK_ALPHA = 0.55f
+private const val PLAYER_ARTIST_INK_ALPHA = 0.55f
+
+/** The artist line's colour: a step back from the title, or on Google's solid page the title's own, set smaller. */
+@Composable
+internal fun playerArtistInk(ink: Color): Color =
+    if (`in`.melo.ui.theme.isMaterialDesign() || `in`.melo.ui.theme.isBrutalDesign()) ink else ink.copy(alpha = PLAYER_ARTIST_INK_ALPHA)
 
 /** How long a new song's credits take to cross over the last one's. */
 private const val CREDITS_CROSSFADE_MS = 300
 
 /** The player's title type, shared with its copy that travels to the lyrics header. */
 @Composable
-internal fun playerTitleStyle(): TextStyle = MaterialTheme.typography.headlineSmall.copy(
+internal fun playerTitleStyle(): TextStyle = if (`in`.melo.ui.theme.isMaterialDesign()) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall.copy(
     fontWeight = FontWeight.Bold,
     fontFamily = GoogleSansRounded,
 )
@@ -385,7 +441,15 @@ internal fun playerArtistStyle(): TextStyle = MaterialTheme.typography.titleMedi
 private fun PlayerAddButton(song: Song, playerViewModel: PlayerViewModel, tint: Color, dark: Boolean, compact: Boolean) {
     val liked by playerViewModel.isCurrentSongFavorite.collectAsStateWithLifecycle()
     var picking by remember { mutableStateOf(false) }
-    Box(
+    if (`in`.melo.ui.theme.isMaterialDesign()) `in`.melo.presentation.material.GoogleIconButton(
+        onClick = { picking = true },
+        colors = `in`.melo.presentation.material.googlePlayerControls(),
+        size = if (compact) `in`.melo.presentation.material.GoogleTokens.BarButton else 48.dp,
+    ) { Icon(if (liked) MeloIcons.CheckCircle else MeloIcons.Add, stringResource(R.string.playlist_add_to)) }
+    else if (`in`.melo.ui.theme.isBrutalDesign()) `in`.melo.presentation.brutal.BrutalIconKey(
+        if (liked) MeloIcons.Check else MeloIcons.Add, stringResource(R.string.playlist_add_to), { picking = true },
+    )
+    else Box(
         modifier = Modifier
             .then(if (compact) Modifier.size(height = 42.dp, width = 50.dp) else Modifier.size(48.dp))
             .playerDockGlass(CircleShape, dark)

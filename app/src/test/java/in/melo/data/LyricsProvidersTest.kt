@@ -74,14 +74,19 @@ class LyricsProvidersTest {
         val lrc = "[ti:Song]\n[00:00.00]Song - Artist\n[00:01.00]作词：Someone\n[00:02.00]Composer: Other\n" +
             "[00:10.00]First sung line\n[00:12.00]Second: with a colon\n[00:20.00]Last sung line\n[00:30.00]Producer: Them\n"
         assertEquals("[00:10.00]First sung line\n[00:12.00]Second: with a colon\n[00:20.00]Last sung line",
-            LyricsMatching.cleanKuGou(lrc)?.replace("\r", ""))
-        assertNull(LyricsMatching.cleanKuGou("[00:00.00]纯音乐，请欣赏\n"))
-        assertNull(LyricsMatching.cleanKuGou("nothing stamped"))
+            LyricsMatching.withoutCredits(lrc)?.replace("\r", ""))
+        assertNull(LyricsMatching.withoutCredits("[00:00.00]纯音乐，请欣赏\n"))
+        assertNull(LyricsMatching.withoutCredits("nothing stamped"))
     }
 
     @Test fun providerChoicesMigrateFromTheOldSwitchAndRoundTrip() {
         assertEquals(LyricsProvider.entries, AppSettings.fromJson(JSONObject("{}")).lyricsProviderList())
         assertEquals(LyricsProvider.entries, AppSettings.fromJson(JSONObject("{\"lyricsFallback\":true}")).lyricsProviderList())
+        // All six of the first providers on: the newer ones join. One of them off: nothing is added.
+        assertEquals(LyricsProvider.entries, AppSettings.fromJson(JSONObject().put("lyricsProviders", "lrcred,betterlyrics,lyricsplus,unison,lrclib,kugou")).lyricsProviderList())
+        assertEquals(5, AppSettings.fromJson(JSONObject().put("lyricsProviders", "lrcred,betterlyrics,lyricsplus,unison,lrclib")).lyricsProviderList().size)
+        val fewer = AppSettings.fromJson(JSONObject("{}")).withLyricsProvider(LyricsProvider.QQ, false)
+        assertFalse(LyricsProvider.QQ in AppSettings.fromJson(fewer.toJson()).lyricsProviderList())
         val off = AppSettings.fromJson(JSONObject("{\"lyricsFallback\":false}"))
         assertTrue(off.lyricsProviderList().isEmpty())
         val chosen = off.withLyricsProvider(LyricsProvider.LRCLIB, true).withLyricsProvider(LyricsProvider.LRC_RED, true)

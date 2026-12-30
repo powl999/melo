@@ -8,6 +8,7 @@
  */
 package `in`.melo.presentation.screens
 
+import `in`.melo.presentation.components.barInset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -143,13 +144,13 @@ internal fun ListeningStatsScreen(model: `in`.melo.MeloModel, navController: Nav
     MeloPageScaffold(
         topBar = {
             MeloTopBar(
-                title = { Text(stringResource(R.string.stats_title), fontFamily = GoogleSansRounded, modifier = Modifier.padding(start = MeloLayout.Space2)) },
+                title = { `in`.melo.presentation.components.MeloBarTitle(stringResource(R.string.stats_title)) },
                 navigationIcon = {
                     MeloIconButton(
                         icon = MeloIcons.ArrowBack,
                         contentDescription = stringResource(R.string.common_back),
                         onClick = { navController.popBackStack() },
-                        modifier = Modifier.padding(start = MeloLayout.Space2),
+                        modifier = Modifier.barInset(start = MeloLayout.Space2),
                     )
                 },
             )
@@ -258,7 +259,9 @@ private fun ChipRow(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SectionTitle(res: Int) = Text(
+private fun SectionTitle(res: Int) = if (`in`.melo.ui.theme.isBrutalDesign()) `in`.melo.presentation.brutal.BrutalHeading(
+    stringResource(res), Modifier.padding(top = MeloLayout.Space2), contentPadding = PaddingValues(0.dp),
+) else Text(
     stringResource(res), style = MaterialTheme.typography.titleMedium, fontFamily = GoogleSansRounded,
     modifier = Modifier.padding(top = MeloLayout.Space2),
 )
@@ -503,7 +506,8 @@ private fun GenresSection(ui: GenreUi) {
                         Text(stringResource(R.string.stats_genres_optin), fontSize = MeloTextSize.Body)
                         Text(stringResource(R.string.stats_genres_optin_body), fontSize = MeloTextSize.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    androidx.compose.material3.Switch(checked = ui.enabled, onCheckedChange = ui.onToggle)
+                    if (`in`.melo.ui.theme.isBrutalDesign()) `in`.melo.ui.glass.MeloSwitch(checked = ui.enabled, onCheckedChange = ui.onToggle)
+                    else androidx.compose.material3.Switch(checked = ui.enabled, onCheckedChange = ui.onToggle)
                 }
                 if (ui.enabled) {
                     val breakdown = ui.breakdown
@@ -516,7 +520,7 @@ private fun GenresSection(ui: GenreUi) {
                                     Text(g.name, fontSize = MeloTextSize.Body)
                                     Text("${(g.share * 100).roundToInt()}% · ${duration(g.ms)}", fontSize = MeloTextSize.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                                Box(Modifier.fillMaxWidth().height(6.dp).clip(MeloLayout.PillShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
                                     Box(Modifier.fillMaxWidth(g.share.coerceIn(0.02f, 1f)).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
                                 }
                             }
@@ -541,7 +545,7 @@ private fun BarChart(values: List<Long>, selected: Int?, onSelect: (Int) -> Unit
                 val fraction = (value.toFloat() / max).coerceIn(0f, 1f).coerceAtLeast(0.02f)
                 Spacer(
                     Modifier.fillMaxWidth().fillMaxHeight(fraction)
-                        .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+                        .then(if (`in`.melo.ui.theme.isBrutalDesign()) Modifier else Modifier.clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
                         .background(if (selected == null || selected == index) color else color.copy(alpha = 0.35f)),
                 )
             }

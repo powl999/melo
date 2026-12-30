@@ -419,7 +419,7 @@ fun glassIndicatorColor(dark: Boolean? = null): Color =
 @Composable
 @ReadOnlyComposable
 fun menuScrimColor(dark: Boolean? = null): Color =
-    if (`in`.melo.ui.theme.isBrutalDesign()) Color.Black.copy(alpha = 0.4f)
+    if (`in`.melo.ui.theme.isBrutalDesign()) Color.Black.copy(alpha = 0.55f)
     else if (isDark(dark)) Color.Black.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.45f)
 
 /** The soft light along a glass surface's top edge. */

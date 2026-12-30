@@ -8,6 +8,8 @@
  */
 package `in`.melo.presentation.viewmodel
 
+import `in`.melo.data.sources.SourcePicks
+import `in`.melo.playback.PickedPlayback
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.net.ConnectivityManager
@@ -40,8 +42,9 @@ import `in`.melo.data.addons.AddonUris
 import `in`.melo.data.addons.StreamTransport
 import `in`.melo.playback.LocalCastServer
 import `in`.melo.playback.Playback
+import `in`.melo.playback.SongFirst
 import `in`.melo.playback.YouTubeUris
-import `in`.melo.playback.addonTargetOf
+import `in`.melo.playback.addonTargetFor
 import `in`.melo.playback.playableItem
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
@@ -240,6 +243,23 @@ class CastController private constructor(
     init {
         // Melo restarted while a session ran: pick it up where it is.
         ensureCastContext()?.sessionManager?.currentCastSession?.takeIf { it.isConnected }?.let(::begin)
+        scope.launch { SourcePicks.changes.collect(::onPickChanged) }
+    }
+
+    /** Another copy was picked for [id]: the receiver gets it now, or when the song's turn comes. */
+    private fun onPickChanged(id: String) {
+        youTubeOnly.remove(id)
+        val remote = client ?: return
+        if (!mutableRemoteActive.value) return
+        if (id == targetId) { (known[id] ?: phoneQueue().firstOrNull { it.id == id })?.let { load(it, START_MS, autoplay = !remote.isPaused) }; return }
+        val from = sent.indexOf(id)
+        if (from < 0) return
+        // What was sent from there on is taken back and sent again, so the order stays.
+        val stale = sent.subList(from, sent.size).toSet()
+        val items = remote.mediaStatus?.queueItems.orEmpty().filter { it.mediaId() in stale }.map { it.itemId }
+        if (items.size != stale.size) return
+        sent.removeAll(stale)
+        remote.queueRemoveItems(items.toIntArray(), null).setResultCallback { topUp() }
     }
 
     /** A new screen takes over: its player is followed from now on. */
@@ -286,6 +306,7 @@ class CastController private constructor(
         remote.addProgressListener(progress, 1000L)
         youTubeOnly.clear()
         mutableRemoteActive.value = true
+        `in`.melo.playback.PlaybackSpeed.casting.value = true
         val state = model.player.state.value
         model.player.pause()
         // A receiver already playing one of Melo's tracks is picked up where it is; the track is loaded
@@ -327,6 +348,7 @@ class CastController private constructor(
         sent.clear()
         if (mutableRemoteActive.value) {
             mutableRemoteActive.value = false
+            `in`.melo.playback.PlaybackSpeed.casting.value = false
             mutableRemote.value = null
             // Playback comes back to the phone where the receiver stopped, paused.
             if (last != null) {
@@ -373,7 +395,7 @@ class CastController private constructor(
     }
 
     /** Plays [track] on the receiver from [positionMs], then queues the tracks after it. */
-    private fun load(track: Music, positionMs: Long) {
+    private fun load(track: Music, positionMs: Long, autoplay: Boolean = true) {
         val remote = client ?: return
         val asked = ++generation
         targetId = track.id
@@ -381,7 +403,7 @@ class CastController private constructor(
         loading = true
         Log.i(TAG, "load ${track.id} at ${positionMs}ms")
         scope.launch {
-            val item = queueItem(track, autoplay = true)
+            val item = queueItem(track, autoplay)
             if (asked != generation) return@launch
             loading = false
             if (item == null) {
@@ -448,6 +470,7 @@ class CastController private constructor(
             val failed = status.mediaInfo?.customData?.optString(KEY_MEDIA_ID)?.ifEmpty { null } ?: targetId
             val track = known[failed] ?: phoneQueue().firstOrNull { it.id == failed }
             if (track != null && youTubeOnly.add(track.id)) {
+                SourcePicks.inEffect(track.id)?.let { PickedPlayback.failed(track.id, track.title, it) }
                 // It failed as it started: retry where it was asked to start, not from the top.
                 val at = START_MS
                 Log.w(TAG, "receiver could not play ${track.id}; sending YouTube Music's copy at ${at}ms")
@@ -509,6 +532,11 @@ class CastController private constructor(
             return files.publish(uri) to (context.contentResolver.getType(uri) ?: "audio/mpeg")
         }
         val item = playableItem(context, track)
+        SourcePicks.inEffect(track.id)?.takeIf { track.id !in youTubeOnly }?.let { pick ->
+            if (pick.isYouTube) return files.publishYouTube(YouTubeUris.withCeiling(PickedPlayback.videoUri(context, item, pick), null), null)
+            AddonResolver.openPick(pick.sourceId, pick.rowId)?.stream?.let(::direct)?.let { return it }
+            PickedPlayback.failed(track.id, track.title, pick)
+        }
         val uri = item.localConfiguration?.uri ?: return null
         AddonUris.parse(uri)?.let { (addonId, trackId) ->
             return AddonResolver.streamRow(addonId, trackId)?.stream?.let(::direct)
@@ -516,12 +544,12 @@ class CastController private constructor(
         }
         if (YouTubeUris.isYouTube(uri)) {
             if (track.id !in youTubeOnly && NetworkMonitor.online.value && AddonResolver.directStreamActive()) {
-                AddonResolver.directStream(item.mediaId, addonTargetOf(item), lossyFallback = true)
+                AddonResolver.directStream(item.mediaId, addonTargetFor(item), lossyFallback = true)
                     ?.let { found -> direct(found.stream)?.also { Log.i(TAG, "${track.id}: ${found.addonName} ${found.format.summary} (${it.second})") } }
                     ?.let { return it }
             }
             // YouTube Music's copy is read by the phone, which knows how to ask the CDN for it.
-            return files.publishYouTube(YouTubeUris.withCeiling(uri, null), null)
+            return files.publishYouTube(YouTubeUris.withCeiling(SongFirst.addressOf(uri), null), null)
                 .also { Log.i(TAG, "${track.id}: YouTube Music via the phone (${it.second})") }
         }
         // A podcast episode or an audiobook chapter: a plain address the receiver can open.

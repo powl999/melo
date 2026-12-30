@@ -46,6 +46,7 @@ import com.composables.sfsymbols.monochrome.SFBackwardFill
 import com.composables.sfsymbols.monochrome.SFBattery100percent
 import com.composables.sfsymbols.monochrome.SFBubbleLeftAndBubbleRight
 import com.composables.sfsymbols.monochrome.SFCableConnectorSlash
+import com.composables.sfsymbols.monochrome.SFCar
 import com.composables.sfsymbols.monochrome.SFCpu
 import com.composables.sfsymbols.monochrome.SFCellularbars
 import com.composables.sfsymbols.monochrome.SFCharacterBubble
@@ -99,7 +100,10 @@ import com.composables.sfsymbols.monochrome.SFSquareBottomhalfFilled
 import com.composables.sfsymbols.monochrome.SFPhotoOnRectangle
 import com.composables.sfsymbols.monochrome.SFTag
 import com.composables.sfsymbols.monochrome.SFMagnifyingglass
+import com.composables.sfsymbols.monochrome.SFGaugeWithNeedle
 import com.composables.sfsymbols.monochrome.SFMicrophone
+import com.composables.sfsymbols.monochrome.SFMinus
+import com.composables.sfsymbols.monochrome.SFWaveformSlash
 import com.composables.sfsymbols.monochrome.SFMusicMicrophone
 import com.composables.sfsymbols.monochrome.SFMusicNote
 import com.composables.sfsymbols.monochrome.SFMusicNoteHouse
@@ -160,6 +164,22 @@ import com.composables.sfsymbols.monochrome.SFXmarkCircle
  * filled where the symbol was and outlined where it wasn't, switched with the theme at run time.
  */
 object MeloIcons {
+    /** Melo's own icons whatever theme the app wears, for a surface with a look of its own. */
+    internal object Own {
+        val Play: ImageVector get() = sfPlayArrow
+        val Pause: ImageVector get() = sfPause
+        val SkipNext: ImageVector get() = sfSkipNext
+        val SkipPrevious: ImageVector get() = sfSkipPrevious
+        val Favorite: ImageVector get() = sfFavorite
+        val FavoriteBorder: ImageVector get() = sfFavoriteBorder
+        val Shuffle: ImageVector get() = sfShuffle
+        val Repeat: ImageVector get() = sfRepeat
+        val RepeatOne: ImageVector get() = sfRepeatOne
+        val Lyrics: ImageVector get() = sfLyrics
+        val Lock: ImageVector get() = sfLock
+        val MusicNote: ImageVector get() = sfMusicNote
+    }
+
     val Abc: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.Rounded.Abc else sfAbc
     private val sfAbc: ImageVector by lazy { bold(SfSymbols.Monochrome.SFTextformat) }
     val AccountCircle: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.Rounded.AccountCircle else sfAccountCircle
@@ -188,6 +208,8 @@ object MeloIcons {
     private val sfBlock: ImageVector by lazy { bold(SfSymbols.Monochrome.SFNosign) }
     val Bluetooth: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.Rounded.Bluetooth else sfBluetooth
     private val sfBluetooth: ImageVector by lazy { bold(SfSymbols.Monochrome.SFAntennaRadiowavesLeftAndRight) }
+    val Car: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.Rounded.DirectionsCar else sfCar
+    private val sfCar: ImageVector by lazy { bold(SfSymbols.Monochrome.SFCar) }
     val Phone: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.Rounded.PhoneAndroid else sfPhone
     private val sfPhone: ImageVector by lazy { bold(SfSymbols.Monochrome.SFIphone) }
     val BluetoothDisabled: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.Rounded.BluetoothDisabled else sfBluetoothDisabled
@@ -336,6 +358,7 @@ object MeloIcons {
     val PushPinFill: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.Rounded.PushPin else sfPushPinFill
     private val sfPushPinFill: ImageVector by lazy { bold(SfSymbols.Monochrome.SFPinFill) }
     val Quality: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.Rounded.HighQuality else sfQuality
+    val Automatic: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.Rounded.AutoAwesome else sfQuality
     private val sfQuality: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSparkles) }
     val QueueMusic: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.AutoMirrored.Rounded.QueueMusic else sfQueueMusic
     private val sfQueueMusic: ImageVector by lazy { bold(SfSymbols.Monochrome.SFListBullet) }
@@ -417,6 +440,13 @@ object MeloIcons {
     private val sfTableChart: ImageVector by lazy { bold(SfSymbols.Monochrome.SFTablecells) }
     val Timer: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.Rounded.Timer else sfTimer
     private val sfTimer: ImageVector by lazy { bold(SfSymbols.Monochrome.SFTimer) }
+    val Speed: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.Rounded.Speed else sfSpeed
+    private val sfSpeed: ImageVector by lazy { bold(SfSymbols.Monochrome.SFGaugeWithNeedle) }
+    val PodcastSpeed: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.Rounded.Podcasts else sfMic
+    val SkipSilence: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.Rounded.FastForward else sfSkipSilence
+    private val sfSkipSilence: ImageVector by lazy { bold(SfSymbols.Monochrome.SFWaveformSlash) }
+    val Minus: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.Rounded.Remove else sfMinus
+    private val sfMinus: ImageVector by lazy { bold(SfSymbols.Monochrome.SFMinus) }
     val TouchApp: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.Rounded.TouchApp else sfTouchApp
     private val sfTouchApp: ImageVector by lazy { bold(SfSymbols.Monochrome.SFHandTap) }
     val Translate: ImageVector get() = if (MeloDesign.material) androidx.compose.material.icons.Icons.Rounded.Translate else sfTranslate

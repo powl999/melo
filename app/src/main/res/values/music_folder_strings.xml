@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_folder_save">Save to Music folder</string>
+    <string name="music_folder_refused">Its add-on keeps files inside Melo</string>
+    <string name="music_folder_confirm_title">Save to the Music folder?</string>
+    <string name="music_folder_confirm_text">Copies %1$s to Music/Melo, where other music apps find them. Uses about %2$s more.</string>
+    <string name="music_folder_saved_one">Saved “%1$s” to Music/Melo</string>
+    <string name="music_folder_saved_many">Saved %1$s to Music/Melo</string>
+    <string name="music_folder_already_one">“%1$s” is already in Music/Melo</string>
+    <string name="music_folder_already_many">Already in Music/Melo</string>
+    <string name="music_folder_partly">%1$d saved, %2$d couldn’t be saved</string>
+    <string name="music_folder_full">Not enough space. %1$d saved, %2$d left out</string>
+    <string name="music_folder_show">Show</string>
+    <string name="music_folder_stopped">Stopped. %1$d saved</string>
+    <string name="music_folder_saving">Saving %1$d of %2$d to Music/Melo</string>
+    <string name="music_folder_stop">Stop saving</string>
+    <string name="music_folder_unsaved_title">Couldn’t be saved to the Music folder</string>
+    <string name="music_folder_why_download">The download isn’t complete</string>
+    <string name="music_folder_why_file">Melo doesn’t know this kind of file</string>
+    <string name="music_folder_why_space">Not enough space</string>
+    <string name="music_folder_why_failed">The phone didn’t take the file</string>
+    <string name="music_folder_untagged">Songs with the artist and title in the file name only: %1$d</string>
+    <string name="music_folder_auto_title">Also save new downloads to Music</string>
+    <string name="music_folder_auto_subtitle">Copies each song to Music/Melo when its download finishes, so it takes up its space twice</string>
+    <string name="music_folder_auto_waiting">Waiting for the storage permission</string>
+    <string name="music_folder_permission_title">Storage permission needed</string>
+    <string name="music_folder_permission_text">On this Android version, Melo can write to the Music folder only with the storage permission.</string>
+    <string name="music_folder_permission_open">Open settings</string>
+    <string name="music_folder_save_all">Save all to Music folder</string>
+</resources>

@@ -45,10 +45,16 @@ class CarArtworkProvider : ContentProvider() {
         val file = File(folder, hash(source))
         if (file.length() > 0) return file.also { it.setLastModified(System.currentTimeMillis()) }
         val partial = File(folder, file.name + ".part")
-        val connection = (URL(source).openConnection() as HttpURLConnection).apply {
-            connectTimeout = TIMEOUT_MS; readTimeout = TIMEOUT_MS; instanceFollowRedirects = false
-        }
+        var connection = connect(source)
         try {
+            // The Internet Archive answers with the server that holds the cover; it too must be one of the hosts.
+            var hops = 0
+            while (connection.responseCode in 301..308 && hops++ < MAX_REDIRECTS) {
+                val next = connection.getHeaderField("Location")?.let { URL(connection.url, it).toString() }
+                if (next == null || !allowed(next)) throw FileNotFoundException("Not an artwork address")
+                connection.disconnect()
+                connection = connect(next)
+            }
             if (connection.responseCode != 200) throw FileNotFoundException("Artwork unavailable")
             val length = connection.contentLengthLong
             if (length > MAX_BYTES) throw FileNotFoundException("Artwork too large")
@@ -76,6 +82,10 @@ class CarArtworkProvider : ContentProvider() {
         return file
     }
 
+    private fun connect(source: String) = (URL(source).openConnection() as HttpURLConnection).apply {
+        connectTimeout = TIMEOUT_MS; readTimeout = TIMEOUT_MS; instanceFollowRedirects = false
+    }
+
     /** Keeps the newest covers within the budget. */
     private fun trim(folder: File) {
         val files = folder.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }?.sortedByDescending { it.lastModified() } ?: return
@@ -96,9 +106,10 @@ class CarArtworkProvider : ContentProvider() {
         @Volatile private var authority: String? = null
         private const val FOLDER = "car-artwork"
         private const val TIMEOUT_MS = 8_000
+        private const val MAX_REDIRECTS = 3
         private const val MAX_BYTES = 4L * 1024 * 1024
         private const val CACHE_BYTES = 40L * 1024 * 1024
-        private val HOSTS = listOf("ytimg.com", "googleusercontent.com", "ggpht.com", "scdn.co", "spotifycdn.com")
+        private val HOSTS = listOf("ytimg.com", "googleusercontent.com", "ggpht.com", "scdn.co", "spotifycdn.com", "archive.org")
 
         private fun allowed(source: String): Boolean {
             val uri = runCatching { Uri.parse(source) }.getOrNull() ?: return false

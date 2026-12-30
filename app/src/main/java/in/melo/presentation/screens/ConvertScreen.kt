@@ -153,7 +153,7 @@ fun ConvertScreen(model: MeloModel, navController: NavHostController, playlistId
             MeloTopBar(
                 title = {
                     Column {
-                        Text(stringResource(R.string.convert_title), fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.convert_title), fontWeight = if (`in`.melo.ui.theme.isMaterialDesign() || `in`.melo.ui.theme.isBrutalDesign()) null else FontWeight.Bold)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(source.title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)

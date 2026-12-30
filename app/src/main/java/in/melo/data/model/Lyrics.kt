@@ -22,6 +22,8 @@ data class Lyrics(
     val areFromRemote: Boolean = false,
     /** Translations of [plain], index for index; null where a line has none. */
     val plainTranslations: List<String?>? = null,
+    /** Latin letters for [plain], index for index; null where a line needs none. */
+    val plainLatin: List<String?>? = null,
 )
 
 data class SyncedLine(
@@ -29,7 +31,7 @@ data class SyncedLine(
     val line: String,
     val words: List<SyncedWord>? = null, // Null if not a word-by-word synced lyric
     val translation: String? = null, // Translation text paired by identical timestamp
-    val romanization: String? = null // Romanization text paired by identical timestamp
+    val romanization: String? = null // The line in Latin letters, shown under it
 )
 
 data class SyncedWord(

@@ -99,7 +99,11 @@ private const val STAGES = 5
  * it were the result; what is not known yet reads as a dash.
  */
 @Composable
-fun AudioPipelineDialog(onDismiss: () -> Unit) {
+fun AudioPipelineDialog(
+    onDismiss: () -> Unit,
+    /** Opens the page that chooses another copy of the song playing; null where it has only one. */
+    onChangeSource: (() -> Unit)? = null,
+) {
     val pipeline by AudioPipeline.current.collectAsStateWithLifecycle()
     val output by `in`.melo.playback.AudioOutputStatus.current.collectAsStateWithLifecycle()
     val bitPerfect by `in`.melo.playback.audio.bitperfect.BitPerfectOutput.status.collectAsStateWithLifecycle()
@@ -228,6 +232,9 @@ fun AudioPipelineDialog(onDismiss: () -> Unit) {
                         }
                         section(0, MeloIcons.MusicNote, stringResource(R.string.pipeline_track)) {
                             PipelineRow(stringResource(R.string.pipeline_source), source, colors.label, colors.secondaryLabel)
+                            onChangeSource?.let {
+                                MeloButton(stringResource(R.string.source_change), it, Modifier.padding(vertical = 4.dp), size = MeloButtonSize.Medium, style = MeloButtonStyle.Tonal)
+                            }
                             PipelineRow(stringResource(R.string.pipeline_format), format, colors.label, colors.secondaryLabel)
                             // A lossy codec has no depth of its own: the decoder's PCM depth is not the source's.
                             PipelineRow(

@@ -76,7 +76,9 @@ internal fun brutalPlayerTargetScheme(
         !isAlbumArtTheme || !hasAlbumArt -> null
         else -> currentSongActiveScheme ?: lastAlbumScheme
     }
-    return cover?.let { `in`.melo.ui.theme.brutalAlbumPlayerScheme(it, isDarkTheme) }
+    // A black and white cover has no colour to give, so the page keeps its own.
+    return cover?.takeUnless { `in`.melo.presentation.brutal.isGreyCover(it.primaryContainer) }
+        ?.let { `in`.melo.ui.theme.brutalAlbumPlayerScheme(it, isDarkTheme) }
         ?: `in`.melo.ui.theme.brutalPlayerScheme(isDarkTheme)
 }
 
@@ -84,12 +86,13 @@ internal fun brutalPlayerTargetScheme(
 internal fun rememberSheetThemeState(
     activePlayerSchemePair: ColorSchemePair?,
     isDarkTheme: Boolean,
-    playerThemePreference: String,
+    /** The player wears the cover's colours rather than the app's; see PlayerLook. */
+    songColours: Boolean,
     currentSong: Song?,
     themedAlbumArtUri: String?,
     systemColorScheme: ColorScheme
 ): SheetThemeState {
-    val isAlbumArtTheme = playerThemePreference == ThemePreference.ALBUM_ART
+    val isAlbumArtTheme = songColours
     val hasAlbumArt = !currentSong?.albumArtUriString.isNullOrBlank()
 
     val activePlayerScheme = remember(activePlayerSchemePair, isDarkTheme) {
@@ -220,7 +223,7 @@ internal fun rememberSheetThemeState(
  * the 34 concurrent [State] reads that were triggering recomposition on every animation frame.
  */
 @Composable
-private fun rememberBatchAnimatedColorScheme(target: ColorScheme): ColorScheme {
+internal fun rememberBatchAnimatedColorScheme(target: ColorScheme): ColorScheme {
     val progress = remember { Animatable(1f) }
     var fromScheme by remember { mutableStateOf(target) }
     var toScheme by remember { mutableStateOf(target) }

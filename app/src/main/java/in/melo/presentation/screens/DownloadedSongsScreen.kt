@@ -8,6 +8,8 @@
  */
 package `in`.melo.presentation.screens
 
+import `in`.melo.presentation.components.ListScrollBar
+import `in`.melo.presentation.components.barInset
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,7 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +50,7 @@ import `in`.melo.presentation.icons.MeloIcons
 import `in`.melo.ui.theme.GoogleSansRounded
 import `in`.melo.ui.theme.MeloLayout
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** A finished download with what the list shows of its file. */
@@ -109,21 +112,46 @@ internal fun DownloadedSongsScreen(model: MeloModel, navController: NavHostContr
     // A list follows its first visible row by key, so a re-sort would carry the view to wherever that
     // row landed. A fresh state per order starts at the top in the same frame, with no jump to undo.
     val listState = remember(sort) { androidx.compose.foundation.lazy.LazyListState() }
+    val labels = remember(sorted, sort) {
+        val month = `in`.melo.presentation.components.monthLabels()
+        `in`.melo.presentation.components.ScrollLabels(sorted.size) { at ->
+            sorted.getOrNull(at)?.let { row ->
+                when (sort) {
+                    SortOption.SongTitleAZ, SortOption.SongTitleZA -> `in`.melo.presentation.components.indexLetter(row.song.title)
+                    SortOption.DownloadedNewest, SortOption.DownloadedOldest -> row.downloadedAtMs.takeIf { it > 0 }?.let(month)
+                    else -> null
+                }
+            }
+        }
+    }
     val songs = remember(sorted) { sorted.map { it.song } }
     val title = stringResource(R.string.downloaded_songs_title)
+    val saveToMusic = `in`.melo.presentation.components.rememberMusicFolderSave()
+    val saving by `in`.melo.playback.MusicFolder.saving.collectAsStateWithLifecycle()
+    val saved by `in`.melo.playback.MusicFolder.result.collectAsStateWithLifecycle()
+    val offerScope = androidx.compose.runtime.rememberCoroutineScope()
     `in`.melo.presentation.components.MeloPageScaffold(
         topBar = {
             MeloTopBar(
-                title = { Text(title, fontFamily = GoogleSansRounded, modifier = Modifier.padding(start = 8.dp)) },
+                title = { `in`.melo.presentation.components.MeloBarTitle(title) },
                 navigationIcon = {
                     MeloIconButton(
                         icon = MeloIcons.ArrowBack,
                         contentDescription = stringResource(R.string.common_back),
                         onClick = { navController.popBackStack() },
-                        modifier = Modifier.padding(start = MeloLayout.Space2),
+                        modifier = Modifier.barInset(start = MeloLayout.Space2),
                     )
                 },
                 actions = {
+                    MeloIconButton(
+                        icon = MeloIcons.Save,
+                        contentDescription = stringResource(R.string.music_folder_save_all),
+                        onClick = { offerScope.launch {
+                            val tracks = finished.map { it.track }
+                            withContext(Dispatchers.IO) { `in`.melo.playback.MusicFolder.offer(context, tracks) }?.let { saveToMusic(it, title) }
+                        } },
+                        enabled = finished.isNotEmpty() && saving == null,
+                    )
                     MeloIconButton(
                         icon = MeloIcons.Sort,
                         contentDescription = stringResource(R.string.downloaded_songs_sort),
@@ -147,26 +175,30 @@ internal fun DownloadedSongsScreen(model: MeloModel, navController: NavHostContr
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            else -> LazyColumn(
-                Modifier.fillMaxSize(),
-                state = listState,
-                contentPadding = PaddingValues(
-                    start = 16.dp, end = 16.dp, top = inner.calculateTopPadding() + 8.dp,
-                    bottom = 48.dp + inner.calculateBottomPadding() + `in`.melo.presentation.components.MiniPlayerHeight,
-                ),
-                verticalArrangement = Arrangement.spacedBy(`in`.melo.presentation.components.listSpacing()),
-            ) {
-                items(sorted, key = { it.song.id }) { row ->
-                    val current = stable.currentSong?.id == row.song.id
-                    EnhancedSongListItem(
-                        song = row.song,
-                        isPlaying = current && stable.isPlaying,
-                        isCurrentSong = current,
-                        supportingText = listOf(row.detail, row.song.displayArtist).filter(String::isNotEmpty).joinToString(" · "),
-                        onMoreOptionsClick = { selected = it },
-                        onClick = { ui.playSongs(songs, row.song, title) },
-                    )
+            else -> Box(Modifier.fillMaxSize()) {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding = PaddingValues(
+                        start = 16.dp, end = 16.dp, top = inner.calculateTopPadding() + 8.dp,
+                        bottom = 48.dp + inner.calculateBottomPadding() + `in`.melo.presentation.components.MiniPlayerHeight,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(`in`.melo.presentation.components.listSpacing()),
+                ) {
+                    if (saving != null || saved != null) item(key = "music_folder") { `in`.melo.presentation.components.MusicFolderStatus() }
+                    itemsIndexed(sorted, key = { _, row -> row.song.id }, contentType = { _, _ -> "song" }) { index, row ->
+                        val current = stable.currentSong?.id == row.song.id
+                        `in`.melo.presentation.components.RowSlot(index, sorted.size, gutter = 0.dp) { EnhancedSongListItem(
+                            song = row.song,
+                            isPlaying = current && stable.isPlaying,
+                            isCurrentSong = current,
+                            supportingText = listOf(row.detail, row.song.displayArtist).filter(String::isNotEmpty).joinToString(" · "),
+                            onMoreOptionsClick = { selected = it },
+                            onClick = { ui.playSongs(songs, row.song, title) },
+                        ) }
+                    }
                 }
+                ListScrollBar(listState, labels, inner.calculateTopPadding(), inner.calculateBottomPadding() + `in`.melo.presentation.components.MiniPlayerHeight)
             }
         }
     }

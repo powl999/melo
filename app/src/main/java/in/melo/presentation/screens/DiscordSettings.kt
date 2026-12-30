@@ -482,7 +482,7 @@ private fun RichPresencePreview(
                     Column(Modifier.padding(top = MeloLayout.Space1), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         MeloProgressBar(
                             progress = { (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                            modifier = Modifier.fillMaxWidth().height(if (`in`.melo.ui.theme.isBrutalDesign()) 12.dp else 4.dp).clip(MeloLayout.PillShape),
                             color = colors.primary,
                             trackColor = colors.outline,
                         )

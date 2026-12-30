@@ -106,24 +106,25 @@ internal object AddonAudioCache {
 }
 
 /**
- * A queue item whose source is only known once an add-on has answered. The
- * lookup runs off the playback thread; meanwhile the item reports no timeline,
- * as any source still preparing does. [resolve] returning null hands the item
- * to [fallback], which is how a track no add-on holds still plays.
+ * A queue item whose source is only known once something has answered. The lookup runs off the
+ * playback thread; meanwhile the item reports no timeline, as any source still preparing does.
  */
 @UnstableApi
-internal class AddonMediaSource(
-    private var mediaItem: MediaItem,
-    private val resolve: suspend () -> ResolvedStream?,
-    private val streams: AddonStreamSources,
-    private val fallback: (() -> MediaSource)?,
-) : CompositeMediaSource<Unit>() {
+internal abstract class DeferredMediaSource<T : Any>(protected val item: MediaItem) : CompositeMediaSource<Unit>() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var lookup: Job? = null
     private var child: MediaSource? = null
     private var failure: IOException? = null
 
-    override fun getMediaItem(): MediaItem = mediaItem
+    /** Asks for the answer, off the playback thread. */
+    protected abstract suspend fun look(): T?
+
+    /** The source to play for [answer], on the playback thread; null reports [failureText]. */
+    protected abstract fun sourceFor(answer: T?): MediaSource?
+
+    protected open val failureText: String get() = "No stream for ${item.mediaId}"
+
+    override fun getMediaItem(): MediaItem = item
 
     override fun canUpdateMediaItem(mediaItem: MediaItem): Boolean = false
 
@@ -131,31 +132,19 @@ internal class AddonMediaSource(
         super.prepareSourceInternal(mediaTransferListener)
         val handler = Handler(Util.getCurrentOrMainLooper())
         lookup = scope.launch {
-            val resolved = runCatching { withTimeoutOrNull(RESOLVE_BUDGET_MS) { resolve() } }
-                .onFailure { Log.w(TAG, "add-on lookup failed: ${it.message}") }
+            val answer = runCatching { look() }
+                .onFailure { Log.w(TAG, "lookup failed: ${it.message}") }
                 .getOrNull()
             val asked = coroutineContext[Job]
-            handler.post { attach(asked, resolved) }
+            handler.post { attach(asked, answer) }
         }
     }
 
-    private fun attach(asked: Job?, resolved: ResolvedStream?) {
-        // Released, or released and prepared again, while the add-on was answering.
+    private fun attach(asked: Job?, answer: T?) {
+        // Released, or released and prepared again, while the lookup was answering.
         if (asked == null || lookup !== asked) return
-        val source = when {
-            resolved != null -> {
-                AddonPlayback.served[mediaItem.mediaId] = resolved
-                streams.create(mediaItem, resolved)
-            }
-            fallback != null -> {
-                AddonPlayback.served.remove(mediaItem.mediaId)
-                fallback.invoke()
-            }
-            else -> {
-                failure = IOException("No add-on stream for ${mediaItem.mediaId}")
-                return
-            }
-        }
+        val source = sourceFor(answer)
+        if (source == null) { failure = IOException(failureText); return }
         child = source
         prepareChildSource(Unit, source)
     }
@@ -166,8 +155,8 @@ internal class AddonMediaSource(
     }
 
     override fun onChildSourceInfoRefreshed(childSourceId: Unit, mediaSource: MediaSource, newTimeline: Timeline) {
-        // The child's item carries the add-on's URL; the queue keeps seeing its own.
-        refreshSourceInfo(OwnItemTimeline(newTimeline, mediaItem))
+        // The child's item carries the address found; the queue keeps seeing its own.
+        refreshSourceInfo(OwnItemTimeline(newTimeline, item))
     }
 
     private class OwnItemTimeline(timeline: Timeline, private val item: MediaItem) : ForwardingTimeline(timeline) {
@@ -194,8 +183,34 @@ internal class AddonMediaSource(
         super.releaseSourceInternal()
     }
 
+    private companion object { const val TAG = "MeloAddons" }
+}
+
+/**
+ * A queue item an add-on is asked for. [resolve] returning null hands the item to [fallback],
+ * which is how a track no add-on holds still plays.
+ */
+@UnstableApi
+internal class AddonMediaSource(
+    mediaItem: MediaItem,
+    private val resolve: suspend () -> ResolvedStream?,
+    private val streams: AddonStreamSources,
+    private val fallback: (() -> MediaSource)?,
+) : DeferredMediaSource<ResolvedStream>(mediaItem) {
+    override suspend fun look(): ResolvedStream? = withTimeoutOrNull(RESOLVE_BUDGET_MS) { resolve() }
+
+    override fun sourceFor(answer: ResolvedStream?): MediaSource? {
+        if (answer != null) {
+            AddonPlayback.served[item.mediaId] = answer
+            return streams.create(item, answer)
+        }
+        if (fallback != null) AddonPlayback.served.remove(item.mediaId)
+        return fallback?.invoke()
+    }
+
+    override val failureText: String get() = "No add-on stream for ${item.mediaId}"
+
     private companion object {
-        const val TAG = "MeloAddons"
         /** Past this, the add-on is treated as not holding the track and the fallback plays. */
         const val RESOLVE_BUDGET_MS = 12_000L
     }

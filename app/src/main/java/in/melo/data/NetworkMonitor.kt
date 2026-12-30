@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.CopyOnWriteArraySet
 import `in`.melo.data.preferences.SettingsStore
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +28,9 @@ import kotlinx.coroutines.launch
 internal object NetworkMonitor {
     private val mutable = MutableStateFlow(true)
     val online: StateFlow<Boolean> = mutable.asStateFlow()
+    /** [online] for the images on screen: one state they all read, not a listener for each. */
+    var onlineOnScreen by androidx.compose.runtime.mutableStateOf(true)
+        private set
     private val mutableMetered = MutableStateFlow(false)
     /** Whether the network in use is billed by the byte, such as mobile data; quality follows it. */
     val metered: StateFlow<Boolean> = mutableMetered.asStateFlow()
@@ -52,6 +57,7 @@ internal object NetworkMonitor {
                 publish()
             }
         }
+        scope.launch { online.collect { onlineOnScreen = it } }
         val manager = context.applicationContext.getSystemService(ConnectivityManager::class.java)
         connected = hasInternet(manager)
         mutableMetered.value = manager.isActiveNetworkMetered

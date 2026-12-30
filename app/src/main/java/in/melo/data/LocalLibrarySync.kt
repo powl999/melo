@@ -83,8 +83,10 @@ class LocalLibrarySync(
     /** Each folder playlist takes its folder's files as they are now, less what the exclusions hide. */
     private suspend fun syncFolderPlaylists(scan: LocalScan) {
         val links = prefs.prefs.value.folderLinks
-        if (links.isEmpty()) return
-        val shown = scan.tracks.mapTo(HashSet(), Music::id)
+        // Without the audio permission every folder reads as empty, which says nothing about its files.
+        if (links.isEmpty() || !library.hasPermission()) return
+        // A playlist of the folder Melo saves to keeps those files: they are what was asked for.
+        val shown = scan.tracks.mapTo(HashSet(), Music::id) + scan.copies
         links.forEach { (id, link) ->
             val playlist = playlists.get(id)
             if (playlist == null) { prefs.unlink(id); return@forEach }

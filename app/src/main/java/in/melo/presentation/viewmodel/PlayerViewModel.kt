@@ -207,7 +207,8 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
         val fullPlayerLoadingTweaks: FullPlayerLoadingTweaks = FullPlayerLoadingTweaks(),
         val tapBackgroundClosesPlayer: Boolean = false,
         val useSmoothCorners: Boolean = true,
-        val playerThemePreference: String = ThemePreference.ALBUM_ART,
+        /** The player wears the cover's colours rather than the app's. */
+        val songColours: Boolean = true,
     )
     val settingsStore = SettingsStore.get(context)
     val settings: StateFlow<AppSettings> = settingsStore.settings
@@ -217,7 +218,7 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
             navBarStyle = s.navBarStyle,
             carouselStyle = s.carouselStyle,
             tapBackgroundClosesPlayer = s.tapBackgroundClosesPlayer,
-            playerThemePreference = s.playerTheme,
+            songColours = `in`.melo.data.preferences.PlayerLook.of(s).songColours,
         )
     }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, PlayerConfigSlice())
     val navBarCompactMode: StateFlow<Boolean> = settings.map { it.navBarCompact }.distinctUntilChanged()
@@ -308,10 +309,15 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
         if (artist != null) mutableArtistNavigation.tryEmit(spotifyLongId(artist.id))
         else sendToast(context.getString(R.string.artist_not_found))
     } }
+    /** Opens who made an album, read from its first song. */
+    fun openArtistOfAlbum(album: Music) = withTracks(album) { openArtistOf(it.first().toSong()) }
 
     init {
         register(likedSongs)
         DownloadCenter.start(context)
+        scope.launch {
+            settings.map { it.saveDownloadsToMusic }.distinctUntilChanged().collect { `in`.melo.playback.MusicFolder.saveNewDownloads(context, it) }
+        }
         // What a room says (added to its queue, only the host can do that) shows as Melo's own queue
         // messages do, above any sheet that is open.
         scope.launch { `in`.melo.together.Together.notices.collect { sendToast(context.getString(it.message, *it.args.toTypedArray())) } }
@@ -443,14 +449,47 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
         sendToast(context.getString(if (now) R.string.song_menu_disliked else R.string.song_menu_dislike_removed))
     }
 
+    /** An artist hidden a moment ago, with the autoplay songs that left the queue, for the message that offers Undo. */
+    class HiddenNotice(val artist: `in`.melo.data.HiddenArtist, val removed: List<Music>)
+    private val mutableHiddenNotice = MutableStateFlow<HiddenNotice?>(null)
+    val hiddenNotice: StateFlow<HiddenNotice?> = mutableHiddenNotice.asStateFlow()
+
+    /** Hides the artist [item] is by, or suggests them again when they are hidden. */
+    fun toggleHiddenArtist(item: Music) {
+        val hidden = `in`.melo.data.HiddenArtists.hiding(item)
+        if (hidden != null) {
+            model.showArtist(hidden)
+            mutableHiddenNotice.value = null
+            sendToast(context.getString(R.string.artist_shown_again, hidden.name))
+            return
+        }
+        val artist = `in`.melo.data.HiddenArtists.leadOf(item) ?: return
+        mutableHiddenNotice.value = HiddenNotice(artist, model.hideArtist(artist))
+    }
+    fun undoHideArtist(notice: HiddenNotice) {
+        model.showArtist(notice.artist, notice.removed)
+        endHiddenNotice(notice)
+    }
+    fun endHiddenNotice(notice: HiddenNotice) { mutableHiddenNotice.compareAndSet(notice, null) }
+
     private val mutableCachedIds = MutableStateFlow<Set<String>>(emptySet())
+    private val mutableCachedBytes = MutableStateFlow<Map<String, Long>>(emptyMap())
+    /** How much room each cached song takes. */
+    val cachedAudioBytes: StateFlow<Map<String, Long>> = mutableCachedBytes.asStateFlow()
     /** Whether the track has audio kept in the listening cache; read when a track's menu opens. */
     fun refreshCachedAudio() {
-        scope.launch(kotlinx.coroutines.Dispatchers.IO) { mutableCachedIds.value = AudioCache.entries(context).map { it.track.id }.toSet() }
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { 
+            val sizes = AudioCache.entries(context).associate { it.track.id to it.sizeBytes }
+            val ids = sizes.keys
+            // A song heard from a picked video is kept as that video.
+            val picked = `in`.melo.data.sources.SourcePicks.picks.value.filterValues { it.videoTrackId in ids }
+            mutableCachedBytes.value = sizes + picked.mapValues { (id, pick) -> (sizes[id] ?: 0L) + (sizes[pick.videoTrackId] ?: 0L) }
+            mutableCachedIds.value = ids + picked.keys
+        }
     }
     val cachedAudioIds: StateFlow<Set<String>> = mutableCachedIds.asStateFlow()
     fun removeSongFromCache(song: Song) {
-        AudioCache.remove(context, listOf(song.id))
+        AudioCache.remove(context, listOfNotNull(song.id, `in`.melo.data.sources.SourcePicks.of(song.id)?.videoTrackId))
         mutableCachedIds.update { it - song.id }
         sendToast(context.getString(R.string.song_menu_cache_removed))
     }
@@ -502,12 +541,12 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
     }
 
     /** Random playback of a whole entity: album, artist or playlist of the library. */
-    fun shuffleItem(item: Music) { scope.launch {
+    fun shuffleItem(item: Music) { val mayPlay = model.player.lateStarts.wait(); scope.launch {
         val tracks = try { model.tracksOf(item) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { emptyList() }
         if (tracks.isEmpty()) sendToast(context.getString(R.string.no_tracks_for, item.title))
-        else playSongsShuffled(tracks.map { it.toSong() }, item.title)
+        else if (mayPlay()) playSongsShuffled(tracks.map { it.toSong() }, item.title)
     } }
 
     private fun withTracks(item: Music, action: (List<Music>) -> Unit) { scope.launch {
@@ -518,9 +557,13 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
         else action(tracks)
     } }
 
-    fun playItem(item: Music) = withTracks(item) { tracks ->
-        if (model.player.state.value.shuffle) model.player.shuffle()
-        playSongs(tracks.map { it.toSong() }, tracks.first().toSong(), item.title)
+    fun playItem(item: Music) {
+        val mayPlay = model.player.lateStarts.wait()
+        withTracks(item) { tracks ->
+            if (!mayPlay()) return@withTracks
+            if (model.player.state.value.shuffle) model.player.shuffle()
+            playSongs(tracks.map { it.toSong() }, tracks.first().toSong(), item.title)
+        }
     }
     fun addItemToQueue(item: Music) = withTracks(item) { tracks ->
         model.player.addToQueue(tracks)
@@ -576,7 +619,22 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
     fun rememberSearchResult(item: Music) =
         writeHistory((listOf(item) + mutableHistory.value.filterNot { it.id == item.id }).take(MAX_HISTORY))
     fun forgetSearch(item: Music) = writeHistory(mutableHistory.value.filterNot { it.id == item.id })
-    fun clearSearchHistory() = writeHistory(emptyList())
+    fun clearSearchHistory() {
+        val cleared = mutableHistory.value
+        if (cleared.isEmpty()) return
+        writeHistory(emptyList())
+        mutableClearedSearches.value = ClearedSearches(cleared)
+    }
+
+    /** What "Clear all" took away, until its notice goes. */
+    class ClearedSearches(val items: List<Music>)
+    private val mutableClearedSearches = MutableStateFlow<ClearedSearches?>(null)
+    val clearedSearches: StateFlow<ClearedSearches?> = mutableClearedSearches.asStateFlow()
+    fun undoClearSearches(cleared: ClearedSearches) {
+        writeHistory(`in`.melo.presentation.screens.restoredSearches(mutableHistory.value, cleared.items, MAX_HISTORY))
+        endClearedSearches(cleared)
+    }
+    fun endClearedSearches(cleared: ClearedSearches) { mutableClearedSearches.compareAndSet(cleared, null) }
 
     // Queue -------------------------------------------------------------------------------------
     fun addSongToQueue(song: Song) {
@@ -688,6 +746,15 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
     private val downloadJobs = mutableMapOf<String, kotlinx.coroutines.Job>()
     private val mutableDownloadPreparations = MutableStateFlow<Set<String>>(emptySet())
     val downloadPreparations = mutableDownloadPreparations.asStateFlow()
+    private val preparingItems = linkedMapOf<String, Music>()
+    private val mutablePreparingDownloads = MutableStateFlow<List<Music>>(emptyList())
+    /** What was asked for and has its songs looked up right now, before anything downloads. */
+    val preparingDownloads = mutablePreparingDownloads.asStateFlow()
+    private fun showPreparations() {
+        preparingItems.keys.retainAll(downloadJobs.keys)
+        mutablePreparingDownloads.value = preparingItems.values.toList()
+        mutableDownloadPreparations.value = downloadJobs.keys.toSet()
+    }
 
     /**
      * Keeps the tracks of [item] on this device. Spotify and YouTube Music tracks alike are saved
@@ -709,12 +776,13 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
             finally {
                 if (downloadJobs[item.id] === kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]) {
                     downloadJobs.remove(item.id)
-                    mutableDownloadPreparations.value = downloadJobs.keys.toSet()
+                    showPreparations()
                 }
             }
         }
         downloadJobs[item.id] = job
-        mutableDownloadPreparations.value = downloadJobs.keys.toSet()
+        preparingItems[item.id] = item
+        showPreparations()
         job.start()
     }
     fun toggleDownloadItem(item: Music) {
@@ -722,13 +790,17 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
     }
     fun removeDownloads(item: Music) {
         downloadJobs.remove(item.id)?.cancel()
-        mutableDownloadPreparations.value = downloadJobs.keys.toSet()
+        showPreparations()
         if (downloadCollections.value[item.id]?.isComplete == true) DownloadCenter.remove(context, item.id)
         else DownloadCenter.cancel(context, item.id)
     }
+    /** Asks once more for the requests in which songs did not finish. */
+    fun retryDownloads(items: List<Music>) = items.forEach { downloadItem(it, quiet = true) }
+    /** Lets go of one song that did not finish. */
+    fun giveUpDownload(track: Music) = DownloadCenter.giveUp(context, track.id)
     fun removeAllDownloads() {
         val jobs = downloadJobs.values.toList()
-        downloadJobs.clear(); mutableDownloadPreparations.value = emptySet()
+        downloadJobs.clear(); showPreparations()
         jobs.forEach { it.cancel() }
         DownloadCenter.removeAll(context)
     }
@@ -753,6 +825,11 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
         context, model.pinnedStoreForBackup, model.localPlaylistStore, model.libraryPrefs,
         BackupManager.DeviceLikes({ model.deviceLikesForBackup }, model::restoreDeviceLikes), model.listeningHistory,
     ) }
+    init {
+        // What an older version could not read in a backup, and this one can.
+        // Posted, so the model this belongs to is whole by then.
+        if (BackupManager.keepsSections(context)) scope.launch(kotlinx.coroutines.Dispatchers.Main) { backups.readKept() }
+    }
     suspend fun exportBackup(): String = backups.export(searchHistory.value)
     suspend fun restoreBackup(content: String) {
         writeHistory(backups.restore(content))
@@ -782,7 +859,7 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
         mutableLyrics.value = LyricsState(song.id, loading = true, offset = offset)
         lyricsJob = scope.launch {
             val lyrics = lyricsRepository.cached(song.id)
-                ?: lyricsRepository.find(song, model.lyricsSource(), settings.value.lyricsProviderList()) { early ->
+                ?: lyricsRepository.find(`in`.melo.playback.SongFirst.describe(song), model.lyricsSource(), settings.value.lyricsProviderList()) { early ->
                     mutableLyrics.value = LyricsState(song.id, lyrics = early, loading = true, offset = offset)
                 }
             mutableLyrics.value = LyricsState(song.id, lyrics = lyrics, offset = offset)
@@ -796,7 +873,7 @@ class PlayerViewModel(val model: MeloModel, private val scope: CoroutineScope) {
         lyricsJob = scope.launch {
             // Asked for by hand, so LRCLIB is asked even when it is switched off for automatic lookups.
             val providers = (settings.value.lyricsProviderList() + `in`.melo.data.repository.LyricsProvider.LRCLIB).distinct()
-            val direct = if (forcePick) null else lyricsRepository.find(song, model.lyricsSource(), providers)
+            val direct = if (forcePick) null else lyricsRepository.find(`in`.melo.playback.SongFirst.describe(song), model.lyricsSource(), providers)
             if (direct != null) {
                 mutableLyrics.update { it.copy(songId = song.id, lyrics = direct, loading = false) }
                 mutableLyricsSearch.value = LyricsSearchUiState.Success(direct)

@@ -33,7 +33,7 @@ import `in`.melo.presentation.components.MiniRowPadding
 internal val LocalMiniCoverStartPx = staticCompositionLocalOf<() -> Float> { { 0f } }
 
 /** The mini player's cover corner. */
-private val MiniCoverCorner = 8.dp
+private val MiniCoverCorner get() = if (`in`.melo.ui.theme.MeloDesign.material) `in`.melo.presentation.material.GoogleTokens.CoverCorner else if (`in`.melo.ui.theme.MeloDesign.brutal) 0.dp else 8.dp
 
 /**
  * The full player is faded out by the time the sheet is this open; the cover lands on the
@@ -70,7 +70,8 @@ internal fun Modifier.dockFlight(
     val kept = lerp(whole, square, c)
     val miniSide = MiniArtSize.toPx()
     val miniLeft = miniStartPx() + MiniRowPadding.toPx()
-    val miniTop = (MiniPlayerHeight.toPx() - miniSide) / 2f
+    // Neo-Brutalism's cover stands on the bar's lower edge, under the line along its top.
+    val miniTop = if (`in`.melo.ui.theme.MeloDesign.brutal) MiniPlayerHeight.toPx() - miniSide else (MiniPlayerHeight.toPx() - miniSide) / 2f
     val dest = lerp(whole, Rect(miniLeft, miniTop, miniLeft + miniSide, miniTop + miniSide), c)
     val scale = dest.width / kept.width
     transformOrigin = TransformOrigin(0f, 0f)

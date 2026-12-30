@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_folder_save">Enregistrer dans le dossier Musique</string>
+    <string name="music_folder_refused">Son module garde ses fichiers dans Melo</string>
+    <string name="music_folder_confirm_title">Enregistrer dans le dossier Musique ?</string>
+    <string name="music_folder_confirm_text">Copie %1$s dans Music/Melo, où les autres applis de musique les trouvent. Prend environ %2$s de plus.</string>
+    <string name="music_folder_saved_one">« %1$s » enregistré dans Music/Melo</string>
+    <string name="music_folder_saved_many">%1$s dans Music/Melo</string>
+    <string name="music_folder_already_one">« %1$s » est déjà dans Music/Melo</string>
+    <string name="music_folder_already_many">Déjà dans Music/Melo</string>
+    <string name="music_folder_partly">%1$d enregistrés, %2$d n’ont pas pu l’être</string>
+    <string name="music_folder_full">Espace insuffisant. %1$d enregistrés, %2$d laissés de côté</string>
+    <string name="music_folder_show">Afficher</string>
+    <string name="music_folder_stopped">Arrêté. %1$d enregistrés</string>
+    <string name="music_folder_saving">Enregistrement de %1$d sur %2$d dans Music/Melo</string>
+    <string name="music_folder_stop">Arrêter l’enregistrement</string>
+    <string name="music_folder_unsaved_title">Impossible d’enregistrer dans le dossier Musique</string>
+    <string name="music_folder_why_download">Le téléchargement n’est pas complet</string>
+    <string name="music_folder_why_file">Melo ne connaît pas ce type de fichier</string>
+    <string name="music_folder_why_space">Espace insuffisant</string>
+    <string name="music_folder_why_failed">Le téléphone n’a pas accepté le fichier</string>
+    <string name="music_folder_untagged">Titres dont l’artiste et le titre ne sont que dans le nom du fichier : %1$d</string>
+    <string name="music_folder_auto_title">Enregistrer aussi les nouveaux téléchargements dans Musique</string>
+    <string name="music_folder_auto_subtitle">Copie chaque titre dans Music/Melo à la fin de son téléchargement ; il occupe donc deux fois sa place</string>
+    <string name="music_folder_auto_waiting">En attente de l’autorisation de stockage</string>
+    <string name="music_folder_permission_title">Autorisation de stockage nécessaire</string>
+    <string name="music_folder_permission_text">Sur cette version d’Android, Melo ne peut écrire dans le dossier Musique qu’avec l’autorisation de stockage.</string>
+    <string name="music_folder_permission_open">Ouvrir les paramètres</string>
+    <string name="music_folder_save_all">Tout enregistrer dans le dossier Musique</string>
+</resources>

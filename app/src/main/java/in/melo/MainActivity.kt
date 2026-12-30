@@ -26,10 +26,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.ContextCompat
+import `in`.melo.ui.keepStatusBarSpace
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import `in`.melo.presentation.MeloMain
+import `in`.melo.presentation.utils.resting
 import `in`.melo.data.model.Song
 import `in`.melo.data.LocalLibrary
 import `in`.melo.data.preferences.AppSettings
@@ -39,6 +42,13 @@ import `in`.melo.utils.AppLocales
 
 class MainActivity : ComponentActivity() {
     private val pendingSharedLink = MutableStateFlow<String?>(null)
+
+    private var screenRate: `in`.melo.presentation.utils.ScreenRateController? = null
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        screenRate?.used()
+        return super.dispatchTouchEvent(event)
+    }
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocales.wrap(newBase))
 
@@ -97,11 +107,17 @@ class MainActivity : ComponentActivity() {
             `in`.melo.widget.PlayerDeepLink.handle(intent)
         }
         enableEdgeToEdge()
+        screenRate = `in`.melo.presentation.utils.ScreenRateController(this)
+        findViewById<android.view.View>(android.R.id.content).keepStatusBarSpace()
         openSplashIntoApp()
         setContent {
             val model: MeloModel = viewModel(remember { `in`.melo.auto.SharedModel.owner(this@MainActivity) })
             val sharedLink by pendingSharedLink.collectAsStateWithLifecycle()
             val settings by model.ui.settings.collectAsStateWithLifecycle()
+            val performance = androidx.compose.runtime.remember { `in`.melo.presentation.utils.PerformanceMode.get(this) }
+            val pauses by performance.drawn.collectAsStateWithLifecycle()
+            // Saved choices with what Performance mode rests left out, for drawing only.
+            val drawnSettings = settings.resting(pauses)
             val downloads by model.ui.downloadCollections.collectAsStateWithLifecycle()
             val fakeTabletop by fakeFold.collectAsStateWithLifecycle()
             val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -117,6 +133,10 @@ class MainActivity : ComponentActivity() {
                         media.launch(LocalLibrary.PERMISSION)
                     }
                 }
+            }
+            // Only while Melo is on screen: the window's flag holds nothing awake behind another app.
+            LaunchedEffect(model) {
+                `in`.melo.playback.CarBluetooth.keepScreenOn(this@MainActivity, model.ui.settings.map { it.screenOnCars }, model.player.state.map { it.playing })
             }
             val downloading = downloads.values.any { it.isActive }
             LaunchedEffect(downloading) {
@@ -169,24 +189,26 @@ class MainActivity : ComponentActivity() {
                     // Material surfaces are solid: no glass or frost in the Material design.
                     // Neo-Brutalism is solid paper too: no glass, frost or blur.
                     `in`.melo.sharedui.theme.LocalSurfaceStyle provides if (material || brutal) `in`.melo.sharedui.theme.SurfaceStyle.Solid
-                    else when (`in`.melo.ui.glass.MeloSurfaceStyle.of(settings.surfaceStyle)) {
+                    else when (`in`.melo.ui.glass.MeloSurfaceStyle.of(drawnSettings.surfaceStyle)) {
                         `in`.melo.ui.glass.MeloSurfaceStyle.GLASS -> `in`.melo.sharedui.theme.SurfaceStyle.LiquidGlass
                         `in`.melo.ui.glass.MeloSurfaceStyle.FROST -> `in`.melo.sharedui.theme.SurfaceStyle.Frost
                         `in`.melo.ui.glass.MeloSurfaceStyle.SOLID -> `in`.melo.sharedui.theme.SurfaceStyle.Solid
                     },
                     LocalTrackQuality provides quality,
+                    `in`.melo.presentation.utils.LocalPerformancePauses provides pauses,
+                    `in`.melo.presentation.utils.LocalScreenRate provides screenRate,
                     `in`.melo.presentation.components.LocalCompactLists provides settings.compactLists,
                     `in`.melo.presentation.components.LocalSourceBadges provides settings.showSourceBadges,
                     `in`.melo.presentation.components.LocalTrackSwipe provides swipe,
                     `in`.melo.ui.glass.LocalMeloSurface provides `in`.melo.ui.glass.MeloSurfaceOptions(
                         style = if (material || brutal) `in`.melo.ui.glass.MeloSurfaceStyle.SOLID
-                        else `in`.melo.ui.glass.MeloSurfaceStyle.of(settings.surfaceStyle),
+                        else `in`.melo.ui.glass.MeloSurfaceStyle.of(drawnSettings.surfaceStyle),
                         transparency = settings.glassTransparency,
                         blur = settings.glassBlur,
                         saturation = settings.glassSaturation,
                         tint = `in`.melo.ui.glass.MeloGlassTint.of(settings.glassTint),
                         darkness = settings.glassTintDarkness,
-                        blurOff = settings.disableBlur,
+                        blurOff = drawnSettings.disableBlur,
                     ),
                 ) {
                     `in`.melo.sharedui.adaptive.ProvideWindowLayout(fakeTabletop) {

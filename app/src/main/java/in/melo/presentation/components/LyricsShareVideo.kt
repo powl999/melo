@@ -318,13 +318,13 @@ private class ShareAudio(val factory: DataSource.Factory, val uri: Uri, val time
  * else from YouTube Music, the way playback reads it (a Spotify track is matched there first).
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-private fun songAudio(context: Context, song: Song): Pair<DataSource.Factory, Uri>? {
+private suspend fun songAudio(context: Context, song: Song): Pair<DataSource.Factory, Uri>? {
     if (song.isLocal) {
         val uri = (song.mediaUri ?: song.id).takeIf { it.isNotBlank() }?.let(Uri::parse) ?: return null
         return DefaultDataSource.Factory(context) to uri
     }
     val music = song.toMusic()
-    val uri = runCatching { YouTubeUris.of(music) }.getOrNull() ?: shareMatch(music) ?: return null
+    val uri = runCatching { YouTubeUris.of(music) }.getOrNull()?.let { `in`.melo.playback.SongFirst.addressOf(it) } ?: shareMatch(music) ?: return null
     return YouTubeDataSource.Factory(context) to uri
 }
 

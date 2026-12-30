@@ -289,7 +289,7 @@ internal fun LyricsShareSheet(request: LyricsShareRequest, onDismiss: () -> Unit
                         .then(
                             if (brutal) {
                                 Modifier.brutalSurface(
-                                    RoundedCornerShape(`in`.melo.ui.theme.BrutalTokens.CornerLarge),
+                                    RoundedCornerShape(`in`.melo.ui.theme.BrutalTokens.Corner),
                                     `in`.melo.ui.theme.BrutalPalette.NightRaised,
                                     ink,
                                     shadow = `in`.melo.ui.theme.BrutalTokens.ShadowLarge,

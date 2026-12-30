@@ -32,9 +32,14 @@ data class LibraryPrefs(
     val hiddenTracks: Map<String, String> = emptyMap(),
     /** Playlists made from a device folder, kept in step with it, by playlist id. */
     val folderLinks: Map<String, FolderLink> = emptyMap(),
+    /** Artists kept out of suggestions, see [HiddenArtists]. */
+    val hiddenArtists: List<HiddenArtist> = emptyList(),
 )
 
-private const val PREFS_VERSION = 1
+private const val PREFS_VERSION = 2
+
+/** Every part [encodeLibraryPrefs] writes: any other in a backup comes from a newer Melo. */
+internal val LIBRARY_PARTS = setOf("version", "order", "seen", "filters", "excluded", "hidden", "folders", "hiddenArtists")
 
 internal fun encodeLibraryPrefs(prefs: LibraryPrefs): String = JSONObject().apply {
     put("version", PREFS_VERSION)
@@ -50,41 +55,53 @@ internal fun encodeLibraryPrefs(prefs: LibraryPrefs): String = JSONObject().appl
             put(id, JSONObject().put("volume", link.volume).put("path", link.relativePath).put("ids", JSONArray(link.lastIds.toList())))
         }
     })
+    put("hiddenArtists", JSONArray().apply {
+        prefs.hiddenArtists.forEach { put(JSONObject().put("name", it.name).put("id", it.id)) }
+    })
 }.toString()
 
-/** Reads what [encodeLibraryPrefs] wrote. A damaged part is dropped on its own, never the rest. */
-internal fun decodeLibraryPrefs(encoded: String?): LibraryPrefs {
-    if (encoded.isNullOrBlank()) return LibraryPrefs()
-    val root = try { JSONObject(encoded) } catch (_: JSONException) { return LibraryPrefs() }
+/**
+ * Reads what [encodeLibraryPrefs] wrote. A damaged part is dropped on its own, never the rest. A part that
+ * is missing, as in a backup from an older Melo, stays as it is in [current].
+ */
+internal fun decodeLibraryPrefs(encoded: String?, current: LibraryPrefs = LibraryPrefs()): LibraryPrefs {
+    if (encoded.isNullOrBlank()) return current
+    val root = try { JSONObject(encoded) } catch (_: JSONException) { return current }
     fun <T> part(read: () -> T, fallback: T): T = try { read() } catch (_: JSONException) { fallback }
     fun strings(array: JSONArray?): List<String> = if (array == null) emptyList() else List(array.length()) { array.getString(it) }
     return LibraryPrefs(
-        playlistOrder = part({ strings(root.optJSONArray("order")).distinct() }, emptyList()),
+        playlistOrder = part({ root.optJSONArray("order")?.let { strings(it).distinct() } ?: current.playlistOrder }, current.playlistOrder),
         firstSeen = part({
-            val seen = root.optJSONObject("seen") ?: return@part emptyMap()
+            val seen = root.optJSONObject("seen") ?: return@part current.firstSeen
             seen.keys().asSequence().associateWith { seen.getLong(it) }
-        }, emptyMap()),
+        }, current.firstSeen),
         sourceFilters = part({
-            val filters = root.optJSONObject("filters") ?: return@part emptyMap()
+            val filters = root.optJSONObject("filters") ?: return@part current.sourceFilters
             filters.keys().asSequence().associateWith { tab ->
                 strings(filters.getJSONArray(tab)).mapNotNull(LibrarySource::of).toSet()
             }
-        }, emptyMap()),
+        }, current.sourceFilters),
         excludedFolders = part({
-            val array = root.optJSONArray("excluded") ?: return@part emptyList()
+            val array = root.optJSONArray("excluded") ?: return@part current.excludedFolders
             List(array.length()) { array.getJSONObject(it) }.map { MediaStoreFolder(it.getString("volume"), it.getString("path")) }
-        }, emptyList()),
+        }, current.excludedFolders),
         hiddenTracks = part({
-            val hidden = root.optJSONObject("hidden") ?: return@part emptyMap()
+            val hidden = root.optJSONObject("hidden") ?: return@part current.hiddenTracks
             hidden.keys().asSequence().associateWith { hidden.getString(it) }
-        }, emptyMap()),
+        }, current.hiddenTracks),
         folderLinks = part({
-            val folders = root.optJSONObject("folders") ?: return@part emptyMap()
+            val folders = root.optJSONObject("folders") ?: return@part current.folderLinks
             folders.keys().asSequence().associateWith { id ->
                 val link = folders.getJSONObject(id)
                 FolderLink(link.getString("volume"), link.getString("path"), strings(link.optJSONArray("ids")).toSet())
             }
-        }, emptyMap()),
+        }, current.folderLinks),
+        hiddenArtists = part({
+            val artists = root.optJSONArray("hiddenArtists") ?: return@part current.hiddenArtists
+            List(artists.length()) { artists.getJSONObject(it) }.map {
+                HiddenArtist(it.getString("name"), it.optString("id").takeIf(String::isNotBlank))
+            }.filter { it.name.isNotBlank() }
+        }, current.hiddenArtists),
     )
 }
 
@@ -103,11 +120,13 @@ class LibraryPrefsStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("library_prefs", Context.MODE_PRIVATE)
     private val mutable = MutableStateFlow(decodeLibraryPrefs(preferences.getString(KEY, null)))
     val prefs: StateFlow<LibraryPrefs> = mutable.asStateFlow()
+    init { HiddenArtists.set(mutable.value.hiddenArtists) }
 
     fun update(change: (LibraryPrefs) -> LibraryPrefs) {
         var written: LibraryPrefs? = null
         mutable.update { current -> change(current).also { written = it } }
         written?.let { value -> preferences.edit { putString(KEY, encodeLibraryPrefs(value)) } }
+        HiddenArtists.set(mutable.value.hiddenArtists)
     }
 
     fun setPlaylistOrder(order: List<String>) = update { it.copy(playlistOrder = order) }
@@ -123,6 +142,10 @@ class LibraryPrefsStore(context: Context) {
         })
     }
     fun unhide(ids: Collection<String>) = update { it.copy(hiddenTracks = it.hiddenTracks - ids.toSet()) }
+    fun hideArtist(artist: HiddenArtist) = update { prefs ->
+        if (prefs.hiddenArtists.any { it.isSame(artist) }) prefs else prefs.copy(hiddenArtists = prefs.hiddenArtists + artist)
+    }
+    fun showArtist(artist: HiddenArtist) = update { it.copy(hiddenArtists = it.hiddenArtists - artist) }
     fun setExcluded(folders: List<MediaStoreFolder>) = update { it.copy(excludedFolders = folders) }
     fun link(playlistId: String, link: FolderLink) = update { it.copy(folderLinks = it.folderLinks + (playlistId to link)) }
     fun unlink(playlistId: String) = update { it.copy(folderLinks = it.folderLinks - playlistId, playlistOrder = it.playlistOrder - playlistId) }

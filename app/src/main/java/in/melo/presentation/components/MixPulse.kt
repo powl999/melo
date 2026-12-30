@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import kotlin.math.pow
 import `in`.melo.data.settings.MixBlend
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -103,10 +104,10 @@ fun rememberMixPulse(mixBlend: () -> MixBlend?, enabled: Boolean): MixPulse {
         // tempo and only leans toward the published anchor a little each frame: it follows a
         // real tempo change or the grid moving to the other song within a fraction of a
         // second, and never visibly jumps. Runs until the pulse has faded out after the blend.
-        var last = System.nanoTime()
+        // Read off the frame's own time, which runs on the same clock as the anchor.
+        var last = withFrameNanos { it }
         while ((active && playing) || pulse.depthAnim.value > 0f) {
-            withFrameNanos {
-                val now = System.nanoTime()
+            withFrameNanos { now ->
                 val dt = (now - last).coerceIn(0L, MAX_FRAME_NANOS)
                 last = now
                 val blend = pulse.blendNow()
@@ -118,7 +119,7 @@ fun rememberMixPulse(mixBlend: () -> MixBlend?, enabled: Boolean): MixPulse {
                     // Shortest way round the circle to where the beat should be. The very first
                     // lock snaps — nothing is showing yet — and every one after only leans.
                     val error = ((target - phase) % 1.0 + 1.5) % 1.0 - 0.5
-                    phase += if (pulse.locked) error * PHASE_PULL else error
+                    phase += if (pulse.locked) error * phasePull(dt) else error
                     pulse.locked = true
                 } else {
                     // No tempo known, or the blend just ended: a slow breath from wherever the
@@ -145,8 +146,11 @@ private const val PULSE_FADE_MS = 900
 /** Opacity between beats, as a share of the fill's own: low enough to read, never gone. */
 private const val PULSE_REST = 0.1f
 
-/** Share of the remaining phase error corrected each frame; small enough to be invisible. */
+/** Share of the remaining phase error corrected each 60th of a second; small enough to be invisible. */
 private const val PHASE_PULL = 0.06
+
+/** The share corrected over [dtNanos], the same in a second whatever rate the screen runs at. */
+internal fun phasePull(dtNanos: Long): Double = 1.0 - (1.0 - PHASE_PULL).pow(dtNanos * 60.0 / 1_000_000_000.0)
 
 /** Breathing period when neither track's tempo is known. */
 private const val BREATH_NANOS = 1_800_000_000.0

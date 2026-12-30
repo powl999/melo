@@ -129,13 +129,12 @@ internal fun UnifiedPlayerQueueLayer(
                 .height(screenHeight)
                 .graphicsLayer { alpha = queueShown() }
             val artwork = infrequentPlayerState.currentSong?.albumArtUriString
-            if (`in`.melo.ui.theme.isBrutalDesign()) {
-                // Neo-Brutalism's player is plain paper, so its queue is the same sheet of it.
+            val queueBackdrop = `in`.melo.data.preferences.PlayerLook.of(queueSettings).queueBackdrop
+            // A player of one plain colour: its queue lies on the same sheet of it.
+            if (queueBackdrop == `in`.melo.data.preferences.PlayerBackdrop.NONE) {
                 Box(backdropModifier.background(albumColorScheme.primaryContainer))
-            } else if (queueSettings.playerBackdropStyle == `in`.melo.data.preferences.AppSettings.BACKDROP_MESH) {
-                `in`.melo.presentation.components.player.PlayerMeshBackdrop(artwork, backdropModifier)
             } else {
-                `in`.melo.presentation.components.player.PlayerArtworkBackdrop(artwork, backdropModifier)
+                `in`.melo.presentation.components.player.PlayerBackdropLayer(queueBackdrop, artwork, backdropModifier)
             }
         }
 
@@ -213,7 +212,16 @@ internal fun UnifiedPlayerSongInfoLayer(
     val timerMinutes by playerViewModel.activeTimerDurationMinutes.collectAsStateWithLifecycle()
     val endOfTrackTimer by playerViewModel.isEndOfTrackTimerActive.collectAsStateWithLifecycle()
     val playCount by playerViewModel.playCount.collectAsStateWithLifecycle()
-    if (showAudioEffects) AudioPipelineDialog(onDismiss = { showAudioEffects = false })
+    var changingSource by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Song?>(null) }
+    if (showAudioEffects) {
+        val playingNow by playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
+        AudioPipelineDialog(
+            onDismiss = { showAudioEffects = false },
+            onChangeSource = playingNow.currentSong?.takeIf { `in`.melo.data.sources.SourcePicks.canChange(it.id) }
+                ?.let { song -> { showAudioEffects = false; changingSource = song } },
+        )
+    }
+    changingSource?.let { `in`.melo.presentation.components.sources.ChangeSourceSheet(it, playerViewModel) { changingSource = null } }
     selectedSongForInfo?.let { staticSong ->
         val favorites by playerViewModel.model.favorites.collectAsStateWithLifecycle()
         val liveSong = staticSong.copy(isFavorite = staticSong.id in favorites)
@@ -221,6 +229,9 @@ internal fun UnifiedPlayerSongInfoLayer(
         val automix by `in`.melo.data.settings.MixSettings.smartFadeEnabled.collectAsStateWithLifecycle()
         val settingsStore = `in`.melo.data.preferences.SettingsStore.get(androidx.compose.ui.platform.LocalContext.current)
         val settings by settingsStore.settings.collectAsStateWithLifecycle()
+        val speed = rememberSpeedOf(liveSong)
+        val lyricsOffset by playerViewModel.lyricsSyncOffset.collectAsStateWithLifecycle()
+        val speedHold = rememberSpeedHold()
         MaterialTheme(
             colorScheme = albumColorScheme,
             typography = MaterialTheme.typography,
@@ -254,7 +265,7 @@ internal fun UnifiedPlayerSongInfoLayer(
                     `in`.melo.presentation.components.player.MixViewRequest.open = true
                 }) else null,
                 // Only over the playing track, where the clip it changes is on screen.
-                preferredCanvas = settings.preferredCanvas.takeIf { settings.animatedCanvas && playing.currentSong?.id == liveSong.id },
+                preferredCanvas = settings.preferredCanvas.takeIf { settings.animatedCanvas && `in`.melo.presentation.utils.PerformancePause.COVERS !in `in`.melo.presentation.utils.LocalPerformancePauses.current && playing.currentSong?.id == liveSong.id },
                 onPreferredCanvasChange = { choice -> settingsStore.update { it.copy(preferredCanvas = choice) } },
                 // The rest of the player's options, over the track that is playing.
                 sleepTimerPage = { close ->
@@ -273,12 +284,22 @@ internal fun UnifiedPlayerSongInfoLayer(
                     )
                 },
                 sleepTimerValue = timerValue,
+                speedPage = if (playing.currentSong?.id == liveSong.id) ({ SpeedPanel(liveSong) }) else null,
+                speedValue = if (speedHold == null) speedLabel(speed) else null,
+                speedOff = speedHoldReason(speedHold),
                 onAudioEffects = { showAudioEffects = true },
+                lyricsOffsetMillis = lyricsOffset,
                 lyricsOffsetPage = if (playing.currentSong?.id == liveSong.id) ({
                     val offset by playerViewModel.lyricsSyncOffset.collectAsStateWithLifecycle()
+                    val onScreen by playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
+                    val setOffset: (Int) -> Unit = { value -> playerViewModel.setLyricsSyncOffset(liveSong.id, value) }
                     LyricsSyncControls(
                         offsetMillis = offset,
-                        onOffsetChange = { value -> playerViewModel.setLyricsSyncOffset(liveSong.id, value) },
+                        onOffsetChange = setOffset,
+                        tap = rememberLyricTapTiming(
+                            liveSong.id, onScreen.lyrics?.synced, playerViewModel.currentPlaybackPosition, offset,
+                            onScreen.isPlaying && !onScreen.isBuffering, setOffset,
+                        ),
                         backgroundColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         accentColor = MaterialTheme.colorScheme.primary,
                         onAccentColor = MaterialTheme.colorScheme.onPrimary,

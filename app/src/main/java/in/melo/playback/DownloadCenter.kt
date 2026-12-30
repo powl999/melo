@@ -8,6 +8,9 @@
  */
 package `in`.melo.playback
 
+import `in`.melo.data.sources.SourcePick
+import `in`.melo.data.sources.SourcePicks
+import androidx.media3.exoplayer.offline.DownloadProgress
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -55,6 +58,12 @@ object DownloadCenter {
     private var manager: DownloadManager? = null
     private var app: Context? = null
     private var records = linkedMapOf<String, DownloadCollection>()
+    private var index: DefaultDownloadIndex? = null
+    private val mutableReplacing = MutableStateFlow<Set<String>>(emptySet())
+    /** Downloaded songs whose file is being fetched again from another copy; the old file plays meanwhile. */
+    val replacing = mutableReplacing.asStateFlow()
+    /** Picks whose file could not be fetched, so the usual copy is kept instead until another is picked. */
+    private val refusedPicks = hashMapOf<String, SourcePick>()
     private val failed = hashSetOf<String>()
     private val failures = hashMapOf<String, () -> Unit>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -85,6 +94,8 @@ object DownloadCenter {
             migrateLegacy = stored == null
             records = runCatching { decodeDownloadCollections(stored.orEmpty()) }
                 .getOrDefault(emptyList()).associateByTo(linkedMapOf()) { it.item.id }
+            mutableReplacing.value = runCatching { Replacements.decode(replacingFile(application).openRead().bufferedReader().use { it.readText() }) }
+                .getOrDefault(emptySet())
             loaded = true
         }
         val executor = Executors.newFixedThreadPool(2)
@@ -101,7 +112,7 @@ object DownloadCenter {
             val writer = if (isAddonFileKey(request.customCacheKey)) addonWriter else youtubeWriter
             ProgressiveDownloader(MediaItem.Builder().setUri(request.uri).setCustomCacheKey(request.customCacheKey).build(), writer, executor)
         }
-        DownloadManager(application, DefaultDownloadIndex(AudioCache.database(application)), downloaders).also { created ->
+        DownloadManager(application, DefaultDownloadIndex(AudioCache.database(application)).also { index = it }, downloaders).also { created ->
             manager = created
             created.maxParallelDownloads = 2
             created.addListener(object : DownloadManager.Listener {
@@ -118,26 +129,188 @@ object DownloadCenter {
                         // Spotify HLS files from the native-engine builds can no longer play:
                         // drop them, and their collections queue them again from YouTube Music.
                         val known = request.uri.scheme == YouTubeUris.SCHEME || isAddonFileKey(request.customCacheKey)
+                        if (Replacements.isStaged(request.id)) continue
                         if (request.id !in kept || !known) orphaned.add(request.id)
                     } }
                     orphaned.forEach(downloadManager::removeDownload)
+                    settleReplacements(application)
                     save(); publish()
                     // Also reclaims audio left behind by removals made before this sweep existed.
                     scheduleSweep()
+                    MusicFolder.start(application)
                 }
                 override fun onDownloadChanged(downloadManager: DownloadManager, download: Download, finalException: Exception?) {
+                    if (Replacements.isStaged(download.request.id)) settleReplacements(application)
+                    else if (download.state == Download.STATE_FAILED) giveUpPick(download.request)
                     publish()
-                    if (download.state == Download.STATE_COMPLETED) scope.launch(Dispatchers.IO) { AudioIndex.get(application).flush() }
+                    if (download.state == Download.STATE_COMPLETED) {
+                        scope.launch(Dispatchers.IO) { AudioIndex.get(application).flush() }
+                        MusicFolder.saveWaiting(application)
+                    }
                 }
                 override fun onDownloadRemoved(downloadManager: DownloadManager, download: Download) {
                     decodedTracks.remove(download.request.id); publish(); scheduleSweep()
+                    MusicFolder.downloadRemoved(application, download.request.id)
                 }
             })
+            scope.launch { SourcePicks.changes.collect { id -> pickChanged(application, id) } }
             scope.launch { NetworkMonitor.online.collect { online ->
                 if (online) created.resumeDownloads() else created.pauseDownloads()
                 samples.clear(); speed = 0.0; publish()
             } }
         }
+    }
+
+    /** The request of [trackId]'s finished download, or null while there is none. */
+    internal fun finished(context: Context, trackId: String): DownloadRequest? = runCatching {
+        manager(context).downloadIndex.getDownload(trackId)?.takeIf { it.state == Download.STATE_COMPLETED }?.request
+    }.getOrNull()
+
+    /** The finished download [trackId] plays from when Melo chooses its copy; offline, any it has. */
+    internal fun usualFile(context: Context, trackId: String): DownloadRequest? = finished(context, trackId)
+        ?.takeIf { PickFiles.mayPlay(it.customCacheKey, it.uri.toString(), trackId, null, NetworkMonitor.online.value) }
+
+    // Another copy for a downloaded song -----------------------------------------------------------
+
+    /** Whether [trackId]'s download is not the copy it should play from now, so it could be fetched again. */
+    fun isOutdated(context: Context, trackId: String): Boolean {
+        val request = finished(context, trackId) ?: return false
+        val pick = SourcePicks.of(trackId) ?: return PickFiles.isPicked(request.customCacheKey)
+        return !PickFiles.holds(request.customCacheKey, request.uri.toString(), trackId, pick)
+    }
+
+    /** Fetches [trackId]'s download again from the copy it plays from now. The old file stays until the new one is whole. */
+    fun replace(context: Context, trackId: String) {
+        val current = manager(context)
+        refusedPicks.remove(trackId)
+        // The new file must not share its name with the one it replaces.
+        if (!isOutdated(context, trackId) || records.values.none { record -> record.tracks.any { it.id == trackId } }) return
+        // A file still waiting from an earlier choice is not wanted any more.
+        if (runCatching { current.downloadIndex.getDownload(Replacements.stagedId(trackId)) }.getOrNull() != null) {
+            current.removeDownload(Replacements.stagedId(trackId))
+        }
+        setReplacing(mutableReplacing.value + trackId)
+        publish()
+        ContextCompat.startForegroundService(context.applicationContext, Intent(context, MeloDownloadService::class.java))
+    }
+
+    /** The pick of [trackId] changed: a download that is not finished yet starts again from the new copy. */
+    fun pickChanged(context: Context, trackId: String) {
+        refusedPicks.remove(trackId)
+        val current = manager(context)
+        if (preparation?.first == trackId) preparation?.second?.cancel()
+        if (trackId in mutableReplacing.value) {
+            if (isOutdated(context, trackId)) { replace(context, trackId); return }
+            // Back to the copy its file already holds.
+            setReplacing(mutableReplacing.value - trackId)
+            if (runCatching { current.downloadIndex.getDownload(Replacements.stagedId(trackId)) }.getOrNull() != null) {
+                current.removeDownload(Replacements.stagedId(trackId))
+            }
+            return
+        }
+        val entry = mutable.value[trackId] ?: return
+        if (entry.isComplete || entry.queued) return
+        failed.remove(trackId)
+        current.removeDownload(trackId)
+        publish()
+        start(context)
+    }
+
+    private fun replacingFile(context: Context) = AtomicFile(File(context.noBackupFilesDir, "download-replacements.txt"))
+
+    private fun setReplacing(ids: Set<String>) {
+        if (mutableReplacing.value == ids) return
+        mutableReplacing.value = ids
+        val file = replacingFile(app ?: return)
+        runCatching {
+            val stream = file.startWrite()
+            try { stream.write(Replacements.encode(ids).toByteArray()); file.finishWrite(stream) } catch (failure: Exception) { file.failWrite(stream); throw failure }
+        }
+    }
+
+    /** Moves each staged file that is whole into its song's place, and drops those nobody can use. */
+    private fun settleReplacements(context: Context) {
+        val current = manager ?: return
+        val store = index ?: return
+        val kept = records.values.flatMap { it.tracks }.mapTo(hashSetOf()) { it.id }
+        val staged = mutableListOf<Download>()
+        current.downloadIndex.getDownloads().use { cursor -> while (cursor.moveToNext()) {
+            if (Replacements.isStaged(cursor.download.request.id)) staged.add(cursor.download)
+        } }
+        for (download in staged) {
+            if (download.state == Download.STATE_REMOVING || download.state == Download.STATE_RESTARTING) continue
+            val song = Replacements.songOf(download.request.id)
+            // Another copy was chosen while this one was on its way: the next round fetches that one.
+            val pick = SourcePicks.of(song)
+            val isWanted = if (pick == null) !PickFiles.isPicked(download.request.customCacheKey)
+                else PickFiles.holds(download.request.customCacheKey, download.request.uri.toString(), song, pick)
+            if (!isWanted && song in mutableReplacing.value) { current.removeDownload(download.request.id); continue }
+            val step = Replacements.next(
+                complete = download.state == Download.STATE_COMPLETED, failed = download.state == Download.STATE_FAILED,
+                waitedFor = song in mutableReplacing.value, songKept = song in kept,
+            )
+            when (step) {
+                Replacements.Step.WAIT -> Unit
+                Replacements.Step.DROP -> {
+                    if (download.state == Download.STATE_FAILED) replacementFailed(song, download.request)
+                    current.removeDownload(download.request.id)
+                    setReplacing(mutableReplacing.value - song)
+                }
+                Replacements.Step.SWAP -> {
+                    // Written straight to the index: the manager would delete the bytes with the staged row.
+                    // The song's row goes first, so a stop in between leaves a whole file and is finished at the next start.
+                    store.putDownload(Download(
+                        download.request.copyWithId(song), Download.STATE_COMPLETED, download.startTimeMs, download.updateTimeMs,
+                        download.contentLength, Download.STOP_REASON_NONE, Download.FAILURE_REASON_NONE,
+                        DownloadProgress().apply { bytesDownloaded = download.bytesDownloaded; percentDownloaded = 100f },
+                    ))
+                    store.removeDownload(download.request.id)
+                    decodedTracks.remove(download.request.id); decodedTracks.remove(song)
+                    setReplacing(mutableReplacing.value - song)
+                    // Nothing refers to the old file any more, which releases it.
+                    scheduleSweep()
+                    publish()
+                    MusicFolder.saveWaiting(context)
+                }
+            }
+        }
+        setReplacing(mutableReplacing.value intersect kept)
+    }
+
+    private fun replacementFailed(song: String, request: DownloadRequest?) {
+        val title = mutable.value[song]?.track?.title ?: request?.let(::trackOf)?.title.orEmpty()
+        val pick = SourcePicks.of(song)
+        PickedPlayback.announce(title, pick ?: SourcePick("", "", "", "", null), PickedPlayback.Trouble.REPLACE)
+    }
+
+    /** A picked file that would not download gives way to the usual copy; the pick stays. */
+    private fun giveUpPick(request: DownloadRequest) {
+        val pick = SourcePicks.of(request.id) ?: return
+        if (!PickFiles.isPicked(request.customCacheKey) || refusedPicks[request.id] == pick) return
+        refusedPicks[request.id] = pick
+        PickedPlayback.announce(trackOf(request)?.title.orEmpty(), pick, PickedPlayback.Trouble.DOWNLOAD)
+        manager?.removeDownload(request.id)
+    }
+
+    /**
+     * The request that keeps [pick] for [track], or null, told to the listener, when its source keeps to
+     * streaming or will not open it. For a [replacement] nothing changes then, and the old file stays.
+     */
+    private suspend fun pickedRequest(context: Context, track: Music, pick: SourcePick, requestId: String, ceiling: Long?): DownloadRequest? {
+        val data = encodePins(listOf(track)).toByteArray()
+        if (pick.isYouTube) {
+            val address = YouTubeUris.withCeiling(android.net.Uri.parse("${YouTubeUris.SCHEME}://track/${pick.rowId}"), ceiling)
+            return DownloadRequest.Builder(requestId, address).setCustomCacheKey(PickFiles.videoKey(track.id, pick.rowId, ceiling)).setData(data).build()
+        }
+        AddonResolver.init(context)
+        val allowed = AddonResolver.allowsDownloads(pick.sourceId)
+        val found = if (!allowed) null else withContext(Dispatchers.IO) { AddonResolver.openPick(pick.sourceId, pick.rowId, forDownload = true) }
+        if (found == null) {
+            PickedPlayback.announce(track.title, pick, if (allowed) PickedPlayback.Trouble.DOWNLOAD else PickedPlayback.Trouble.KEEPS_TO_STREAMING)
+            return null
+        }
+        return DownloadRequest.Builder(requestId, android.net.Uri.parse(found.stream.url))
+            .setCustomCacheKey(PickFiles.rowKey(pick.sourceId, pick.rowId, track.id)).setData(data).build()
     }
 
     private fun scheduleSweep() {
@@ -162,7 +335,8 @@ object DownloadCenter {
             if (download.state == Download.STATE_REMOVING) continue
             // The key it was written under (a capped file has its own) and the file the index knows.
             val written = download.request.customCacheKey
-            val indexed = index.record(download.request.id)?.file?.hex?.let(AudioCache::key)
+            // A picked file says nothing of the song's own, which may be the one it replaced.
+            val indexed = index.record(download.request.id)?.file?.hex?.let(AudioCache::key).takeUnless { PickFiles.isPicked(written) }
             // A live download whose file is unknown could share any key: keep everything.
             if (written == null && indexed == null) { mutableBytes.value = store.cacheSpace; return }
             written?.let(live::add)
@@ -205,6 +379,7 @@ object DownloadCenter {
         // publish, a second later, reads it whole; until then the last one stands.
         try { current.downloadIndex.getDownloads().use { cursor -> while (cursor.moveToNext()) {
             val download = active[cursor.download.request.id] ?: cursor.download
+            if (Replacements.isStaged(download.request.id)) continue
             val track = trackOf(download.request) ?: continue
             if (!migrateLegacy && track.id !in wanted) continue
             if (download.state == Download.STATE_REMOVING) continue
@@ -262,8 +437,14 @@ object DownloadCenter {
         if (!NetworkMonitor.online.value) return@coroutineScope false
         val current = manager ?: return@coroutineScope false
         if (!current.isInitialized) return@coroutineScope false
-        val track = records.values.flatMap { it.tracks }.firstOrNull { mutable.value[it.id]?.queued == true && it.id !in failed } ?: return@coroutineScope false
-        val operation = async(start = CoroutineStart.LAZY) { prepareTrack(track, current) }
+        val tracks = records.values.flatMap { it.tracks }
+        val waiting = tracks.firstOrNull { mutable.value[it.id]?.queued == true && it.id !in failed }
+        // Songs with no file at all go before those that only change theirs.
+        val replaced = if (waiting != null) null else tracks.firstOrNull {
+            it.id in mutableReplacing.value && current.downloadIndex.getDownload(Replacements.stagedId(it.id)) == null
+        }
+        val track = waiting ?: replaced ?: return@coroutineScope false
+        val operation = async(start = CoroutineStart.LAZY) { prepareTrack(track, current, replacement = waiting == null) }
         preparation = track.id to operation
         try { operation.start(); operation.await() }
         catch (cancelled: CancellationException) { currentCoroutineContext().ensureActive() }
@@ -272,8 +453,9 @@ object DownloadCenter {
         true
     }
 
-    private suspend fun prepareTrack(track: Music, current: DownloadManager) {
+    private suspend fun prepareTrack(track: Music, current: DownloadManager, replacement: Boolean) {
         val context = checkNotNull(app)
+        val requestId = if (replacement) Replacements.stagedId(track.id) else track.id
         try {
             withContext(Dispatchers.IO) { AudioIndex.get(context).describe(track, played = false) }
             // YouTube Music tracks and Spotify tracks are both kept as their YouTube Music file, at
@@ -282,26 +464,42 @@ object DownloadCenter {
             // allows downloads and holds the recording supplies the file instead.
             val settings = `in`.melo.data.preferences.SettingsStore.get(context).settings.value
             val quality = `in`.melo.data.AudioQuality.currentDownload(context, settings)
-            val addonFile = addonFileFor(context, track, quality == `in`.melo.data.AudioQuality.LOSSLESS)
-            val request = if (addonFile != null) {
-                DownloadRequest.Builder(track.id, android.net.Uri.parse(addonFile.stream.url))
+            // The listener's pick is kept as it is; one that cannot be leaves the usual copy.
+            val pick = SourcePicks.of(track.id)?.takeIf { refusedPicks[track.id] != it }
+            val picked = pick?.let { pickedRequest(context, track, it, requestId, quality.ceiling) }
+            if (pick != null && picked == null) {
+                refusedPicks[track.id] = pick
+                // The file it has already stands.
+                if (replacement) { setReplacing(mutableReplacing.value - track.id); return }
+            }
+            val address = YouTubeUris.of(track)
+            // A video is kept as its song, under the video's own id so the library still finds it.
+            val song = if (picked != null) null else SongFirst.find(address, SongFirst.PATIENT_MS)
+            val addonFile = if (picked != null) null else addonFileFor(context, track, song, quality == `in`.melo.data.AudioQuality.LOSSLESS)
+            val request = picked ?: if (addonFile != null) {
+                DownloadRequest.Builder(requestId, android.net.Uri.parse(addonFile.stream.url))
                     .setCustomCacheKey(addonFileKey(addonFile.addonId, track.id))
                     .setData(encodePins(listOf(track)).toByteArray()).build()
             } else {
                 val ceiling = quality.ceiling
-                val uri = YouTubeUris.withCeiling(checkNotNull(YouTubeUris.of(track)), ceiling)
-                DownloadRequest.Builder(track.id, uri).setCustomCacheKey(YouTubeUris.cacheKey(track.id, ceiling))
+                checkNotNull(address)
+                val file = if (address.authority == "track") YouTubeUris.playing(address, song?.id ?: track.id) else address
+                val key = if (song != null) YouTubeUris.songDownloadKey(track.id, ceiling) else YouTubeUris.cacheKey(track.id, ceiling)
+                DownloadRequest.Builder(requestId, YouTubeUris.withCeiling(file, ceiling)).setCustomCacheKey(key)
                     .setData(encodePins(listOf(track)).toByteArray()).build()
             }
             // A user can cancel a collection while it is being prepared.
             if (records.values.any { record -> record.tracks.any { it.id == track.id } }) {
                 current.addDownload(request)
                 // Wait for the persistent index before selecting the next missing track.
-                withTimeout(5_000) { while (current.downloadIndex.getDownload(track.id) == null) delay(50) }
+                withTimeout(5_000) { while (current.downloadIndex.getDownload(requestId) == null) delay(50) }
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) {
-            if (NetworkMonitor.online.value) { failed.add(track.id); failures.remove(track.id)?.invoke() }
+            if (NetworkMonitor.online.value) {
+                if (replacement) { setReplacing(mutableReplacing.value - track.id); replacementFailed(track.id, null) }
+                else { failed.add(track.id); failures.remove(track.id)?.invoke() }
+            }
         }
     }
 
@@ -309,17 +507,19 @@ object DownloadCenter {
      * The add-on file a download keeps, or null for the YouTube Music file. A row picked from an
      * add-on has no other source, so it fails when its add-on keeps to playback.
      */
-    private suspend fun addonFileFor(context: Context, track: Music, lossless: Boolean): ResolvedStream? {
+    private suspend fun addonFileFor(context: Context, track: Music, song: Music?, lossless: Boolean): ResolvedStream? {
         AddonResolver.init(context)
         AddonUris.split(track.id)?.let { (addonId, rowId) ->
             return checkNotNull(withContext(Dispatchers.IO) { AddonResolver.streamRow(addonId, rowId, forDownload = true) })
         }
         if (!lossless) return null
+        val wanted = song ?: track
         val target = AddonMatcher.Target(
-            title = track.title,
-            artist = track.subtitle,
-            durationSec = (track.durationMs / 1000).takeIf { it > 0 },
-            album = track.album.ifBlank { null },
+            title = wanted.title,
+            artist = wanted.subtitle,
+            durationSec = (wanted.durationMs / 1000).takeIf { it > 0 },
+            album = wanted.album.ifBlank { null },
+            videoId = `in`.melo.data.muzo.MuzoCatalogue.videoIdOf(wanted.id),
         )
         return runCatching { withContext(Dispatchers.IO) { AddonResolver.directStream(track.id, target, forDownload = true) } }
             .onFailure { if (it is CancellationException) throw it }
@@ -329,7 +529,7 @@ object DownloadCenter {
     internal fun hasWork(): Boolean = records.values.any { collection -> collection.tracks.any { track ->
         val state = mutable.value[track.id]
         track.id !in failed && state?.failed != true && state?.isComplete != true
-    } } || manager?.currentDownloads?.any { it.state == Download.STATE_REMOVING } == true
+    } } || mutableReplacing.value.isNotEmpty() || manager?.currentDownloads?.any { it.state == Download.STATE_REMOVING } == true || MusicFolder.busy
 
     fun remove(context: Context, itemId: String) {
         manager(context)
@@ -346,15 +546,25 @@ object DownloadCenter {
         removeUnreferenced(removed.tracks.map { it.id })
     }
 
+    /** Stops wanting one song that would not download; the rest of what was asked for stays. */
+    fun giveUp(context: Context, trackId: String) {
+        manager(context)
+        records = withoutTrack(records, trackId).toMap(linkedMapOf())
+        removeUnreferenced(listOf(trackId))
+    }
+
     private fun removeUnreferenced(candidates: List<String>) {
         save()
         val kept = records.values.flatMap { it.tracks }.mapTo(hashSetOf()) { it.id }
         preparation?.takeIf { it.first !in kept }?.second?.cancel()
-        candidates.filterNot { it in kept }.forEach { manager?.removeDownload(it); failed.remove(it); failures.remove(it) }
+        candidates.filterNot { it in kept }.forEach {
+            manager?.removeDownload(it); failed.remove(it); failures.remove(it); refusedPicks.remove(it)
+            if (it in mutableReplacing.value) { manager?.removeDownload(Replacements.stagedId(it)); setReplacing(mutableReplacing.value - it) }
+        }
         publish()
     }
     fun removeAll(context: Context) {
-        manager(context); records.clear(); preparation?.second?.cancel(); failed.clear(); failures.clear(); save(); manager?.removeAllDownloads(); publish()
+        manager(context); records.clear(); preparation?.second?.cancel(); failed.clear(); failures.clear(); refusedPicks.clear(); setReplacing(emptySet()); save(); manager?.removeAllDownloads(); publish()
     }
     fun sizeBytes(context: Context): Long = cache(context).cacheSpace
 
@@ -385,10 +595,6 @@ object DownloadCenter {
     }
     private const val SWEEP_DELAY_MS = 500L
 
-    /** Where an add-on's file is kept: by add-on and track, apart from every YouTube Music file. */
-    private const val ADDON_FILE_KEY = "addonfile:"
-    internal fun addonFileKey(addonId: String, trackId: String) = "$ADDON_FILE_KEY$addonId:$trackId"
-    internal fun isAddonFileKey(key: String?) = key?.startsWith(ADDON_FILE_KEY) == true
 }
 
 /** Owns even the preparation phase, so leaving the activity never abandons a batch. */
@@ -450,19 +656,27 @@ class MeloDownloadService : Service() {
         val total = progress.sumOf { it.total }
         val percent = if (total == 0) 100 else progress.sumOf { it.percent * it.total } / total
         val eta = progress.mapNotNull { it.remainingSeconds }.maxOrNull()
+        val replacing = DownloadCenter.replacing.value.firstOrNull()?.takeIf { progress.all { it.isComplete } }
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val saving = MusicFolder.saving.value?.takeIf { progress.all { it.isComplete } }
+        if (saving != null) return base(open).setContentTitle(saving.title)
+            .setContentText(getString(R.string.music_folder_saving, saving.done + 1, saving.total))
+            .setProgress(saving.total, saving.done, false).build()
+        if (replacing != null) return base(open).setContentTitle(DownloadCenter.downloads.value[replacing]?.track?.title ?: getString(R.string.library_tab_downloads))
+            .setContentText(getString(R.string.source_replacing)).setProgress(0, 0, true).build()
         val text = when {
             progress.any { it.paused } -> getString(R.string.download_waiting_network)
             progress.any { it.failed } -> getString(R.string.download_retry_needed)
             else -> downloadProgressText(this, percent, done, total, eta)
         }
         val title = progress.singleOrNull()?.collection?.item?.title ?: getString(R.string.library_tab_downloads)
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_melo)
-            .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setProgress(100, percent, total == 0).setCategory(NotificationCompat.CATEGORY_PROGRESS).build()
+        return base(open).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setProgress(100, percent, total == 0).build()
     }
+    private fun base(open: PendingIntent) = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_melo)
+        .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
+        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        .setCategory(NotificationCompat.CATEGORY_PROGRESS)
     override fun onTimeout(startId: Int, fgsType: Int) { DownloadCenter.manager(this).pauseDownloads(); stopSelf() }
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
     private companion object { val CHANNEL = `in`.melo.data.MeloStorageIds.downloadNotificationChannel; const val NOTIFICATION = 7301 }

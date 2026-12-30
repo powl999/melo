@@ -96,6 +96,40 @@ class AddonTest {
         assertFalse(AddonResolver.tooShort(0, lossless, expectedSec = 240, slackSec = 5))
     }
 
+    @Test fun anUnstatedBitrateIsReadFromTheFile() {
+        assertEquals(256, AddonResolver.measuredKbps(200L * 256_000 / 8, durationSec = 200))
+        assertNull(AddonResolver.measuredKbps(null, durationSec = 200))
+        assertNull(AddonResolver.measuredKbps(200L * 900_000 / 8, durationSec = 200))
+        assertNull(AddonResolver.measuredKbps(1, durationSec = 200))
+    }
+
+    @Test fun aFlacFileStatesItsOwnLength() {
+        // 44.1 kHz, stereo, 16-bit, 262 seconds.
+        val samples = 262L * 44_100
+        val head = ByteArray(42)
+        "fLaC".forEachIndexed { index, c -> head[index] = c.code.toByte() }
+        head[7] = 34
+        head[18] = (44_100 shr 12).toByte()
+        head[19] = (44_100 shr 4).toByte()
+        head[20] = (((44_100 and 0x0F) shl 4) or (1 shl 1)).toByte()
+        head[21] = ((15 shl 4) or (samples shr 32).toInt()).toByte()
+        for (index in 0..3) head[22 + index] = (samples shr (24 - 8 * index)).toByte()
+        assertEquals(262, AddonResolver.flacSeconds(head))
+        assertNull(AddonResolver.flacSeconds(head.copyOf(20)))
+        head[0] = 0
+        assertNull(AddonResolver.flacSeconds(head))
+    }
+
+    @Test fun aRowWithoutALengthNeedsTheWholeTitleAndTheArtist() {
+        val target = AddonMatcher.Target("Tum Hi Ho", "Mithoon, Arijit Singh", 262)
+        fun same(title: String, artist: String) = AddonMatcher.sameTitleAndArtist(AddonTrack(id = "1", title = title, artist = artist), target)
+        assertTrue(same("Tum Hi Ho", "Arijit Singh"))
+        assertTrue(same("Tum Hi Ho (From \"Aashiqui 2\")", "Mithoon"))
+        assertFalse(same("Tum Hi Ho (Remix)", "Arijit Singh"))
+        assertFalse(same("Kyunki Tum Hi Ho", "Arijit Singh"))
+        assertFalse(same("Tum Hi Ho", "Someone Else"))
+    }
+
     @Test fun rowHintsTellQualityAndAtmosApart() {
         val hiRes = AddonTrack(id = "1", title = "t", format = "flac", audioQuality = "HI_RES_LOSSLESS")
         val cd = AddonTrack(id = "2", title = "t", format = "flac", audioQuality = "LOSSLESS")

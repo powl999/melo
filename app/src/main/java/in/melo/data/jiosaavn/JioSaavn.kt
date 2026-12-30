@@ -23,6 +23,7 @@ import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
+import java.io.IOException
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
@@ -118,7 +119,7 @@ object JioSaavn {
 
     /** Up to ten rows for [query], explicit versions first. */
     suspend fun search(query: String): List<AddonTrack> {
-        val body = call("search.getResults", "q" to query, "p" to "1", "n" to "10") ?: return emptyList()
+        val body = call("search.getResults", "q" to query, "p" to "1", "n" to "10")
         val found = runCatching { json.decodeFromString(SaavnSearch.serializer(), body).results }
             .onFailure { Log.w(TAG, "search: ${it.javaClass.simpleName}") }
             .getOrDefault(emptyList())
@@ -127,7 +128,7 @@ object JioSaavn {
 
     /** The playable file of track [id], or null when it has none worth playing. */
     suspend fun stream(id: String): AddonStream? {
-        val body = call("song.getDetails", "pids" to id) ?: return null
+        val body = call("song.getDetails", "pids" to id)
         // Details come keyed by the id asked for, not in the `songs` list search uses; both are read.
         val song = runCatching {
             val root = json.parseToJsonElement(body) as? JsonObject ?: return null
@@ -153,7 +154,8 @@ object JioSaavn {
         audioQuality = if (song.moreInfo.supports320) "320 kbps" else "",
     )
 
-    private suspend fun call(method: String, vararg params: Pair<String, String>): String? = withContext(Dispatchers.IO) {
+    /** Throws when the catalogue cannot be reached: that says nothing about whether it has the song. */
+    private suspend fun call(method: String, vararg params: Pair<String, String>): String = withContext(Dispatchers.IO) {
         val url: HttpUrl = API.toHttpUrl().newBuilder()
             .addQueryParameter("__call", method)
             .addQueryParameter("_format", "json")
@@ -171,11 +173,10 @@ object JioSaavn {
             .header("Accept-Language", "en-IN,en;q=0.9")
             .header("Cookie", "explicit_content=1")
             .build()
-        runCatching {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) { Log.w(TAG, "$method: HTTP ${response.code}"); null } else response.body?.string()
-            }
-        }.onFailure { Log.w(TAG, "$method: ${it.javaClass.simpleName}") }.getOrNull()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("$method: HTTP ${response.code}")
+            response.body?.string() ?: throw IOException("$method: empty answer")
+        }
     }
 
     /** The media address is DES-encrypted with the catalogue's published key. */

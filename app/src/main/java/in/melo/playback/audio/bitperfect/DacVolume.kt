@@ -25,8 +25,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * sample. [level] is null whenever there is no such DAC, and every caller
  * falls back to the system volume then.
  *
- * Mornye maps its slider linearly across the DAC's whole dB range. Many DACs
- * reach -127 dB, which leaves the bottom half of that travel inaudible, so
+ * The slider is not spread evenly over the DAC's whole dB range. Many DACs
+ * reach -127 dB, which would leave the bottom half of that travel inaudible, so
  * here the travel starts at [FLOOR_DB] and only its very bottom is the DAC's
  * minimum. dB is already logarithmic, so the rest stays linear in dB.
  *

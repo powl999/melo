@@ -11,7 +11,6 @@ package `in`.melo.ui.theme
 import android.os.Build
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import `in`.melo.data.preferences.AppSettings
 import org.junit.After
@@ -47,7 +46,7 @@ class MeloDesignTest {
         assertEquals(450, MeloMotion.Slow)
         assertEquals(10.dp, MeloLayout.CornerControl)
         assertEquals(26.dp, MeloLayout.CornerMenu)
-        assertNotEquals(FontFamily.Default, MeloSans)
+        assertNotEquals(GoogleFlex, MeloSans)
     }
 
     @Test fun materialUsesMaterialDurationsAndEasing() {
@@ -65,7 +64,7 @@ class MeloDesignTest {
         assertEquals(MaterialShapeScale.Medium, MeloLayout.CornerControl)
         assertEquals(MaterialShapeScale.Large, MeloLayout.CornerMenu)
         assertEquals(MaterialShapeScale.ExtraLarge, MeloLayout.CornerSheet)
-        assertEquals(FontFamily.Default, MeloSans)
+        assertEquals(GoogleFlex, MeloSans)
     }
 
     @Test fun switchingBackToMeloRestoresEveryToken() {

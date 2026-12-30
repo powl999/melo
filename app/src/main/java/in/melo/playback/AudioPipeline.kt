@@ -146,9 +146,10 @@ internal class AudioPipelineTracker(private val context: android.content.Context
         val addon: ResolvedStream? = id?.let { AddonPlayback.served[it] }
             ?: if (id != null && LosslessUpgrade.isMarked(uri)) LosslessUpgrade.streamFor(id) else null
         // A download plays from the file it was kept as, whatever served the track while it streamed.
-        val downloaded = id != null && runCatching {
-            DownloadCenter.manager(context).downloadIndex.getDownload(id)?.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED
-        }.getOrDefault(false)
+        // A song played from another copy than its download is not playing the download.
+        val downloaded = id != null && DownloadCenter.finished(context, id)?.let {
+            PickFiles.mayPlay(it.customCacheKey, it.uri.toString(), id, PickedPlayback.heard(id), `in`.melo.data.NetworkMonitor.online.value)
+        } == true
         val kind = when {
             item == null -> AudioPipeline.SourceKind.None
             downloaded -> AudioPipeline.SourceKind.Downloaded
@@ -217,8 +218,9 @@ internal class AudioPipelineTracker(private val context: android.content.Context
         }
         return if (AudioPipeline.current.value.sourceKind == AudioPipeline.SourceKind.YouTube) {
             // A track played from the cache never opens the stream, so its size is the indexed file's.
-            YouTubeServed.averageKbps(id, player.duration)?.takeIf { YouTubeServed.bytes[id] != null || it > 0 && YouTubeServed.kbps[id] == it }
-                ?: AudioIndex.get(context).record(id)?.file?.expectedBytes?.takeIf { it > 0 }
+            val heard = SongFirst.heardId(id)
+            YouTubeServed.averageKbps(heard, player.duration)?.takeIf { YouTubeServed.bytes[heard] != null || it > 0 && YouTubeServed.kbps[heard] == it }
+                ?: AudioIndex.get(context).record(heard)?.file?.expectedBytes?.takeIf { it > 0 }
                     ?.let { `in`.melo.data.fileBitrate(0, it, player.duration.takeIf { d -> d > 0 } ?: return null) }?.let { it / 1000 }
         } else null
     }

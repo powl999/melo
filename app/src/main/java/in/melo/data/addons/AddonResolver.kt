@@ -18,13 +18,14 @@ import `in`.melo.data.muzo.Muzo
 import `in`.melo.data.preferences.SettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /** A playable answer: where to read it from, and what it is. */
@@ -100,13 +101,13 @@ object AddonResolver {
     /** Rows this close to the queued track's runtime are the same recording; quality picks between them. */
     private const val SAME_RUNTIME_SEC = 2
 
-    /** Which add-on row each track matched, so playing it again costs one stream call. */
-    private val matched = ConcurrentHashMap<String, Pair<String, AddonTrack>>()
-    /** Tracks no add-on held, kept a while so skipping back and forth does not search again. */
-    private val missed = ConcurrentHashMap<String, Long>()
-    private const val MISS_TTL_MS = 10 * 60 * 1000L
+    private val memory = CopyMemory()
+    /** How long a lossy answer waits for the other add-ons, which may hold the lossless file. */
+    private const val BETTER_WAIT_MS = 2_500L
     /** Appended to a track's key for a download's lookup. */
     private const val DOWNLOAD_KEY = "#download"
+    /** Appended to a miss that allowed copies of unstated length. */
+    private const val CHECKED_LATER = "#later"
 
     private lateinit var app: Context
 
@@ -136,6 +137,15 @@ object AddonResolver {
      */
     fun downloadAddons(): List<AddonConfig> = enabledAddons().filter { it.allowDownloads }
 
+    /** Whether the source [addonId] lets its files be kept outside itself. False for one that is not there any more. */
+    fun allowsDownloads(addonId: String): Boolean = ::app.isInitialized && when (addonId) {
+        JioSaavn.ID -> JioSaavn.config.allowDownloads
+        LibriVox.ID -> LibriVox.config.allowDownloads
+        // Its own downloads are allowed whether or not its key is set right now.
+        Muzo.ID -> true
+        else -> store.find(addonId)?.allowDownloads == true
+    }
+
     /** The listener's enabled add-ons, best first, then Muzo when it has a key and is switched on. */
     private fun enabledAddons(): List<AddonConfig> = store.enabled() + listOfNotNull(Muzo.config())
 
@@ -159,17 +169,21 @@ object AddonResolver {
 
     /**
      * The add-on copy of a queued track, or null when no add-on holds that very
-     * recording. Add-ons are asked side by side; the first acceptable answer wins,
-     * and answers arriving together are ordered by quality, then by the listener's order.
+     * recording. Add-ons are asked side by side; the first lossless answer wins, and answers
+     * arriving together are ordered by quality, then by the listener's order. A lossy answer
+     * gives the others [BETTER_WAIT_MS], or as long as they need when nobody is waiting to hear it.
      * With [lossyFallback], JioSaavn is asked last, once no add-on held the track.
      * With [forDownload], only add-ons that allow downloads are asked, and only a plain
      * file is accepted, as that is what a download keeps.
+     * A copy whose length neither its row nor its file states is taken only with [lengthCheckedLater],
+     * by a caller that measures it before anything is heard.
      */
     internal suspend fun directStream(
         trackKey: String,
         target: AddonMatcher.Target,
         lossyFallback: Boolean = false,
         forDownload: Boolean = false,
+        lengthCheckedLater: Boolean = false,
     ): ResolvedStream? = coroutineScope {
         if (target.title.isBlank()) return@coroutineScope null
         val addons = if (forDownload) downloadAddons() else playbackAddons()
@@ -178,23 +192,47 @@ object AddonResolver {
         // A download's match is a file, which a stream's match need not be: each is kept apart.
         val key = if (forDownload) "$trackKey$DOWNLOAD_KEY" else trackKey
         // A miss without JioSaavn says nothing about a lookup that asks it too.
-        val missKey = if (saavn != null) "$key#${JioSaavn.ID}" else key
-        missed[missKey]?.let { at -> if (System.currentTimeMillis() - at < MISS_TTL_MS) return@coroutineScope null else missed.remove(missKey) }
+        val missKey = (if (saavn != null) "$key#${JioSaavn.ID}" else key) + (if (lengthCheckedLater) CHECKED_LATER else "")
+        memory.missLeftMs(missKey).takeIf { it > 0 }?.let { left ->
+            Log.d(TAG, "'${target.title}': nobody had it a moment ago; not asked again for ${left / 1000}s")
+            return@coroutineScope null
+        }
         val slack = SettingsStore.get(app).settings.value.addonLengthToleranceSec.coerceIn(1, 15)
+        // A source that asked for a break is not heard this time, which is no answer about the track.
+        val (resting, heard) = addons.partition { !forDownload && memory.isQuiet(it.id) }
+        val looks = addons.associate { it.id to AddonLook(it.name) }
+        resting.forEach { looks.getValue(it.id).failed("resting after HTTP 429") }
 
         // A row matched before is opened directly, without searching again.
-        matched[key]?.let { (addonId, row) ->
-            val config = (addons + listOfNotNull(saavn)).firstOrNull { it.id == addonId }
-            if (config != null) open(config, row, target, slack, forDownload)?.let { return@coroutineScope it }
-            matched.remove(key)
+        memory.match(key)?.let { match ->
+            val config = (heard + listOfNotNull(saavn)).firstOrNull { it.id == match.addonId }
+            if (config != null && !memory.isResting(config.id, match.row.id)) {
+                val look = AddonLook(config.name)
+                open(config, match.row, target, slack, forDownload, lengthCheckedLater, look)?.let {
+                    Log.d(TAG, "'${target.title}' from ${it.addonName} again, by the row it matched before")
+                    return@coroutineScope it
+                }
+                Log.d(TAG, "'${target.title}': ${look.name}'s row from before ${look.summary}; looking again")
+            }
+            memory.forgetMatch(key)
         }
 
         val rank = addons.withIndex().associate { (index, config) -> config.id to index }
-        val running = addons.map { config -> async { matchAndStream(config, target, slack, forDownload) } }.toMutableList()
+        val running = heard.map { config -> async { matchAndStream(config, target, slack, forDownload, lengthCheckedLater, looks.getValue(config.id)) } }.toMutableList()
         var best: Pair<ResolvedStream, AddonTrack>? = null
+        // Nobody waits to hear a download, or a copy looked for while the track already plays.
+        val unhurried = forDownload || lengthCheckedLater
+        var deadline = Long.MAX_VALUE
+        var everyoneHeard = true
         try {
             while (running.isNotEmpty()) {
-                val first = select { running.forEach { call -> call.onAwait { call } } }
+                val left = if (deadline == Long.MAX_VALUE) deadline else deadline - System.currentTimeMillis()
+                val first = withTimeoutOrNull(left) { select<Deferred<Pair<ResolvedStream, AddonTrack>?>> { running.forEach { call -> call.onAwait { call } } } }
+                if (first == null) {
+                    everyoneHeard = false
+                    Log.d(TAG, "'${target.title}': ${running.size} source(s) still looking; playing what there is")
+                    break
+                }
                 val ready = listOf(first) + running.filter { it !== first && it.isCompleted }
                 running -= ready.toSet()
                 for (done in ready) {
@@ -204,29 +242,61 @@ object AddonResolver {
                         (!held.first.format.beats(found.first.format) && rank.getValue(found.first.addonId) < rank.getValue(held.first.addonId))
                     if (wins) best = found
                 }
-                // A download is kept for later, so it should not settle for the first add-on
-                // that answers with a lossy copy while another holds the FLAC: keep asking
-                // until a lossless answer arrives or every add-on has answered.
-                if (best != null && (!forDownload || best.first.format.isLossless == true)) break
+                // One add-on's lossy copy is not settled for at once while another may hold the FLAC.
+                if (best != null && best.first.format.isLossless == true) break
+                if (best != null && !unhurried && deadline == Long.MAX_VALUE) deadline = System.currentTimeMillis() + BETTER_WAIT_MS
             }
         } finally {
             running.forEach { it.cancel() }
         }
-        if (best == null && saavn != null) best = matchAndStream(saavn, target, slack, forDownload)
+        // A lossy answer from an add-on does not settle it: JioSaavn may hold a better one.
+        val saavnLook = AddonLook(JioSaavn.NAME)
+        if (saavn != null && (best == null || best.first.format.isLossless == false)) {
+            val other = matchAndStream(saavn, target, slack, forDownload, lengthCheckedLater, saavnLook)
+            if (other != null && other.first.format.beats(best?.first?.format)) best = other
+        }
+        // A source that failed, was too slow or has a row resting may do better soon: neither a miss nor a lossy copy stands for long then.
+        val settled = everyoneHeard && looks.values.all { it.settled }
         val (stream, row) = best ?: run {
-            missed[missKey] = System.currentTimeMillis()
+            memory.miss(missKey, settled && saavnLook.settled)
             return@coroutineScope null
         }
-        matched[key] = stream.addonId to row
+        memory.remember(key, stream.addonId, row, lossy = stream.format.isLossless == false, settled)
         Log.d(TAG, "${if (forDownload) "download" else "direct"}: '${target.title}' from ${stream.addonName} at ${stream.format.summary}")
         stream
     }
 
-    /** Lets [key] be looked for again at once, when the listener asks for it by hand. */
+    /**
+     * [copy] opened again with a new address, for one whose own may have run out; null when it is not
+     * the row [key] matched or will not open.
+     */
+    internal suspend fun renewed(key: String, copy: ResolvedStream, target: AddonMatcher.Target): ResolvedStream? {
+        val row = memory.match(key)?.takeIf { it.addonId == copy.addonId && it.row.id == copy.trackId }?.row ?: AddonTrack(id = copy.trackId, duration = copy.durationSec?.toDouble())
+        val config = (playbackAddons() + JioSaavn.config).firstOrNull { it.id == copy.addonId && !memory.isQuiet(it.id) } ?: return null
+        val look = AddonLook(config.name)
+        val again = open(config, row, target, lengthToleranceSec(), lengthCheckedLater = true, look = look, fresh = true)
+        if (again == null) Log.d(TAG, "'${target.title}': no new link from ${look.name}: ${look.summary}")
+        return again
+    }
+
+    /**
+     * Passes over the row of [copy] for a while, after its file was refused while it was wanted for
+     * [key]. A [status] of 429 is the source asking for a break, for [retryAfterMs] when it says.
+     */
+    internal fun reject(key: String, copy: ResolvedStream, status: Int?, passing: Boolean, retryAfterMs: Long? = null) {
+        val brief = passing || status == 429 || (status != null && status >= 500)
+        memory.rest(key, copy.addonId, copy.trackId, if (brief) CopyMemory.PASSING_REST_MS else CopyMemory.REFUSED_REST_MS)
+        if (status == 429) memory.quiet(copy.addonId, (retryAfterMs ?: CopyMemory.QUIET_MS).coerceIn(CopyMemory.QUIET_MS, CopyMemory.MOST_QUIET_MS))
+    }
+
+    /** Lets [key] be looked for again at once, refused rows included, when the listener asks for it by hand. */
     fun forgetMiss(key: String) {
+        memory.wake(key)
         for (each in listOf(key, "$key$DOWNLOAD_KEY")) {
-            missed.remove(each)
-            missed.remove("$each#${JioSaavn.ID}")
+            for (asked in listOf(each, "$each#${JioSaavn.ID}")) {
+                memory.forgetMiss(asked)
+                memory.forgetMiss("$asked$CHECKED_LATER")
+            }
         }
     }
 
@@ -236,39 +306,97 @@ object AddonResolver {
 
     /** Forgets what [key] matched, after its stream failed in the player. */
     fun forget(key: String) {
-        matched.remove(key)
-        missed[key] = System.currentTimeMillis()
-        missed["$key#${JioSaavn.ID}"] = System.currentTimeMillis()
+        memory.forgetMatch(key)
+        for (asked in listOf(key, "$key#${JioSaavn.ID}")) {
+            memory.miss(asked, settled = true)
+            memory.miss("$asked$CHECKED_LATER", settled = true)
+        }
     }
 
     private suspend fun matchAndStream(
         config: AddonConfig,
         target: AddonMatcher.Target,
         slack: Int,
-        fileOnly: Boolean = false,
+        fileOnly: Boolean,
+        lengthCheckedLater: Boolean,
+        look: AddonLook,
     ): Pair<ResolvedStream, AddonTrack>? {
+        val started = System.nanoTime()
+        val found = copyFrom(config, target, slack, fileOnly, lengthCheckedLater, look)
+        val took = "%.1f s".format(java.util.Locale.ROOT, (System.nanoTime() - started) / 1e9)
+        Log.d(TAG, "${look.name}: '${target.title}' ${found?.let { "found at ${it.first.format.summary}" } ?: look.summary}, in $took")
+        return found
+    }
+
+    private suspend fun copyFrom(
+        config: AddonConfig,
+        target: AddonMatcher.Target,
+        slack: Int,
+        fileOnly: Boolean,
+        lengthCheckedLater: Boolean,
+        look: AddonLook,
+    ): Pair<ResolvedStream, AddonTrack>? = firstCopy(
+        target, slack, config.name,
+        // Muzo files songs by YouTube id, so a row under the queued id is that very recording.
+        idOfRecording = target.videoId.takeIf { config.id == Muzo.ID },
+        search = { query ->
+            // An add-on that has nothing for one wording may still have it under the next.
+            val found = attempt(config, look, onNotFound = emptyList()) { searchIn(config, query, target.title, target.artist) }?.take(MATCH_CANDIDATES)
+            // A row whose file was refused lately leaves its place to the next one.
+            val rows = found?.filter { fileOnly || !memory.isResting(config.id, it.id) }
+            if (rows != null) look.searched(rows.size, AddonMatcher.ranked(rows, target).size, AddonMatcher.accepted(rows, target, slack).size, found.size - rows.size)
+            rows
+        },
+        open = { row -> open(config, row, target, slack, fileOnly, lengthCheckedLater, look) },
+    )
+
+    /**
+     * Searches wording after wording until one of the queued recording's rows opens. [search] answers
+     * null when the source cannot be reached, which ends the look; finding nothing, or rows that do
+     * not open, goes on to the next wording.
+     */
+    internal suspend fun firstCopy(
+        target: AddonMatcher.Target,
+        slack: Int,
+        source: String,
+        idOfRecording: String?,
+        search: suspend (String) -> List<AddonTrack>?,
+        open: suspend (AddonTrack) -> ResolvedStream?,
+    ): Pair<ResolvedStream, AddonTrack>? {
+        val tried = HashSet<String>()
         for (query in AddonMatcher.queries(target)) {
-            val candidates = attempt(config) { searchIn(config, query, target.title, target.artist) }?.take(MATCH_CANDIDATES) ?: return null
-            // Not played from the first note unless the credits and the runtime agree.
-            var matches = AddonMatcher.ranked(candidates, target)
-            if (target.artist.isNotBlank()) matches = matches.filter { AddonMatcher.sharesArtist(target.artist, it.artist) }
-            if (target.durationSec != null) {
-                val (same, other) = matches.partition { AddonMatcher.withinSeconds(it, target, slack) }
-                if (other.isNotEmpty()) {
-                    Log.d(TAG, "${config.name}: ${other.size} match(es) for '${target.title}' outside ±${slack}s of ${target.durationSec}s")
-                }
-                matches = same
+            val candidates = search(query) ?: return null
+            candidates.firstOrNull { idOfRecording != null && it.id == idOfRecording && tried.add(it.id) }?.let { row ->
+                open(row)?.let { return it to row }
             }
-            if (matches.isEmpty()) continue
-            return streamBest(config, matches, target, maxOf(SAME_RECORDING_SEC, slack), slack, fileOnly)
+            val matches = AddonMatcher.accepted(candidates, target, slack)
+            // Said once per wording, so a copy left out for its length alone can be told from one never found.
+            val otherLengths = if (target.durationSec == null) emptyList() else AddonMatcher.ranked(candidates, target).filter { it !in matches }
+            if (otherLengths.isNotEmpty()) {
+                val lengths = otherLengths.joinToString { row -> row.durationSec?.let { "${it}s" } ?: "no length" }
+                runCatching { Log.d(TAG, "$source: ${otherLengths.size} match(es) for '${target.title}' left out at ±${slack}s of ${target.durationSec}s ($lengths)") }
+            }
+            streamBest(matches.filter { it.id !in tried }, target, maxOf(SAME_RECORDING_SEC, slack), open) { tried += it.id }?.let { return it }
         }
         return null
+    }
+
+    /**
+     * [matches] in the order they are opened: the closest rows, best quality first, and only when
+     * none of those opens, the rest of the accepted ones.
+     */
+    internal fun openingOrder(matches: List<AddonTrack>, target: AddonMatcher.Target, sameLengthSec: Int): List<List<AddonTrack>> {
+        val closest = preferred(matches, target, sameLengthSec)
+        val rest = matches.filterNot { it.isDolbyAtmos || it in closest }
+        return listOf(closest, rest).filter { it.isNotEmpty() }
     }
 
     /** Hi-res ahead of CD quality ahead of lossy, keeping the match order within each. */
     internal fun preferred(matches: List<AddonTrack>, target: AddonMatcher.Target, sameLengthSec: Int): List<AddonTrack> {
         val sameLength = matches.filter { AddonMatcher.withinSeconds(it, target, sameLengthSec) }
-        val pool = sameLength.ifEmpty { matches }.filterNot { it.isDolbyAtmos }
+        val stereo = sameLength.ifEmpty { matches }.filterNot { it.isDolbyAtmos }
+        // The whole title goes ahead of a part of it or another spelling, whatever the quality.
+        val pool = stereo.filter { AddonMatcher.sameTitle(it, target) }.ifEmpty { stereo }
         // Quality only chooses between rows that are the same recording as far as anything shows:
         // the queued track's own album, then a runtime within a couple of seconds of its own. A
         // better-sounding row from another release (another language) never wins on quality.
@@ -280,21 +408,24 @@ object AddonResolver {
     }
 
     private suspend fun streamBest(
-        config: AddonConfig,
         matches: List<AddonTrack>,
         target: AddonMatcher.Target,
         sameLengthSec: Int,
-        slack: Int,
-        fileOnly: Boolean,
+        open: suspend (AddonTrack) -> ResolvedStream?,
+        onTried: (AddonTrack) -> Unit,
     ): Pair<ResolvedStream, AddonTrack>? {
-        var settleFor: Pair<ResolvedStream, AddonTrack>? = null
-        for (row in preferred(matches, target, sameLengthSec).take(STREAM_ATTEMPTS)) {
-            val stream = open(config, row, target, slack, fileOnly) ?: continue
-            if (stream.format.isLossless != false) return stream to row
-            // A lossy answer is kept in case nothing better comes, the best of them.
-            if (settleFor == null || stream.format.beats(settleFor.first.format)) settleFor = stream to row
+        for (rows in openingOrder(matches, target, sameLengthSec)) {
+            var settleFor: Pair<ResolvedStream, AddonTrack>? = null
+            for (row in rows.take(STREAM_ATTEMPTS)) {
+                onTried(row)
+                val stream = open(row) ?: continue
+                if (stream.format.isLossless != false) return stream to row
+                // A lossy answer is kept in case nothing better comes, the best of them.
+                if (settleFor == null || stream.format.beats(settleFor.first.format)) settleFor = stream to row
+            }
+            if (settleFor != null) return settleFor
         }
-        return settleFor
+        return null
     }
 
     /**
@@ -307,24 +438,65 @@ object AddonResolver {
         target: AddonMatcher.Target?,
         slack: Int,
         fileOnly: Boolean = false,
+        lengthCheckedLater: Boolean = false,
+        look: AddonLook = AddonLook(config.name),
+        fresh: Boolean = false,
     ): ResolvedStream? {
-        val stream = attempt(config) { streamFrom(config, row.id) }
-            ?.takeIf { it.url.isNotBlank() && it.error.isNullOrBlank() }
+        val answer = attempt(config, look, missing = { look.notOpened("HTTP 404") }) { streamFrom(config, row.id, fresh) }
+        var stream = answer?.takeIf { it.url.isNotBlank() && it.error.isNullOrBlank() }
             ?: row.streamURL?.takeIf { it.isNotBlank() }?.let { AddonStream(url = it, format = row.format, audioQuality = row.audioQuality) }
-            ?: return null
+            ?: run {
+                // An error in place of an address is trouble at the source, not a track it lacks.
+                if (answer != null && !answer.error.isNullOrBlank()) look.failed("answered with an error")
+                else if (answer != null) look.notOpened("no address")
+                return null
+            }
         if (stream.isEncrypted) {
+            look.notOpened("protected")
             Log.w(TAG, "${config.name} offered a protected stream for '${row.title}'; refused")
             return null
         }
-        if (!stream.url.startsWith("https://") && !stream.url.startsWith("http://")) return null
-        if (fileOnly && stream.transport != StreamTransport.File) return null
-        val resolved = ResolvedStream(config.id, config.name, row.id, stream, row.durationSec)
-        val expected = target?.durationSec ?: row.durationSec
-        if (expected != null && stream.transport == StreamTransport.File && cutShort(resolved, expected, slack)) {
+        if (!stream.url.startsWith("https://") && !stream.url.startsWith("http://")) { look.notOpened("no web address"); return null }
+        if (fileOnly && stream.transport != StreamTransport.File) { look.notOpened("not a plain file"); return null }
+        val wanted = target?.durationSec
+        val expected = wanted ?: row.durationSec
+        val file = if (expected != null && stream.transport == StreamTransport.File) probe(config.name, stream.url) else null
+        val bytes = file?.bytes
+        // A row under the queued recording's own id is that recording whatever length it lists.
+        val sameId = config.id == Muzo.ID && target?.videoId != null && row.id == target.videoId
+        val measured = file?.head?.let(::flacSeconds)
+        val length = copyLength(row.durationSec, measured, sameId)
+        // A FLAC file is lossless whether or not the add-on thought to say so.
+        if (file != null && isFlac(file.head) && StreamFormat.of(stream).isLossless == null) stream = stream.copy(codec = "flac")
+        if (sameId && measured != null && (target.drift(measured) ?: 0) > slack) {
+            look.notOpened("measures ${measured}s")
+            Log.d(TAG, "${config.name}: '${row.title}' is filed under the track's own id but measures ${measured}s, outside ±${slack}s of ${wanted}s")
+            return null
+        }
+        // Any other row has to have a length, stated or measured, to be told apart.
+        if (wanted != null && row.durationSec == null && !sameId) {
+            if (length == null && !lengthCheckedLater) {
+                if (file == null && stream.transport == StreamTransport.File) look.failed("its file could not be read") else look.notOpened("states no length")
+                Log.d(TAG, "${config.name}: '${row.title}' states no length and its file does not either; refused")
+                return null
+            }
+            if (length != null && (target.drift(length) ?: 0) > slack) {
+                look.notOpened("measures ${length}s")
+                Log.d(TAG, "${config.name}: '${row.title}' measures ${length}s, outside ±${slack}s of ${wanted}s")
+                return null
+            }
+        }
+        val resolved = ResolvedStream(config.id, config.name, row.id, stream, length)
+        if (expected != null && bytes != null && tooShort(bytes, resolved.format, expected, slack)) {
+            look.notOpened("cut short")
             Log.w(TAG, "${config.name} served too little audio for '${row.title}' (a preview or a cut-off file)")
             return null
         }
-        return resolved
+        if (resolved.format.isLossless == true || resolved.format.kbps != null) return resolved
+        // An answer without a bitrate would pass for no better than YouTube Music's.
+        val kbps = (length ?: expected)?.let { measuredKbps(bytes, it) }
+            ?: Muzo.LOSSY_KBPS.takeIf { config.id == Muzo.ID && resolved.format.isLossless == false } ?: return resolved
+        return resolved.copy(stream = stream.copy(bitrate = kbps.toDouble()))
     }
 
     /**
@@ -343,6 +515,25 @@ object AddonResolver {
         return open(config, row, target = null, slack = 0, fileOnly = forDownload)
     }
 
+    /**
+     * A row the listener picked for one of their songs, opened as it is, or null when its source is gone,
+     * switched off, without its key, resting, or will not open it.
+     */
+    internal suspend fun openPick(sourceId: String, rowId: String, forDownload: Boolean = false): ResolvedStream? {
+        if (!::app.isInitialized) return null
+        val sources = (if (forDownload) downloadAddons() else playbackAddons()) + listOfNotNull(JioSaavn.config.takeIf { jioSaavnOn() })
+        if (sources.none { it.id == sourceId } || (!forDownload && memory.isQuiet(sourceId))) return null
+        return streamRow(sourceId, rowId, forDownload)
+    }
+
+    /** The sources besides YouTube Music that are switched on: Muzo and JioSaavn, then the listener's add-ons. */
+    internal fun sourcesToSearch(): List<AddonConfig> = if (!::app.isInitialized) emptyList() else
+        listOfNotNull(Muzo.config(), JioSaavn.config.takeIf { jioSaavnOn() }) + store.enabled()
+
+    /** [config]'s rows for [query]; null when it could not be heard. */
+    internal suspend fun searchSource(config: AddonConfig, query: String): List<AddonTrack>? =
+        attempt(config, onNotFound = emptyList()) { searchIn(config, query) }?.filterNot { it.id.isBlank() || it.title.isBlank() }
+
     /** Every enabled add-on's rows for [query], in the listener's order of add-ons, then Muzo's and JioSaavn's. */
     suspend fun search(query: String): List<Pair<AddonConfig, AddonTrack>> = coroutineScope {
         (enabledAddons() + listOfNotNull(JioSaavn.config.takeIf { jioSaavnOn() })).map { config ->
@@ -357,26 +548,58 @@ object AddonResolver {
         if (config.id == JioSaavn.ID) JioSaavn.search(query)
         else store.client(config).search(query, AddonClient.TIER_LOSSLESS, title = title, artist = artist).getOrThrow()
 
-    private suspend fun streamFrom(config: AddonConfig, trackId: String): AddonStream? =
+    private suspend fun streamFrom(config: AddonConfig, trackId: String, fresh: Boolean = false): AddonStream? =
         if (config.id == JioSaavn.ID) JioSaavn.stream(trackId)
         else if (config.id == LibriVox.ID) LibriVox.stream(trackId)
-        else store.client(config).stream(trackId, AddonClient.TIER_LOSSLESS).getOrThrow()
+        else store.client(config).stream(trackId, AddonClient.TIER_LOSSLESS, fresh).getOrThrow()
 
-    /** Reads the file's size with a one-byte request; only a plain file has one to read. */
-    private suspend fun cutShort(stream: ResolvedStream, expectedSec: Int, slack: Int): Boolean {
-        val bytes = withContext(Dispatchers.IO) {
-            runCatching {
-                val request = Request.Builder().url(stream.stream.url).header("Range", "bytes=0-0").get().build()
-                probeClient.newCall(request).execute().use { response ->
-                    when (response.code) {
-                        206 -> response.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull()
-                        200 -> response.header("Content-Length")?.toLongOrNull()
-                        else -> null
-                    }?.takeIf { it > 0 }
+    private class FileProbe(val bytes: Long?, val head: ByteArray)
+
+    /** Reads a plain file's size and its first bytes, which in a FLAC state its length. */
+    private suspend fun probe(name: String, url: String): FileProbe? = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder().url(url).header("Range", "bytes=0-${FLAC_HEAD - 1}").get().build()
+            probeClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.w(TAG, "$name: its file answered HTTP ${response.code}")
+                    return@use null
                 }
-            }.getOrNull()
-        } ?: return false
-        return tooShort(bytes, stream.format, expectedSec, slack)
+                val bytes = when (response.code) {
+                    206 -> response.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull()
+                    200 -> response.header("Content-Length")?.toLongOrNull()
+                    else -> null
+                }?.takeIf { it > 0 }
+                val source = response.body?.source()
+                val head = if (source?.request(FLAC_HEAD.toLong()) == true) source.readByteArray(FLAC_HEAD.toLong()) else ByteArray(0)
+                FileProbe(bytes, head)
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * The length a copy is known by: what its row lists, or what its file measures when the row lists
+     * none. For a row under the track's own id ([sameId]) only the file counts: a catalogue can list
+     * the wrong length for the right recording, and the player measures a copy whose file states none.
+     */
+    internal fun copyLength(listed: Int?, measured: Int?, sameId: Boolean): Int? =
+        if (sameId) measured else listed ?: measured
+
+    /** The length a FLAC file's first block states, in seconds; null for anything else or when it is left out. */
+    internal fun flacSeconds(head: ByteArray): Int? {
+        if (head.size < FLAC_HEAD || !isFlac(head) || (head[4].toInt() and 0x7F) != 0) return null
+        fun at(index: Int) = head[index].toLong() and 0xFF
+        val rate = (at(18) shl 12) or (at(19) shl 4) or (at(20) shr 4)
+        val samples = ((at(21) and 0x0F) shl 32) or (at(22) shl 24) or (at(23) shl 16) or (at(24) shl 8) or at(25)
+        if (rate == 0L || samples == 0L) return null
+        return ((samples + rate / 2) / rate).toInt()
+    }
+
+    internal fun isFlac(head: ByteArray): Boolean = head.size >= 4 && String(head, 0, 4, Charsets.ISO_8859_1) == "fLaC"
+
+    /** The bitrate a whole file of [bytes] runs at, or null when the figure could not be a lossy song's. */
+    internal fun measuredKbps(bytes: Long?, durationSec: Int): Int? {
+        if (bytes == null || bytes <= 0 || durationSec <= 0) return null
+        return (bytes * 8 / 1000 / durationSec).toInt().takeIf { it in LOSSY_FLOOR_KBPS..LOSSY_CEILING_KBPS }
     }
 
     /**
@@ -391,8 +614,11 @@ object AddonResolver {
         return mostSec < expectedSec - slackSec
     }
 
+    /** The FLAC marker, a block header and the STREAMINFO block. */
+    private const val FLAC_HEAD = 42
     private const val LOSSLESS_FLOOR_KBPS = 200
     private const val LOSSY_FLOOR_KBPS = 64
+    private const val LOSSY_CEILING_KBPS = 512
 
     private val probeClient by lazy { AddonClient.client.newBuilder().callTimeout(4, TimeUnit.SECONDS).build() }
 
@@ -409,12 +635,19 @@ object AddonResolver {
     )
 
     /** One add-on's failure is that add-on missing the track, never the whole lookup failing. */
-    private suspend fun <T> attempt(config: AddonConfig, block: suspend () -> T): T? = try {
+    private suspend fun <T> attempt(
+        config: AddonConfig, look: AddonLook = AddonLook(config.name), onNotFound: T? = null, missing: () -> Unit = {}, block: suspend () -> T,
+    ): T? = try {
         block()
     } catch (e: CancellationException) {
         throw e
+    } catch (e: AddonNotFound) {
+        missing()
+        onNotFound
     } catch (e: Exception) {
-        if (e !is AddonNotFound) Log.w(TAG, "${config.name}: ${e.message}")
+        val reason = reasonOf(e)
+        Log.w(TAG, "${config.name}: $reason")
+        look.failed(reason)
         null
     }
 }

@@ -54,6 +54,15 @@
     <string name="library_hidden_none">Aucun titre masqué</string>
     <string name="library_hidden_show">Réafficher</string>
     <string name="library_hidden_show_all">Tout réafficher</string>
+    <string name="artist_hide">Masquer cet artiste</string>
+    <string name="artist_show_again">Réafficher cet artiste</string>
+    <string name="artist_hidden_message">Artiste masqué : %1$s. Melo ne suggérera plus ses titres.</string>
+    <string name="artist_shown_again">Melo peut de nouveau suggérer %1$s</string>
+    <string name="hidden_artists_title">Artistes masqués</string>
+    <string name="hidden_artists_none">Les artistes que vous masquez sont listés ici</string>
+    <string name="hidden_artists_footer">Melo écarte leurs titres de la lecture automatique, de l’accueil, des mix et des radios. Ils restent dans vos playlists, albums et la recherche.</string>
+    <string name="hidden_artists_by_name">Reconnu par le nom</string>
+    <string name="search_hidden">Masqué</string>
     <string name="library_rescan_title">Musique de l\'appareil</string>
     <string name="library_rescan_footer">Melo détecte seul les fichiers ajoutés et supprimés. Réanalysez pour tout relire maintenant.</string>
     <plurals name="library_selected_count">

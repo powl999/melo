@@ -8,6 +8,9 @@
  */
 package `in`.melo.presentation.components
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import `in`.melo.presentation.brutal.ruleBelow
+import `in`.melo.presentation.brutal.ruleBefore
 import `in`.melo.ui.theme.brutalShadow
 import androidx.compose.foundation.border
 
@@ -75,12 +78,14 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
@@ -118,6 +123,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -225,7 +231,10 @@ fun QueueBottomSheet(
     shape: RoundedCornerShape = MeloLayout.SheetShape,
 ) {
     val colors = MaterialTheme.colorScheme
+    val google = `in`.melo.ui.theme.isMaterialDesign()
+    val brutal = `in`.melo.ui.theme.isBrutalDesign()
     var showTimerOptions by rememberSaveable { mutableStateOf(false) }
+    var showSpeed by rememberSaveable { mutableStateOf(false) }
     var showClearQueueDialog by remember { mutableStateOf(false) }
     // Hoist resource strings at composition time so they react to locale changes
     // and can be safely captured in onClick lambdas.
@@ -235,6 +244,7 @@ fun QueueBottomSheet(
     LaunchedEffect(isVisible) {
         if (!isVisible) {
             showTimerOptions = false
+            showSpeed = false
             showClearQueueDialog = false
         }
     }
@@ -248,6 +258,8 @@ fun QueueBottomSheet(
             queue.indexOfFirst { it.id == currentSongId }
         }
     }
+
+    val speed = rememberSpeedOf(queue.getOrNull(currentSongIndex))
 
     // Read show queue history preference
     val settingsState by viewModel.settings.collectAsStateWithLifecycle()
@@ -304,6 +316,7 @@ fun QueueBottomSheet(
             enabled = settingsState.autoplaySimilarSongs,
             seedVideoId = queue.getOrNull(currentSongIndex)?.toMusic()?.youTubeVideoId,
             onStyle = viewModel::chooseAutoplayStyle,
+            onSwitch = { viewModel.updateSettings { it.copy(autoplaySimilarSongs = !it.autoplaySimilarSongs) } },
             modifier = headingModifier,
         )
     }
@@ -575,24 +588,39 @@ fun QueueBottomSheet(
         activeKeys?.getOrNull(index) ?: (queueIndexOffset + index).toLong()
 
     // The list's entries in order: a song by its place in displaySongs, or a heading by its key.
-    // The playing song has no row: the header above the list shows it.
+    // The playing song has no row: the header above the list shows it. Google's and Neo-Brutalism's
+    // lists have it too, in its place.
     val autoplayOn = settingsState.autoplaySimilarSongs
     val queuedHeadingAt = if (currentSongDisplayIndex >= 0 && queuedCountNow > 0) currentSongDisplayIndex + 1 else -1
     val autoplayHeadingAt = when {
         autoplayStart < displayEnd -> autoplayStart - queueIndexOffset
         // Autoplay is on and its songs are on their way: the heading waits at the foot of the list.
-        autoplayOn && displayEnd >= queue.size && currentSongIndex >= 0 -> displaySongCount
+        // Neo-Brutalism's heading has autoplay's switch, so it stands there while autoplay is off too.
+        (autoplayOn || brutal) && displayEnd >= queue.size && currentSongIndex >= 0 -> displaySongCount
         else -> -1
     }
-    val queueEntries = remember(displaySongCount, currentSongDisplayIndex, queuedHeadingAt, autoplayHeadingAt) {
+    // Neo-Brutalism names where the album or playlist goes on after the songs added by hand.
+    val contextHeadingAt = if (brutal && queuedCountNow > 0 && contextStart < autoplayStart && currentQueueSourceName.isNotBlank()) contextStart - queueIndexOffset else -1
+    val queueEntries = remember(displaySongCount, currentSongDisplayIndex, queuedHeadingAt, autoplayHeadingAt, google, brutal, contextHeadingAt) {
         buildList<Any> {
             for (i in 0 until displaySongCount) {
+                if (i == contextHeadingAt) add(QUEUE_KEY_CONTEXT_HEADING)
                 if (i == queuedHeadingAt) add(QUEUE_KEY_QUEUED_HEADING)
                 if (i == autoplayHeadingAt) add(QUEUE_KEY_AUTOPLAY_HEADING)
-                if (i != currentSongDisplayIndex) add(i)
+                if (google || brutal || i != currentSongDisplayIndex) add(i)
             }
             if (autoplayHeadingAt == displaySongCount) add(QUEUE_KEY_AUTOPLAY_HEADING)
         }
+    }
+    // Google draws the runs between headings as groups of rows. The album or playlist starts one of its
+    // own after the songs added by hand.
+    val contextRow = contextStart - queueIndexOffset
+    val rowPlaces = remember(queueEntries, contextRow, queuedCountNow) {
+        `in`.melo.presentation.material.googleRowPlaces(
+            count = queueEntries.size,
+            isRow = { queueEntries[it] is Int },
+            startsGroup = { queuedCountNow > 0 && queueEntries[it] == contextRow },
+        )
     }
     // The list opens where the songs to come begin, with what has played above it.
     val playedShown = currentSongDisplayIndex.coerceAtLeast(0)
@@ -607,10 +635,13 @@ fun QueueBottomSheet(
         }
     }
     val queueListShape = remember(useLightweightQueueListShape, `in`.melo.ui.theme.MeloDesign.active) {
-        if (useLightweightQueueListShape && !`in`.melo.ui.theme.MeloDesign.material) {
+        if (`in`.melo.ui.theme.MeloDesign.material || `in`.melo.ui.theme.MeloDesign.brutal) {
+            // The panel around the list has the corners, or nothing has.
+            androidx.compose.ui.graphics.RectangleShape
+        } else if (useLightweightQueueListShape) {
             RoundedCornerShape(topStart = `in`.melo.ui.theme.meloCorner(26.dp), topEnd = `in`.melo.ui.theme.meloCorner(26.dp))
         } else {
-            (if (`in`.melo.ui.theme.MeloDesign.material) androidx.compose.foundation.shape.RoundedCornerShape(topStart = `in`.melo.ui.theme.MaterialShapeScale.ExtraLarge, topEnd = `in`.melo.ui.theme.MaterialShapeScale.ExtraLarge) else `in`.melo.ui.theme.meloSquircle(
+            (`in`.melo.ui.theme.meloSquircle(
                 cornerRadiusTR = 26.dp,
                 smoothnessAsPercentTR = 60,
                 cornerRadiusTL = 26.dp,
@@ -791,22 +822,7 @@ fun QueueBottomSheet(
                 val nowPlaying = queue.getOrNull(currentSongIndex)
                 val nowPlayingFavorite by viewModel.isCurrentSongFavorite.collectAsStateWithLifecycle()
 
-                QueueHeaderSection(
-                    currentSong = nowPlaying,
-                    isFavorite = nowPlayingFavorite,
-                    queueSourceName = currentQueueSourceName,
-                    queueCount = displaySongCount,
-                    canRefreshRecommendations = canRefreshRecommendations,
-                    isRefreshingRecommendations = isRefreshingRecommendations,
-                    isTimerActive = activeTimerValueDisplay.value != null,
-                    topPadding = headerTopPadding,
-                    onToggleFavorite = { nowPlaying?.let(viewModel::toggleFavoriteSpecificSong) },
-                    onSongOptions = { nowPlaying?.let(onSongInfoClick) },
-                    onRefreshRecommendations = { viewModel.refreshRecommendations() },
-                    onTimerClick = { showTimerOptions = true },
-                    onClear = { showClearQueueDialog = true },
-                    onBackToPlayer = onDismiss,
-                    onLocateCurrentSong = {
+                val locate: () -> Unit = {
                         if (currentSongDisplayIndex in 0..<displaySongCount) {
                             queueCoroutineScope.launch {
                                 val firstVisible = listState.firstVisibleItemIndex
@@ -817,12 +833,8 @@ fun QueueBottomSheet(
                                 }
                             }
                         }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(directSheetDragModifier)
-                )
-
+                    }
+                val songList: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
                 if (displaySongCount == 0) {
                     Box(
                         modifier         = Modifier
@@ -843,165 +855,298 @@ fun QueueBottomSheet(
                             .weight(1f)
                             .fillMaxWidth()
                     ) {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(shape = queueListShape)
-                                .then(
-                                    if (isReordering || reorderHandleInUse) {
-                                        Modifier
-                                    } else {
-                                        Modifier.nestedScroll(listDragConnection)
-                                    }
-                                ),
-                            userScrollEnabled = !(isReordering || reorderHandleInUse),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                            contentPadding = PaddingValues(
-                                start = 0.dp,
-                                end = 0.dp,
-                                bottom = 16.dp
-                            )
-                        ) {
-                            item("queue_top_spacer") {
-                                Spacer(modifier = Modifier.height(MeloLayout.Space2))
-                            }
+                        Box(Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(shape = queueListShape)
+                                    .then(
+                                        if (isReordering || reorderHandleInUse) {
+                                            Modifier
+                                        } else {
+                                            Modifier.nestedScroll(listDragConnection)
+                                        }
+                                    ),
+                                userScrollEnabled = !(isReordering || reorderHandleInUse),
+                                verticalArrangement = Arrangement.spacedBy(if (google || brutal) 0.dp else 2.dp),
+                                contentPadding = PaddingValues(
+                                    start = 0.dp,
+                                    end = 0.dp,
+                                    bottom = 16.dp
+                                )
+                            ) {
+                                item("queue_top_spacer") {
+                                    Spacer(modifier = Modifier.height(if (brutal) 0.dp else MeloLayout.Space2))
+                                }
 
-                            items(
-                                count = queueEntries.size,
-                                key = { at -> queueEntries[at].let { entry -> if (entry is Int) activeKeyAt(entry) else entry } },
-                                contentType = { at -> queueEntries[at].let { entry -> if (entry is Int) "queue_song" else entry } }
-                            ) { at ->
-                                val entry = queueEntries[at]
-                                // The headings are rows of their own, so a song picked up carries none with it.
-                                if (entry == QUEUE_KEY_QUEUED_HEADING) {
-                                    QueueSectionHeading(
-                                        stringResource(R.string.queue_section_queued),
-                                        modifier = if (reducedMotion) Modifier else Modifier.animateItem(),
-                                    ) {
-                                        QueueSectionClear(onClick = {
-                                            // Only this section: the songs added to the queue by hand.
-                                            val from = (currentSongIndex + 1).coerceIn(0, queue.size)
-                                            val to = (from + queuedCountNow).coerceAtMost(queue.size)
-                                            // From the bottom up, so each row's place still holds as the rows go.
-                                            for (row in (to - 1) downTo from) onRemoveSong(queue[row].id, row)
-                                        })
+                                items(
+                                    count = queueEntries.size,
+                                    key = { at -> queueEntries[at].let { entry -> if (entry is Int) activeKeyAt(entry) else entry } },
+                                    contentType = { at -> queueEntries[at].let { entry -> if (entry is Int) "queue_song" else entry } }
+                                ) { at ->
+                                    val entry = queueEntries[at]
+                                    // The headings are rows of their own, so a song picked up carries none with it.
+                                    if (entry == QUEUE_KEY_QUEUED_HEADING) {
+                                        QueueSectionHeading(
+                                            stringResource(R.string.queue_section_queued),
+                                            modifier = if (reducedMotion) Modifier else Modifier.animateItem(),
+                                        ) {
+                                            QueueSectionClear(onClick = {
+                                                // Only this section: the songs added to the queue by hand.
+                                                val from = (currentSongIndex + 1).coerceIn(0, queue.size)
+                                                val to = (from + queuedCountNow).coerceAtMost(queue.size)
+                                                // From the bottom up, so each row's place still holds as the rows go.
+                                                for (row in (to - 1) downTo from) onRemoveSong(queue[row].id, row)
+                                            })
+                                        }
+                                        return@items
                                     }
-                                    return@items
-                                }
-                                if (entry == QUEUE_KEY_AUTOPLAY_HEADING) {
-                                    autoplayHeading(if (reducedMotion) Modifier else Modifier.animateItem())
-                                    return@items
-                                }
-                                val index = entry as Int
-                                val queueIndex = activeQueueIndexAt(index)
-                                if (queueIndex !in activeSongSource.indices) return@items
-                                val itemStableKey = activeKeyAt(index)
-                                val song = activeSongSource[queueIndex]
-                                val canReorder = index > currentSongDisplayIndex
-                                ReorderableItem(
-                                    state = reorderableState,
-                                    key = itemStableKey,
-                                    enabled = canReorder,
-                                    animateItemModifier = when {
-                                        reducedMotion -> Modifier
-                                        isReordering || reorderHandleInUse || reorderPreviewOrder != null -> Modifier.animateItem(
-                                            placementSpec = spring(
+                                    if (entry == QUEUE_KEY_CONTEXT_HEADING) {
+                                        QueueSectionHeading(
+                                            stringResource(R.string.queue_section_next_from, currentQueueSourceName),
+                                            modifier = if (reducedMotion) Modifier else Modifier.animateItem(),
+                                        )
+                                        return@items
+                                    }
+                                    if (entry == QUEUE_KEY_AUTOPLAY_HEADING) {
+                                        autoplayHeading(if (reducedMotion) Modifier else Modifier.animateItem())
+                                        return@items
+                                    }
+                                    val index = entry as Int
+                                    val queueIndex = activeQueueIndexAt(index)
+                                    if (queueIndex !in activeSongSource.indices) return@items
+                                    val itemStableKey = activeKeyAt(index)
+                                    val song = activeSongSource[queueIndex]
+                                    val canReorder = index > currentSongDisplayIndex
+                                    ReorderableItem(
+                                        state = reorderableState,
+                                        key = itemStableKey,
+                                        enabled = canReorder,
+                                        animateItemModifier = when {
+                                            reducedMotion -> Modifier
+                                            isReordering || reorderHandleInUse || reorderPreviewOrder != null -> Modifier.animateItem(
+                                                placementSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                                    stiffness = Spring.StiffnessMediumLow
+                                                )
+                                            )
+                                            else -> Modifier.animateItem(
+                                                fadeInSpec = tween(durationMillis = MeloMotion.Fast),
+                                                fadeOutSpec = tween(durationMillis = MeloMotion.Fast),
+                                                placementSpec = tween(durationMillis = MeloMotion.Fast)
+                                            )
+                                        }
+                                    ) { isDragging ->
+                                        val scale by animateFloatAsState(
+                                            targetValue = if (isDragging && !reducedMotion && !brutal) 1.01f else 1f,
+                                            animationSpec = spring(
                                                 dampingRatio = Spring.DampingRatioNoBouncy,
                                                 stiffness = Spring.StiffnessMediumLow
-                                            )
+                                            ),
+                                            label = "scaleAnimation"
                                         )
-                                        else -> Modifier.animateItem(
-                                            fadeInSpec = tween(durationMillis = MeloMotion.Fast),
-                                            fadeOutSpec = tween(durationMillis = MeloMotion.Fast),
-                                            placementSpec = tween(durationMillis = MeloMotion.Fast)
-                                        )
-                                    }
-                                ) { isDragging ->
-                                    val scale by animateFloatAsState(
-                                        targetValue = if (isDragging && !reducedMotion) 1.01f else 1f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioNoBouncy,
-                                            stiffness = Spring.StiffnessMediumLow
-                                        ),
-                                        label = "scaleAnimation"
-                                    )
 
-                                    Column(Modifier.fillMaxWidth()) {
-                                    QueuePlaylistSongItem(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 0.dp)
-                                            .graphicsLayer {
-                                                scaleX = scale
-                                                scaleY = scale
-                                            },
-                                        onClick = { onPlaySong(song, queueIndex) },
-                                        song = song,
-                                        isCurrentSong = index == currentSongDisplayIndex,
-                                        isPlaying = isPlaying && isVisible,
-                                        isDragging = isDragging,
-                                        onRemoveClick = { onRemoveSong(song.id, queueIndex) },
-                                        isReorderModeEnabled = false,
-                                        isDragHandleVisible = canReorder,
-                                        isRemoveButtonVisible = false,
-                                        enableSwipeToDismiss = canReorder,
-                                        swipeStateIdentity = itemStableKey,
-                                        onDismissSong = { onRemoveSong(song.id, queueIndex) },
-                                        isFromPlaylist = true,
-                                        onMoreOptionsClick = { onSongInfoClick(song) },
-                                        dragHandle = {
-                                            `in`.melo.presentation.components.MeloRowIconButton(
-                                                onClick = {},
-                                                modifier = Modifier
-                                                    .draggableHandle(
-                                                        onDragStarted = {
-                                                            draggingSheetFromList = false
-                                                            reorderHandleInUse = true
-                                                            performAppCompatHapticFeedback(
-                                                                view,
-                                                                appHapticsConfig,
-                                                                HapticFeedbackConstantsCompat.GESTURE_START
-                                                            )
-                                                        },
-                                                        onDragStopped = {
-                                                            reorderHandleInUse = false
-                                                            performAppCompatHapticFeedback(
-                                                                view,
-                                                                appHapticsConfig,
-                                                                HapticFeedbackConstantsCompat.GESTURE_END
-                                                            )
-                                                        }
+                                        // For screen readers, which cannot drag or swipe.
+                                        val moves = if ((google || brutal) && canReorder) Modifier.queueRowActions(
+                                            onMoveUp = if (index - 1 > currentSongDisplayIndex) ({ onReorder(queueIndex, queueIndex - 1) }) else null,
+                                            onMoveDown = if (index + 1 < displaySongCount) ({ onReorder(queueIndex, queueIndex + 1) }) else null,
+                                            onRemove = { onRemoveSong(song.id, queueIndex) },
+                                        ) else Modifier
+                                        val newGroup = google && at > 0 && queuedCountNow > 0 && index == contextRow
+                                        `in`.melo.presentation.material.GoogleQueueSlot(rowPlaces[at], if (newGroup) 12.dp else 0.dp) {
+                                        Column(Modifier.fillMaxWidth()) {
+                                        QueuePlaylistSongItem(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 0.dp)
+                                                .then(moves)
+                                                .graphicsLayer {
+                                                    scaleX = scale
+                                                    scaleY = scale
+                                                    // What has played steps back.
+                                                    if (google && index < currentSongDisplayIndex) alpha = 0.6f
+                                                },
+                                            onClick = { onPlaySong(song, queueIndex) },
+                                            song = song,
+                                            number = queueIndex + 1,
+                                            played = index < currentSongDisplayIndex,
+                                            isCurrentSong = index == currentSongDisplayIndex,
+                                            isPlaying = isPlaying && isVisible,
+                                            isDragging = isDragging,
+                                            onRemoveClick = { onRemoveSong(song.id, queueIndex) },
+                                            isReorderModeEnabled = false,
+                                            isDragHandleVisible = canReorder,
+                                            isRemoveButtonVisible = false,
+                                            enableSwipeToDismiss = canReorder,
+                                            swipeStateIdentity = itemStableKey,
+                                            onDismissSong = { onRemoveSong(song.id, queueIndex) },
+                                            isFromPlaylist = true,
+                                            onMoreOptionsClick = { onSongInfoClick(song) },
+                                            dragHandle = {
+                                                `in`.melo.presentation.components.MeloRowIconButton(
+                                                    onClick = {},
+                                                    modifier = Modifier
+                                                        .draggableHandle(
+                                                            onDragStarted = {
+                                                                draggingSheetFromList = false
+                                                                reorderHandleInUse = true
+                                                                performAppCompatHapticFeedback(
+                                                                    view,
+                                                                    appHapticsConfig,
+                                                                    HapticFeedbackConstantsCompat.GESTURE_START
+                                                                )
+                                                            },
+                                                            onDragStopped = {
+                                                                reorderHandleInUse = false
+                                                                performAppCompatHapticFeedback(
+                                                                    view,
+                                                                    appHapticsConfig,
+                                                                    HapticFeedbackConstantsCompat.GESTURE_END
+                                                                )
+                                                            }
+                                                        )
+                                                        .size(if (google || brutal) 48.dp else 40.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (google || brutal) MeloIcons.DragHandle else MeloIcons.DragIndicator,
+                                                        contentDescription = stringResource(R.string.queue_cd_reorder_song),
+                                                        tint = if (brutal) colors.outline else queueInk(0.4f),
+                                                        modifier = Modifier.size(if (google || brutal) 24.dp else 20.dp)
                                                     )
-                                                    .size(40.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = MeloIcons.DragIndicator,
-                                                    contentDescription = stringResource(R.string.queue_cd_reorder_song),
-                                                    tint = queueInk(0.4f),
-                                                    modifier = Modifier.size(20.dp)
-                                                )
+                                                }
                                             }
+                                        )
                                         }
-                                    )
+                                        }
                                     }
+                                }
+                                item("queue_more") {
+                                    // The foot of the list: reached, it lets the next songs of the queue in,
+                                    // then asks autoplay for more once every song in the queue is shown.
+                                    LaunchedEffect(displayEnd, queue.size, autoplayStart, isReordering, reorderPreviewOrder == null) {
+                                        if (isReordering || reorderPreviewOrder != null) return@LaunchedEffect
+                                        when {
+                                            displayEnd >= queue.size -> viewModel.loadMoreAutoplay()
+                                            contextStart + contextShown < autoplayStart -> contextShown += QUEUE_CONTEXT_SHOWN
+                                            else -> autoplayShown += QUEUE_AUTOPLAY_SHOWN
+                                        }
+                                    }
+                                    Spacer(Modifier.height(1.dp))
                                 }
                             }
-                            item("queue_more") {
-                                // The foot of the list: reached, it lets the next songs of the queue in,
-                                // then asks autoplay for more once every song in the queue is shown.
-                                LaunchedEffect(displayEnd, queue.size, autoplayStart, isReordering, reorderPreviewOrder == null) {
-                                    if (isReordering || reorderPreviewOrder != null) return@LaunchedEffect
-                                    when {
-                                        displayEnd >= queue.size -> viewModel.loadMoreAutoplay()
-                                        contextStart + contextShown < autoplayStart -> contextShown += QUEUE_CONTEXT_SHOWN
-                                        else -> autoplayShown += QUEUE_AUTOPLAY_SHOWN
-                                    }
+                            ListScrollBar(listState, remember(displaySongCount) { ScrollLabels(displaySongCount) }, tint = if (google || brutal) Color.Unspecified else queueInk(0.6f))
+                        }
+                    }
+                }
+                }
+                if (google) {
+                    val nowPlayingRow: @Composable () -> Unit = {
+                        if (nowPlaying != null) `in`.melo.presentation.material.GoogleQueueNowPlaying(
+                            song = nowPlaying,
+                            liked = nowPlayingFavorite,
+                            onBackToPlayer = onDismiss,
+                            onLike = { viewModel.toggleFavoriteSpecificSong(nowPlaying) },
+                            onOptions = { onSongInfoClick(nowPlaying) },
+                            modifier = directSheetDragModifier,
+                        )
+                    }
+                    val tools: @Composable () -> Unit = {
+                        `in`.melo.presentation.material.GoogleQueueBar(
+                            canRefresh = canRefreshRecommendations,
+                            refreshing = isRefreshingRecommendations,
+                            timerOn = activeTimerValueDisplay.value != null,
+                            onLocate = locate,
+                            onRefresh = { viewModel.refreshRecommendations() },
+                            onTimer = { showTimerOptions = true },
+                            speed = speed,
+                            onSpeed = { showSpeed = true },
+                            onClear = { showClearQueueDialog = true },
+                            modifier = directSheetDragModifier,
+                        )
+                    }
+                    // On its side the phone has no height to spare: the song and tools stand beside the list.
+                    if (isLandscapeQueue()) Row(
+                        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(vertical = 8.dp),
+                    ) {
+                        Column(Modifier.width(260.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            nowPlayingRow()
+                            CompositionLocalProvider(LocalContentColor provides colors.onPrimaryContainer) { tools() }
+                        }
+                        Surface(Modifier.weight(1f).fillMaxHeight().padding(end = 8.dp), `in`.melo.presentation.material.GoogleTokens.Large, colors.surfaceContainerLow) {
+                            Column { songList() }
+                        }
+                    } else {
+                        Box(Modifier.padding(top = headerTopPadding, bottom = 12.dp)) { nowPlayingRow() }
+                        Surface(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp), `in`.melo.presentation.material.GoogleTokens.Large, colors.surfaceContainerLow) {
+                            Column {
+                                Box(Modifier.fillMaxWidth().then(directSheetDragModifier), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.padding(top = 12.dp, bottom = 4.dp).size(width = 32.dp, height = 4.dp).background(colors.onSurfaceVariant, CircleShape))
                                 }
-                                Spacer(Modifier.height(1.dp))
+                                tools()
+                                songList()
                             }
                         }
                     }
+                } else if (brutal) {
+                    val page = Modifier.background(colors.background)
+                    val tools: @Composable () -> Unit = {
+                        `in`.melo.presentation.brutal.BrutalQueueTools(
+                            canRefresh = canRefreshRecommendations,
+                            refreshing = isRefreshingRecommendations,
+                            timerOn = activeTimerValueDisplay.value != null,
+                            onRefresh = { viewModel.refreshRecommendations() },
+                            onTimer = { showTimerOptions = true },
+                            speed = speed,
+                            onSpeed = { showSpeed = true },
+                            onClear = { showClearQueueDialog = true },
+                        )
+                    }
+                    val like = { nowPlaying?.let(viewModel::toggleFavoriteSpecificSong); Unit }
+                    val options = { nowPlaying?.let(onSongInfoClick); Unit }
+                    if (isLandscapeQueue()) Row(Modifier.fillMaxSize().then(page).windowInsetsPadding(WindowInsets.safeDrawing)) {
+                        `in`.melo.presentation.brutal.BrutalQueueSide(
+                            nowPlaying, nowPlayingFavorite, onDismiss, like, options,
+                            Modifier.width(296.dp).then(directSheetDragModifier), tools,
+                        )
+                        Column(Modifier.weight(1f).fillMaxHeight().ruleBefore(colors.outline, `in`.melo.ui.theme.BrutalTokens.Heavy).padding(start = `in`.melo.ui.theme.BrutalTokens.Heavy).background(colors.surfaceContainer)) {
+                            `in`.melo.presentation.brutal.BrutalQueueBar(locate, directSheetDragModifier)
+                            songList()
+                        }
+                    } else Column(Modifier.fillMaxSize().then(page).statusBarsPadding()) {
+                        if (nowPlaying != null) `in`.melo.presentation.brutal.BrutalQueueNowPlaying(
+                            nowPlaying, nowPlayingFavorite, onDismiss, like, options, directSheetDragModifier,
+                        )
+                        Column(Modifier.weight(1f).fillMaxWidth().background(colors.surfaceContainer).ruleBelow(`in`.melo.ui.theme.BrutalTokens.Heavy)) {
+                            `in`.melo.presentation.brutal.BrutalQueueBar(locate, directSheetDragModifier, tools)
+                            songList()
+                        }
+                    }
+                } else {
+                QueueHeaderSection(
+                    currentSong = nowPlaying,
+                    isFavorite = nowPlayingFavorite,
+                    queueSourceName = currentQueueSourceName,
+                    queueCount = displaySongCount,
+                    canRefreshRecommendations = canRefreshRecommendations,
+                    isRefreshingRecommendations = isRefreshingRecommendations,
+                    isTimerActive = activeTimerValueDisplay.value != null,
+                    topPadding = headerTopPadding,
+                    onToggleFavorite = { nowPlaying?.let(viewModel::toggleFavoriteSpecificSong) },
+                    onSongOptions = { nowPlaying?.let(onSongInfoClick) },
+                    onRefreshRecommendations = { viewModel.refreshRecommendations() },
+                    onTimerClick = { showTimerOptions = true },
+                    speed = speed,
+                    onSpeedClick = { showSpeed = true },
+                    onClear = { showClearQueueDialog = true },
+                    onBackToPlayer = onDismiss,
+                    onLocateCurrentSong = locate,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(directSheetDragModifier)
+                )
+
+                songList()
                 }
             }
 
@@ -1052,6 +1197,8 @@ fun QueueBottomSheet(
                 }
             }
         }
+
+        if (showSpeed) queue.getOrNull(currentSongIndex)?.let { SpeedSheet(it) { showSpeed = false } }
 
         if (showTimerOptions) {
             val playCountValue by viewModel.playCount.collectAsStateWithLifecycle()
@@ -1149,16 +1296,17 @@ private fun QueueToolbarMenuButton(
 
 /**
  * The colour the queue writes in at [alpha]: white on the darkened cover it sits on, or under
- * Neo-Brutalism, whose queue is the player's plain paper, the theme's ink.
+ * Google and Neo-Brutalism, whose queues lie on a plain surface, the theme's ink.
  */
 @Composable
 internal fun queueInk(alpha: Float = 1f): Color {
-    if (!`in`.melo.ui.theme.isBrutalDesign()) return Color.White.copy(alpha = alpha)
+    val google = `in`.melo.ui.theme.isMaterialDesign()
+    if (!google && !`in`.melo.ui.theme.isBrutalDesign()) return Color.White.copy(alpha = alpha)
     // On paper a faded ink reads too faint, so the quieter text takes the theme's secondary ink.
     val scheme = MaterialTheme.colorScheme
     return when {
         alpha >= 0.9f -> scheme.onSurface
-        alpha >= 0.4f -> scheme.onSurfaceVariant
+        google || alpha >= 0.4f -> scheme.onSurfaceVariant
         else -> scheme.onSurface.copy(alpha = alpha)
     }
 }
@@ -1168,8 +1316,16 @@ internal fun queueInk(alpha: Float = 1f): Color {
 private fun QueueSectionHeading(
     title: String,
     modifier: Modifier = Modifier,
-    trailing: @Composable () -> Unit = {},
+    trailing: (@Composable () -> Unit)? = null,
 ) {
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalGroupStrip(title, modifier, trailing?.let { end -> { end() } })
+        return
+    }
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GoogleGroupLabel(title, modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp)) { trailing?.invoke() }
+        return
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1184,12 +1340,20 @@ private fun QueueSectionHeading(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        trailing()
+        trailing?.invoke()
     }
 }
 
 @Composable
 private fun QueueSectionClear(onClick: () -> Unit) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        androidx.compose.material3.TextButton(onClick) { Text(stringResource(R.string.common_clear)) }
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalTextKey(stringResource(R.string.common_clear), onClick)
+        return
+    }
     Text(
         text = stringResource(R.string.common_clear),
         style = MaterialTheme.typography.labelLarge,
@@ -1215,6 +1379,8 @@ private fun QueueHeaderSection(
     onSongOptions: () -> Unit,
     onRefreshRecommendations: () -> Unit,
     onTimerClick: () -> Unit,
+    speed: Int,
+    onSpeedClick: () -> Unit,
     onClear: () -> Unit,
     onLocateCurrentSong: () -> Unit = {},
     onBackToPlayer: () -> Unit = {},
@@ -1268,7 +1434,10 @@ private fun QueueHeaderSection(
                 }
                 `in`.melo.presentation.components.MeloRowIconButton(onClick = onToggleFavorite) {
                     Icon(
-                        imageVector = if (isFavorite) MeloIcons.Star else MeloIcons.StarBorder,
+                        // The same heart as the player's own button under Google.
+                        imageVector = if (`in`.melo.ui.theme.isMaterialDesign()) {
+                            if (isFavorite) MeloIcons.Favorite else MeloIcons.FavoriteBorder
+                        } else if (isFavorite) MeloIcons.Star else MeloIcons.StarBorder,
                         contentDescription = stringResource(
                             if (isFavorite) R.string.song_info_cd_remove_from_favorites else R.string.song_info_cd_add_to_favorites
                         ),
@@ -1327,6 +1496,7 @@ private fun QueueHeaderSection(
                     }
                 }
             }
+            if (speed != `in`.melo.data.preferences.SPEED_NORMAL) SpeedPill(speed, onSpeedClick)
             `in`.melo.presentation.components.MeloRowIconButton(onClick = onTimerClick) {
                 Icon(
                     MeloIcons.Timer,
@@ -1342,6 +1512,21 @@ private fun QueueHeaderSection(
                 Icon(MeloIcons.ClearAll, contentDescription = null, tint = queueInk(0.75f))
             }
         }
+    }
+}
+
+/** What a drag or a swipe does to a row, by name for a screen reader. */
+@Composable
+private fun Modifier.queueRowActions(onMoveUp: (() -> Unit)?, onMoveDown: (() -> Unit)?, onRemove: () -> Unit): Modifier {
+    val up = stringResource(R.string.shelf_move_up)
+    val down = stringResource(R.string.shelf_move_down)
+    val remove = stringResource(R.string.remove_from_queue)
+    return semantics {
+        customActions = listOfNotNull(
+            onMoveUp?.let { androidx.compose.ui.semantics.CustomAccessibilityAction(up) { it(); true } },
+            onMoveDown?.let { androidx.compose.ui.semantics.CustomAccessibilityAction(down) { it(); true } },
+            androidx.compose.ui.semantics.CustomAccessibilityAction(remove) { onRemove(); true },
+        )
     }
 }
 
@@ -1520,7 +1705,8 @@ fun SaveQueueAsPlaylistSheet(
                     Column {
                         MeloTopBar(
                             title = {
-                                Text(
+                                if (`in`.melo.ui.theme.isMaterialDesign()) Text(stringResource(R.string.queue_save_as_playlist_sheet_title), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                else Text(
                                     modifier = Modifier.padding(start = 4.dp),
                                     text = stringResource(R.string.queue_save_as_playlist_sheet_title),
                                     style = MaterialTheme.typography.headlineMedium,
@@ -1814,6 +2000,9 @@ fun QueuePlaylistSongItem(
     song: Song,
     isCurrentSong: Boolean,
     isPlaying: Boolean? = null,
+    /** Its place in the queue, and whether it has been played. */
+    number: Int = 0,
+    played: Boolean = false,
     isDragging: Boolean,
     onRemoveClick: () -> Unit,
     dragHandle: @Composable () -> Unit,
@@ -1926,11 +2115,11 @@ fun QueuePlaylistSongItem(
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 12.dp)
+                    .padding(end = if (brutal) 0.dp else 12.dp)
                     .height(surfaceHeightDp)
                     .width(revealWidthDp)
-                    .clip(CircleShape)
-                    .background(dismissBackgroundColor),
+                    .clip(if (brutal) androidx.compose.ui.graphics.RectangleShape else CircleShape)
+                    .background(if (brutal) colors.error else dismissBackgroundColor),
                 contentAlignment = Alignment.CenterEnd
             ) {
                 Icon(
@@ -1943,12 +2132,60 @@ fun QueuePlaylistSongItem(
                             scaleX = dismissIconScale
                             scaleY = dismissIconScale
                         },
-                    tint = colors.onErrorContainer
+                    tint = if (brutal) colors.onError else colors.onErrorContainer
                 )
             }
         }
 
-        Surface(
+        val dismissGestureModifier = if (dismissEnabled && dismissHandler != null) {
+            Modifier.pointerInput(swipeStateIdentity, dismissHandler) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dismissHandler.onDragStart() },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        dismissHandler.onHorizontalDrag(dragAmount)
+                    },
+                    onDragEnd = { dismissHandler.onDragEnd() },
+                    onDragCancel = { dismissHandler.onDragCancel() }
+                )
+            }
+        } else Modifier
+
+        if (`in`.melo.ui.theme.isMaterialDesign()) `in`.melo.presentation.material.GoogleQueueRow(
+            song = song,
+            isCurrentSong = isCurrentSong,
+            isPlaying = isPlaying == true,
+            isDragging = isDragging,
+            enabled = currentOffsetPx == 0f,
+            onClick = onClick,
+            onMore = { onMoreOptionsClick(song) },
+            dragHandle = if (isDragHandleVisible) dragHandle else null,
+            modifier = Modifier
+                .graphicsLayer { translationX = currentOffsetPx }
+                .onGloballyPositioned { coordinates ->
+                    val h = coordinates.size.height.toFloat()
+                    if (h != surfaceHeightPx) surfaceHeightPx = h
+                },
+            gestures = dismissGestureModifier,
+        ) else if (brutal) `in`.melo.presentation.brutal.BrutalQueueRow(
+            song = song,
+            number = number,
+            isCurrentSong = isCurrentSong,
+            isPlaying = isPlaying == true,
+            played = played,
+            isDragging = isDragging,
+            enabled = currentOffsetPx == 0f,
+            onClick = onClick,
+            onMore = { onMoreOptionsClick(song) },
+            dragHandle = if (isDragHandleVisible) dragHandle else null,
+            modifier = Modifier
+                .graphicsLayer { translationX = currentOffsetPx }
+                .onGloballyPositioned { coordinates ->
+                    val h = coordinates.size.height.toFloat()
+                    if (h != surfaceHeightPx) surfaceHeightPx = h
+                },
+            gestures = dismissGestureModifier,
+        ) else Surface(
             modifier = Modifier
                 .graphicsLayer { translationX = currentOffsetPx }
                 .onGloballyPositioned { coordinates ->
@@ -1983,20 +2220,6 @@ fun QueuePlaylistSongItem(
                 ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val dismissGestureModifier = if (dismissEnabled && dismissHandler != null) {
-                    Modifier.pointerInput(swipeStateIdentity, dismissHandler) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { dismissHandler.onDragStart() },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                dismissHandler.onHorizontalDrag(dragAmount)
-                            },
-                            onDragEnd = { dismissHandler.onDragEnd() },
-                            onDragCancel = { dismissHandler.onDragCancel() }
-                        )
-                    }
-                } else Modifier
-
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -2102,4 +2325,5 @@ private const val QUEUE_HISTORY_SHOWN = 25
 private const val QUEUE_CONTEXT_SHOWN = 25
 private const val QUEUE_AUTOPLAY_SHOWN = 10
 private const val QUEUE_KEY_QUEUED_HEADING = "queue_heading_queued"
+private const val QUEUE_KEY_CONTEXT_HEADING = "queue_heading_context"
 private const val QUEUE_KEY_AUTOPLAY_HEADING = "queue_heading_autoplay"

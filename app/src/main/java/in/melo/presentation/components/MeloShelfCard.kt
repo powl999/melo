@@ -8,7 +8,6 @@
  */
 package `in`.melo.presentation.components
 
-import `in`.melo.ui.theme.brutalShadow
 import androidx.compose.foundation.layout.padding
 import `in`.melo.sharedui.components.longPressMenuClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -62,12 +61,14 @@ fun MeloShelfCard(
     overlay: @Composable BoxScope.() -> Unit = {},
     artwork: @Composable BoxScope.() -> Unit,
 ) {
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalLooseCard(
+            title, subtitle, shape == MeloLayout.ArtistShape, titleLines, onClick, onLongClick, modifier,
+        ) { artwork(); overlay() }
+        return
+    }
     val interactions = remember { MutableInteractionSource() }
     val align = if (centered) TextAlign.Center else TextAlign.Start
-    // Neo-Brutalism lifts the artwork on a hard offset shadow; the square gives up the shadow's
-    // width on the right and bottom so the shadow stays inside the card's slot.
-    val brutal = `in`.melo.ui.theme.isBrutalDesign()
-    val brutalInk = `in`.melo.ui.theme.brutalInk()
     Column(
         modifier
             .homePress(interactions)
@@ -77,15 +78,9 @@ fun MeloShelfCard(
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(1f)
-                .then(
-                    if (brutal) Modifier
-                        .padding(end = `in`.melo.ui.theme.BrutalTokens.Shadow, bottom = `in`.melo.ui.theme.BrutalTokens.Shadow)
-                        .brutalShadow(shape, brutalInk, `in`.melo.ui.theme.BrutalTokens.Shadow)
-                    else Modifier
-                )
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .artworkOutline(shape),
+                .then(if (`in`.melo.ui.theme.isMaterialDesign()) Modifier else Modifier.artworkOutline(shape)),
             contentAlignment = Alignment.Center,
         ) {
             artwork()
@@ -94,7 +89,7 @@ fun MeloShelfCard(
         Column(Modifier.fillMaxWidth()) {
             Text(
                 title, Modifier.fillMaxWidth(),
-                style = MaterialTheme.typography.bodyMedium, fontWeight = if (brutal) FontWeight.Bold else FontWeight.Medium,
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.label,
                 maxLines = titleLines, overflow = TextOverflow.Ellipsis, textAlign = align,
             )

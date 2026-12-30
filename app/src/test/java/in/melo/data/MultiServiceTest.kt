@@ -299,8 +299,8 @@ class MultiServiceTest {
         val page = `in`.melo.data.preferences.DetailPage.ALBUM
         val slots = `in`.melo.data.preferences.DetailActions.decode(page,
             """[{"action":"share","shown":true},{"action":"delete","shown":true},{"action":"download","shown":false}]""")
-        assertEquals(listOf("share", "download", "save", "pin", "radio"), slots.map { it.action.key })
-        assertEquals(listOf(true, false, true, true, false), slots.map { it.shown })
+        assertEquals(listOf("share", "download", "music_folder", "save", "pin", "radio"), slots.map { it.action.key })
+        assertEquals(listOf(true, false, false, true, true, false), slots.map { it.shown })
         val round = `in`.melo.data.preferences.DetailActions.decode(page, `in`.melo.data.preferences.DetailActions.encode(slots))
         assertEquals(slots, round)
     }

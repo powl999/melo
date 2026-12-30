@@ -74,6 +74,9 @@ fun AutoScrollingTextOnDemand(
     }
 }
 
+/** How long a title too long for its place rests between one pass and the next. */
+internal const val MarqueeRestMs = 10_000
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AutoScrollingText(
@@ -93,7 +96,17 @@ fun AutoScrollingText(
         val isOverflowing = textPlaceable.width > constraints.maxWidth
 
         val content = @Composable {
-            if (isOverflowing && canScroll) {
+            // Neo-Brutalism has no fades: the text runs to a hard edge, and stops in dots while it stands still.
+            if (`in`.melo.ui.theme.MeloDesign.brutal && isOverflowing) {
+                Text(
+                    text = text, style = style, textAlign = textAlign, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = if (canScroll) Modifier.basicMarquee(
+                        iterations = Int.MAX_VALUE, spacing = MarqueeSpacing(gradientWidth + 6.dp), velocity = 25.dp, initialDelayMillis = 2000,
+                        repeatDelayMillis = MarqueeRestMs,
+                    ) else Modifier,
+                )
+            } else if (isOverflowing && canScroll) {
                 val initialDelayMillis = 2000
                 val fadeAnimationDuration = 500
 
@@ -146,7 +159,8 @@ fun AutoScrollingText(
                             iterations = Int.MAX_VALUE,
                             spacing = MarqueeSpacing(gradientWidth + 6.dp),
                             velocity = 25.dp,
-                            initialDelayMillis = initialDelayMillis
+                            initialDelayMillis = initialDelayMillis,
+                            repeatDelayMillis = MarqueeRestMs,
                         )
                     )
                 }

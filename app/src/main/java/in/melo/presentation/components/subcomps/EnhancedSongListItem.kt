@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -129,11 +130,33 @@ fun EnhancedSongListItem(
     trackNumber: Int? = null,
     /** A small label before the artist line, such as "Video" on a search result. */
     tag: String? = null,
+    /** Shows how long the song is, before its menu. */
+    showLength: Boolean = false,
     onLongPress: (() -> Unit)? = null,
     onMoreOptionsClick: (Song) -> Unit,
     onClick: () -> Unit
 ) {
     val longPress: () -> Unit = onLongPress ?: { onMoreOptionsClick(song) }
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GoogleSongRow(
+            song = song, isPlaying = isPlaying, isCurrentSong = isCurrentSong, isLoading = isLoading, showAlbumArt = showAlbumArt,
+            isSelected = isSelected, selectionIndex = selectionIndex, isSelectionMode = isSelectionMode,
+            showMoreOptionsButton = showMoreOptionsButton, showSourceBadge = showSourceBadge, onSwipeRemove = onSwipeRemove,
+            swipeEnabled = swipeEnabled, supportingText = supportingText, trackNumber = trackNumber, tag = tag, showLength = showLength,
+            onLongPress = longPress, onMoreOptionsClick = { onMoreOptionsClick(song) }, onClick = onClick, modifier = modifier,
+        )
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalSongRow(
+            song = song, isPlaying = isPlaying, isCurrentSong = isCurrentSong, isLoading = isLoading, showAlbumArt = showAlbumArt,
+            isSelected = isSelected, selectionIndex = selectionIndex, isSelectionMode = isSelectionMode,
+            showMoreOptionsButton = showMoreOptionsButton, showSourceBadge = showSourceBadge, onSwipeRemove = onSwipeRemove,
+            swipeEnabled = swipeEnabled, supportingText = supportingText, trackNumber = trackNumber, tag = tag, showLength = showLength,
+            onLongPress = longPress, onMoreOptionsClick = { onMoreOptionsClick(song) }, onClick = onClick, modifier = modifier,
+        )
+        return
+    }
     val compact = `in`.melo.presentation.components.LocalCompactLists.current
     val albumArtSize = if (compact && albumArtSize == 50.dp) 38.dp else albumArtSize
     val rowPadding = if (compact) 6.dp else 8.dp
@@ -171,7 +194,7 @@ fun EnhancedSongListItem(
     }
 
     val animatedCornerRadius = if (compact) 10.dp else 12.dp
-    // Row artwork is small, so it takes the small artwork corner, as Apple Music's lists do.
+    // Row artwork is small, so it takes the small artwork corner.
     val animatedAlbumCornerRadius = `in`.melo.ui.theme.MeloLayout.CornerSmall
     val selectionScale = lerpFloat(1f, 0.98f, selectionScaleProgress)
     val selectionBorderWidth = lerpDp(0.dp, 1.5.dp, selectionVisualProgress)
@@ -191,7 +214,7 @@ fun EnhancedSongListItem(
     val colors = MaterialTheme.colorScheme
     val baseContainerColor = containerColorOverride ?: Color.Transparent
     // The playing row is not filled in: it is marked by bars over its artwork and a
-    // heavier title, as in Apple Music. A selected row takes a quiet pressed fill.
+    // heavier title. A selected row takes a quiet pressed fill.
     // Neo-Brutalism does fill it: the playing row is a yellow card outlined in ink (other rows stay
     // plain, so a long list doesn't turn into a wall of boxes).
     val brutal = `in`.melo.ui.theme.isBrutalDesign()
@@ -309,6 +332,7 @@ fun EnhancedSongListItem(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = if (compact) 48.dp else 56.dp)
                     .padding(horizontal = MeloLayout.Space4, vertical = rowPadding),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -401,6 +425,7 @@ fun EnhancedSongListItem(
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                             gradientEdgeColor = if (brutal) containerColor.compositeOver(colors.background)
                                 else containerColorOverride ?: colors.background,
+                            canScroll = isPlaying,
                         )
 
                     } else {
@@ -428,9 +453,11 @@ fun EnhancedSongListItem(
                                 .padding(horizontal = 6.dp, vertical = 1.dp),
                         )
                         TrackDownloadIndicator(song.id, song.title)
-                        Text(
-                            text = supportingText ?: listOfNotNull(song.displayArtist, LocalTrackQuality.current(song))
-                                .filter { it.isNotBlank() }.joinToString(" · "),
+                        val under = supportingText ?: listOfNotNull(song.displayArtist, LocalTrackQuality.current(song))
+                            .filter { it.isNotBlank() }.joinToString(" · ")
+                        // With nothing to say under it, the title stands in the middle of the row.
+                        if (under.isNotBlank()) Text(
+                            text = under,
                             style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                             color = secondaryContentColor,
                             maxLines = 1,
@@ -440,9 +467,10 @@ fun EnhancedSongListItem(
                 }
                 
                 // With artwork the bars sit on it; without, they keep their place at the end.
-                val showPlayingIndicator = isCurrentSong && !isSelectionMode && !showAlbumArt
+                val showPlayingIndicator = isCurrentSong && !isSelectionMode && !showAlbumArt && trackNumber == null
                 val showTrailingAction = showMoreOptionsButton && !isSelectionMode
 
+                if (showLength) `in`.melo.presentation.components.TrackLength(song, secondaryContentColor)
                 if (showPlayingIndicator) {
                      PlayingEqIcon(
                          modifier = Modifier
@@ -458,7 +486,7 @@ fun EnhancedSongListItem(
                 }
 
                 if (showTrailingAction) {
-                    // A bare "more" glyph hanging into the row's end padding, as Apple's lists draw it.
+                    // A bare "more" glyph hanging into the row's end padding.
                     `in`.melo.presentation.components.MeloRowIconButton(
                         onClick = { onMoreOptionsClick(song) },
                         modifier = Modifier

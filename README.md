@@ -9,13 +9,15 @@
 
 A native YouTube Music client for Android, with Spotify for your library, playlists and recommendations.
 
+On a computer? [**Melo Desktop**](https://github.com/aarush-io/melo-desktop) is the desktop version, for Windows, macOS and Linux.
+
 [![Latest release](https://img.shields.io/github/v/release/aarush-io/melo?style=for-the-badge&label=release&color=8FE3BC&labelColor=0B0B0C)](https://github.com/aarush-io/melo/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/aarush-io/melo/total?style=for-the-badge&label=downloads&color=8FE3BC&labelColor=0B0B0C)](https://github.com/aarush-io/melo/releases)
 [![Listening now](https://api.melo.aarushsagar.com/api/stats/live/badge.svg)](https://api.melo.aarushsagar.com/api/stats/live)
 [![License](https://img.shields.io/badge/license-GPL--3.0-8FE3BC?style=for-the-badge&labelColor=0B0B0C)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join_us-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=0B0B0C)](https://discord.gg/h3Hzk4seXj)
 
-[**How it works**](#how-it-works) · [**Download**](#download) · [**Screenshots**](#screenshots) · [**Features**](#features) · [**Support**](#support) · [**Contribute**](#contribute) · [**Credits**](#credits) · [**Legal**](#disclaimer-and-legal)
+[**Website**](https://melo.aarushsagar.com) · [**How it works**](#how-it-works) · [**Download**](#download) · [**Screenshots**](#screenshots) · [**Features**](#features) · [**Support**](#support) · [**Contribute**](#contribute) · [**Credits**](#credits) · [**Legal**](#disclaimer-and-legal)
 
 <br />
 
@@ -49,7 +51,7 @@ A native YouTube Music client for Android, with Spotify for your library, playli
 
 <br />
 
-<img src="docs/assets/img/readme/melo-hero.png" width="100%" alt="Melo: the artist dial, Now Playing and the Speed Dial on Home" />
+<img src="docs/assets/img/readme/melo-hero.png" width="100%" alt="Melo: Home in the Google look, Now Playing in the Melo look and the Speed Dial in the Brutalist look" />
 
 </div>
 
@@ -82,6 +84,8 @@ The music on your phone plays too, and add-ons can bring lossless catalogues for
 [<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="80" />](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/aarush-io/melo)
 
 </div>
+
+<p align="center">Looking for the desktop version? See <a href="https://github.com/aarush-io/melo-desktop">Melo Desktop</a> for Windows, macOS and Linux.</p>
 
 <details>
 <summary>Which file to pick, and how to install</summary>
@@ -121,13 +125,15 @@ To compare, run `apksigner verify --print-certs Melo-vX.Y.Z.apk` from the Androi
 
 <div align="center">
 
-<img src="docs/assets/img/readme/home.png" width="100%" alt="Home: the Speed Dial, the artist dial, Explore and Podcasts" />
+<img src="docs/assets/img/readme/looks.png" width="100%" alt="Four looks: Melo, Google, Apple and Brutalist" />
 
-<img src="docs/assets/img/readme/library.png" width="100%" alt="Library and search: search results, the library and an artist page" />
+<img src="docs/assets/img/readme/home.png" width="32%" alt="Home: the Speed Dial, moods and mixes" />
+<img src="docs/assets/img/readme/colours.png" width="32%" alt="The player takes its colours from the cover" />
+<img src="docs/assets/img/readme/lyrics.png" width="32%" alt="Synced lyrics that follow the song" />
 
-<img src="docs/assets/img/readme/player.png" width="100%" alt="Player: Now Playing with colours from the artwork, and the queue" />
-
-<img src="docs/assets/img/readme/customize.png" width="100%" alt="Make it yours: Appearance with app icons and Liquid Glass, and Settings" />
+<img src="docs/assets/img/readme/queue.png" width="32%" alt="An album page and a queue you can reorder" />
+<img src="docs/assets/img/readme/search.png" width="32%" alt="Search results and an artist page" />
+<img src="docs/assets/img/readme/podcasts.png" width="32%" alt="Podcasts and a LibriVox audiobook" />
 
 </div>
 
@@ -162,6 +168,7 @@ To compare, run `apksigner verify --print-certs Melo-vX.Y.Z.apk` from the Androi
 - **Bit-perfect output.** Send audio to a USB DAC unchanged, at each track's own sample rate.
 
 ### Make it yours
+- **Four looks.** Melo, Google, Apple or Brutalist. Pick one and the whole app changes with it.
 - **Five app icons.** Mint, Ice Blue, Amethyst, Emerald and Monochrome. The splash screen opens in the colour you pick.
 - **Liquid Glass.** Adjust transparency, blur, saturation and tint, or switch to a solid style.
 - **Equalizer, volume normalization and gestures**, from swipe actions to the start tab.
@@ -180,15 +187,13 @@ And more: downloads, offline mode, switching between Google accounts, Cast, Andr
 
 ## Support
 
-Melo is free and will always be. If it has earned a place in your rotation, you can support it with a voluntary contribution: buy me a coffee from anywhere, or, in India, scan the QR code with any UPI app and choose an amount.
+Melo is free and will always be. If it has earned a place in your rotation, you can support it with a voluntary contribution, through Buy Me a Coffee or Thank You Very Much.
 
 <div align="center">
 
 [<img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" height="54" />](https://buymeacoffee.com/ogbauaa)
 
-<img src="docs/assets/img/readme/support-melo.svg" alt="UPI QR code for aarushhh@fam" width="300" />
-
-UPI ID: `aarushhh@fam`
+[**Support me on Thank You Very Much**](https://www.thankyouverymuch.co/aarush_io)
 </div>
 
 ---
@@ -213,13 +218,15 @@ Bug reports, device testing, documentation and code are all welcome. Start with 
 
 ## Credits
 
-- [BitChord](https://github.com/kushagrasinghx/BitChord) — inspiration and adapted features, including the Listen Together server behind Melo Together (GPL v3).
+- [BitChord](https://github.com/kushagrasinghx/BitChord) — adapted features, including the Listen Together server behind Melo Together (GPL v3).
 - [Dial](https://github.com/shteeeb/Dial) by shteeeb — adapted interface motion and themes: the press highlight, menus that grow out of their button, tile-to-page zoom, tab fade-through, light and dark crossfade, Quick Themes and the Vibrant theme (GPL v3).
 - Mornye — bit-perfect USB and AAudio exclusive output (LGPL v3), built on [libusb](https://libusb.info) (LGPL v2.1) and [Oboe](https://github.com/google/oboe) (Apache 2.0).
 - Orchard by SFG545 and AutoMix by David Finnegan — AutoMix's audio engine (AGPL v3), with [Beat This!](https://github.com/CPJKU/beat_this), [open-unmix](https://github.com/sigsep/open-unmix-pytorch), [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) and [ONNX Runtime](https://onnxruntime.ai).
 - [Resona](https://github.com/code-saksham-hash/Resona) — YouTube Music integration.
 - [Kizzy](https://github.com/dead8309/Kizzy) — Discord Rich Presence.
+- [Kuromoji](https://github.com/atilika/kuromoji) (Apache 2.0) and the IPADIC dictionary — how Japanese lyrics are read.
 - [Doto](https://github.com/google/fonts/tree/main/ofl/doto) — wordmark font (SIL Open Font License).
+- [Google Sans Flex](https://github.com/google/fonts/tree/main/ofl/googlesansflex) — typeface of the Google theme (SIL Open Font License).
 
 ## Disclaimer and legal
 

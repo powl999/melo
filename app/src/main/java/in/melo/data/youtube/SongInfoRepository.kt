@@ -106,7 +106,7 @@ object SongInfoRepository {
         return runCatching { LocalDate.parse(date).toString() }.getOrNull()
     }
 
-    /** 950 → "950", 1234 → "1.2K", 2345678 → "2.3M": truncated, as YouTube does, never rounded up. */
+    /** 950 → "950", 1234 → "1.2K", 2345678 → "2.3M": truncated, never rounded up. */
     internal fun compactCount(raw: String): String {
         val n = raw.toLongOrNull()?.takeIf { it >= 0 } ?: return raw
         val (unit, suffix) = when {

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="performance_title">Performance mode</string>
+    <string name="performance_subtitle">Makes Melo lighter for older phones, hot days and a low battery.</string>
+    <string name="performance_off">Off</string>
+    <string name="performance_auto">Automatic</string>
+    <string name="performance_on">On</string>
+    <string name="performance_off_detail">Nothing is paused</string>
+    <string name="performance_auto_detail">While battery saver is on or the phone is very hot</string>
+    <string name="performance_on_detail">Always</string>
+    <string name="performance_what">What it pauses</string>
+    <string name="performance_idle">Nothing is paused now</string>
+    <string name="performance_now">On now</string>
+    <string name="performance_now_battery">On now: battery saver</string>
+    <string name="performance_now_hot">On now: the phone is hot</string>
+    <string name="performance_paused">Paused by Performance mode</string>
+    <string name="performance_footer">Your own settings stay as they are and count again afterwards. A change waits for the next page or song.</string>
+    <string name="performance_glass">Glass</string>
+    <string name="performance_glass_detail">Glass and frost turn solid</string>
+    <string name="performance_blur">Blur</string>
+    <string name="performance_blur_detail">In the player, lyrics and pages</string>
+    <string name="performance_background">Moving background</string>
+    <string name="performance_background_detail">The colour stays but holds still</string>
+    <string name="performance_covers">Moving covers</string>
+    <string name="performance_covers_detail">Covers stay still pictures, on the lock screen too</string>
+    <string name="performance_bars">Moving progress bars</string>
+    <string name="performance_bars_detail">Waves and glow hold still</string>
+    <string name="performance_screen">Fast screen</string>
+    <string name="performance_screen_detail">Melo doesn’t ask for 90 or 120 Hz</string>
+    <string name="performance_offer_title">Make Melo lighter on this phone?</string>
+    <string name="performance_offer_text">This phone has little memory. Performance mode turns off glass, blur and moving pictures. You can change it in Settings, Appearance.</string>
+    <string name="performance_offer_yes">Yes</string>
+    <string name="performance_offer_no">No thanks</string>
+</resources>

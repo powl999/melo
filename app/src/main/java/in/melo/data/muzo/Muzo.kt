@@ -51,6 +51,8 @@ sealed interface MuzoKeyCheck {
 object Muzo {
     const val ID = "muzo"
     const val NAME = "Muzo"
+    /** What Muzo says its AAC copies run at, for an answer that does not state it. */
+    const val LOSSY_KBPS = 256
     private const val TAG = "MeloMuzo"
     private const val ADDON_HOST = "https://melo-addon.kouzu.in"
     const val CONSOLE_URL = "https://data.kouzu.in/console"

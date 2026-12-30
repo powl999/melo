@@ -146,6 +146,14 @@ import `in`.melo.ui.theme.MeloLayout
 
 @Composable
 fun SearchResultSectionHeader(title: String, onOpen: (() -> Unit)? = null) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GoogleSectionHeader(title, Modifier.padding(top = 12.dp), onOpen)
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalHeading(title, Modifier.padding(top = 10.dp), onOpen)
+        return
+    }
     `in`.melo.presentation.components.MeloSectionHeader(title, onOpen = onOpen, contentPadding = PaddingValues(horizontal = 4.dp))
 }
 
@@ -163,6 +171,14 @@ fun SearchTopResultCard(
     onPlay: () -> Unit,
     onMenu: () -> Unit,
 ) {
+    if (`in`.melo.ui.theme.isMaterialDesign()) {
+        `in`.melo.presentation.material.GoogleTopResult(title, subtitle, imageModel, round, onOpen, onPlay, onMenu)
+        return
+    }
+    if (`in`.melo.ui.theme.isBrutalDesign()) {
+        `in`.melo.presentation.brutal.BrutalTopResult(title, subtitle, imageModel, round, onOpen, onPlay, onMenu)
+        return
+    }
     `in`.melo.presentation.components.MeloCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             Modifier.fillMaxWidth()
@@ -234,6 +250,8 @@ fun SearchResultAlbumItem(
     album: Album,
     onOpenClick: () -> Unit,
     onPlayClick: () -> Unit,
+    /** By an artist hidden from suggestions: still found, and said so. */
+    hidden: Boolean = false,
     isSelected: Boolean = false,
     selectionIndex: Int? = null,
     isSelectionMode: Boolean = false,
@@ -242,7 +260,7 @@ fun SearchResultAlbumItem(
 ) {
     MeloListRow(
         title = album.title,
-        subtitle = album.artist,
+        subtitle = if (hidden) stringResource(R.string.search_hidden) + " · " + album.artist else album.artist,
         imageModel = album.albumArtUriString,
         artContentDescription = stringResource(R.string.common_album_art_for_title, album.title),
         playContentDescription = stringResource(R.string.common_play_album),
@@ -261,6 +279,7 @@ fun SearchResultArtistItem(
     artist: Artist,
     onOpenClick: () -> Unit,
     onPlayClick: () -> Unit,
+    hidden: Boolean = false,
     onLongPress: () -> Unit = {},
 ) {
     val imageUrl = artist.effectiveImageUrl.takeUnless { it.isNullOrBlank() }
@@ -271,7 +290,7 @@ fun SearchResultArtistItem(
     }
     MeloListRow(
         title = artist.name,
-        subtitle = stringResource(R.string.search_artist_kind),
+        subtitle = stringResource(R.string.search_artist_kind).let { if (hidden) stringResource(R.string.search_hidden) + " · " + it else it },
         imageModel = imageUrl,
         artContentDescription = imageDescription,
         playContentDescription = stringResource(R.string.search_cd_play_artist),
@@ -338,75 +357,22 @@ fun SearchFilterChip(
     )
 }
 
-/** What was opened or played from search, with its picture, kind and a button to remove it. */
+/** Where a remembered result comes from, as in the result list. A multi-service playlist has no single source. */
+internal fun searchHistorySource(item: Music): `in`.melo.data.MusicSource? = when {
+    item.id.startsWith(`in`.melo.data.LOCAL_PLAYLIST_PREFIX) -> null
+    item.id.startsWith(`in`.melo.data.youtube.YTM_PLAYLIST_PREFIX) -> `in`.melo.data.MusicSource.YouTubeMusic
+    else -> `in`.melo.data.musicSourceOf(item.id)
+}
+
+/** What a remembered result is, and whose. */
 @Composable
-fun SearchResultHistoryList(
-    items: List<Music>,
-    onOpen: (Music) -> Unit,
-    onDelete: (Music) -> Unit,
-    onClearAll: () -> Unit,
-    bottomPadding: androidx.compose.ui.unit.Dp,
-) {
-    Column {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(stringResource(R.string.search_recent_searches), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            MeloButton(
-                text = stringResource(R.string.search_action_clear_all),
-                onClick = onClearAll,
-                size = MeloButtonSize.Medium,
-                style = MeloButtonStyle.Text,
-            )
-        }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding),
-        ) {
-            items(items, key = { "history_${it.kind}_${it.id}" }, contentType = { "search_history" }) { item ->
-                Row(
-                modifier = Modifier.fillMaxWidth().clip(MeloLayout.CardShape)
-                        .clickable { onOpen(item) }.padding(vertical = MeloLayout.Space2),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    `in`.melo.presentation.components.SmartImage(
-                        model = item.imageUrl, contentDescription = null,
-                        shape = if (item.kind == MusicKind.Artist) MeloLayout.ArtistShape else MeloLayout.ArtworkShape,
-                        modifier = Modifier.size(MeloLayout.ArtList),
-                    )
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(item.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val kind = stringResource(when (item.kind) {
-                            MusicKind.Track -> R.string.search_history_kind_track
-                            MusicKind.Album -> R.string.search_history_kind_album
-                            MusicKind.Artist -> R.string.search_history_kind_artist
-                            else -> R.string.search_history_kind_playlist
-                        })
-                        val detail = item.subtitle.takeIf { it.isNotBlank() && item.kind != MusicKind.Artist }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            // Where the result comes from, as in the result list. A multi-service playlist has no single source.
-                            val source = when {
-                                item.id.startsWith(`in`.melo.data.LOCAL_PLAYLIST_PREFIX) -> null
-                                item.id.startsWith(`in`.melo.data.youtube.YTM_PLAYLIST_PREFIX) -> `in`.melo.data.MusicSource.YouTubeMusic
-                                else -> `in`.melo.data.musicSourceOf(item.id)
-                            }
-                            if (source != null && `in`.melo.presentation.components.LocalSourceBadges.current) {
-                                `in`.melo.presentation.components.SourceBadge(source, Modifier.padding(end = MeloLayout.Space2),
-                                    MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Text(listOfNotNull(kind, detail).joinToString(" • "), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    `in`.melo.presentation.components.MeloRowIconButton(onClick = { onDelete(item) }) {
-                        Icon(MeloIcons.Close, stringResource(R.string.search_cd_delete_search_history_item),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = MeloAlpha.Secondary))
-                    }
-                }
-            }
-        }
-    }
+internal fun searchHistoryLine(item: Music): String {
+    val kind = stringResource(when (item.kind) {
+        MusicKind.Track -> R.string.search_history_kind_track
+        MusicKind.Album -> R.string.search_history_kind_album
+        MusicKind.Artist -> R.string.search_history_kind_artist
+        else -> R.string.search_history_kind_playlist
+    })
+    val detail = item.subtitle.takeIf { it.isNotBlank() && item.kind != MusicKind.Artist }
+    return listOfNotNull(kind, detail).joinToString(" • ")
 }

@@ -8,6 +8,7 @@
  */
 package `in`.melo.presentation.components
 
+import androidx.compose.ui.graphics.graphicsLayer
 import `in`.melo.ui.theme.MeloMotion
 import `in`.melo.ui.glass.MeloAlertDialog
 import `in`.melo.presentation.icons.MeloIcons
@@ -184,7 +185,8 @@ fun ReorderPresetsSheet(
                         MeloTopBar(
                             containerColor = sheetColor(),
                             title = {
-                                Text(
+                                if (`in`.melo.ui.theme.isMaterialDesign()) Text(stringResource(R.string.equalizer_manage_presets_title), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                else Text(
                                     text = stringResource(R.string.equalizer_manage_presets_title),
                                     fontFamily = GoogleSansRounded,
                                     style = MaterialTheme.typography.titleLarge.copy(
@@ -289,10 +291,28 @@ fun ReorderPresetsSheet(
                                     top = 8.dp,
                                     bottom = 100.dp
                                 ),
-                                verticalArrangement = Arrangement.spacedBy(MeloLayout.Space2)
+                                verticalArrangement = Arrangement.spacedBy(if (`in`.melo.ui.theme.isBrutalDesign()) 0.dp else MeloLayout.Space2)
                             ) {
                                 items(localItems, key = { it.preset.name }) { item ->
                                     ReorderableItem(reorderableState, key = item.preset.name) { isDragging ->
+                                        if (`in`.melo.ui.theme.isBrutalDesign()) {
+                                            `in`.melo.presentation.brutal.BrutalRow(
+                                                fill = if (isDragging) `in`.melo.presentation.brutal.BrutalFill.CHOSEN else `in`.melo.presentation.brutal.BrutalFill.CELL,
+                                                onClick = { togglePin(item) }, minHeight = 56.dp, startPadding = 12.dp, endPadding = 14.dp,
+                                                ruleOver = item === localItems.first() || isDragging,
+                                            ) {
+                                                Icon(
+                                                    MeloIcons.DragIndicator, stringResource(R.string.equalizer_cd_reorder),
+                                                    (if (item.isPinned) Modifier.draggableHandle() else Modifier.graphicsLayer { alpha = MeloAlpha.Disabled }).size(28.dp),
+                                                )
+                                                Text(item.preset.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                                Icon(
+                                                    if (item.isPinned) MeloIcons.Visibility else MeloIcons.VisibilityOff,
+                                                    stringResource(if (item.isPinned) R.string.equalizer_cd_visible else R.string.equalizer_cd_hidden),
+                                                )
+                                            }
+                                            return@ReorderableItem
+                                        }
                                         val elevation = if (isDragging) 8.dp else 0.dp
                                         val itemShape = (if (`in`.melo.ui.theme.MeloDesign.material) `in`.melo.ui.theme.materialCornerShape(20.dp) else `in`.melo.ui.theme.meloSquircle(
                                             cornerRadiusTR = 20.dp,
@@ -339,7 +359,7 @@ fun ReorderPresetsSheet(
                                                 Box(
                                                     modifier = Modifier
                                                         .size(32.dp)
-                                                        .clip(CircleShape)
+                                                        .clip(MeloLayout.PillShape)
                                                         .background(
                                                             if (item.isPinned)
                                                                 MaterialTheme.colorScheme.surfaceContainerHighest

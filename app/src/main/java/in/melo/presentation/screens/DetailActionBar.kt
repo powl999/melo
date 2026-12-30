@@ -122,10 +122,20 @@ internal fun downloadAction(ui: PlayerViewModel, item: `in`.melo.data.Music): Ac
     )
 }
 
+/** Saves what is downloaded of a page to the Music folder; null while there is nothing to save. */
+@Composable
+internal fun musicFolderAction(ui: PlayerViewModel, item: `in`.melo.data.Music): ActionSpec? {
+    val save = `in`.melo.presentation.components.rememberMusicFolderSave()
+    val offer = `in`.melo.presentation.components.rememberMusicFolderOffer(ui, item) ?: return null
+    return ActionSpec(DetailAction.MUSIC_FOLDER, MeloIcons.Save, stringResource(R.string.music_folder_save),
+        onClick = { save(offer, item.title) }, enabled = !offer.refused)
+}
+
 /** Names of the buttons in Settings. */
 @Composable
 internal fun actionName(action: DetailAction): String = stringResource(when (action) {
     DetailAction.DOWNLOAD -> R.string.download_action
+    DetailAction.MUSIC_FOLDER -> R.string.music_folder_save
     DetailAction.ADD_TRACKS -> R.string.playlist_add_tracks
     DetailAction.SAVE -> R.string.saved_add
     DetailAction.PIN -> R.string.pin_add

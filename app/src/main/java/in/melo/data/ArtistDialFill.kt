@@ -29,6 +29,7 @@ object ArtistDialFill {
      * The pins, then the artists played most in the app, then the account's artists (its
      * history's, then its library's), then the artists in Home's feed. Without the fill a new
      * install (no pins, nothing played yet) would have no tiles, and an empty dial isn't shown.
+     * Artists hidden from suggestions show only when pinned.
      */
     fun tiles(
         pins: List<Music>,
@@ -40,7 +41,7 @@ object ArtistDialFill {
         size: Int = SIZE,
     ): List<Music> {
         val fill = (account + library + feed).mapNotNull(::asArtist)
-        return (pins + mostPlayed + fill)
+        return (pins + (mostPlayed + fill).filter(HiddenArtists::allows))
             .distinctBy(Music::id)
             .filterNot { it.id in hidden }
             .take(maxOf(size, pins.size))

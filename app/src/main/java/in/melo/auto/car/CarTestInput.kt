@@ -96,8 +96,43 @@ class CarTestInput : BroadcastReceiver() {
                     val track = hits.firstOrNull()
                         ?: run { android.util.Log.i("MeloTest", "liketest: no hit for '$q'"); return@launch }
                     android.util.Log.i("MeloTest", "liketest ${track.id} '${track.title}' likedBefore=${model.deviceLikesForBackup.first.any { it.id == track.id }}")
-                    model.awaitSpotifyReady()
                     model.toggleFavorite(track)
+                }
+                return
+            }
+            // The mirror direction (Paul 30.12., Nachtrag): unlike a device like by title; the
+            // Spotify removal follows. Logs the collection state before and after (server-truth
+            // via a library refresh), so the removal is verifiable from logcat alone.
+            "unliketest" -> {
+                val model = `in`.melo.auto.SharedModel.get(context)
+                val q = intent.getStringExtra("q").orEmpty()
+                kotlinx.coroutines.MainScope().launch(kotlinx.coroutines.Dispatchers.IO) {
+                    model.awaitSpotifyReady()
+                    val like = model.deviceLikesForBackup.first
+                        .firstOrNull { "${it.title} ${it.subtitle}".contains(q, ignoreCase = true) }
+                        ?: run { android.util.Log.i("MeloSync", "unliketest: no device like matching '$q'"); return@launch }
+                    val uri = model.spotifyUriFor(like)
+                    android.util.Log.i("MeloSync", "unliketest ${like.title} / ${like.subtitle} uri=$uri savedBefore=${uri != null && uri in model.favorites.value}")
+                    model.toggleFavorite(like) // the real path: device unlike + async removal sync
+                    // Give the async sync its search + write, then read the server truth back.
+                    kotlinx.coroutines.delay(8_000)
+                    model.refreshSpotifyLibrary()
+                    kotlinx.coroutines.withTimeoutOrNull(20_000) {
+                        while (model.library.value.loading || model.library.value.content == null) kotlinx.coroutines.delay(250)
+                    }
+                    val stillSaved = uri != null && model.library.value.content?.savedTrackUris?.contains(uri) == true
+                    android.util.Log.i("MeloSync", "unliketest result: ${like.title} savedAfter=$stillSaved (want false)")
+                    if (intent.hasExtra("re")) {
+                        // Restore for the device test: re-like the same entry; the like sync puts it back.
+                        model.toggleFavorite(like)
+                        kotlinx.coroutines.delay(8_000)
+                        model.refreshSpotifyLibrary()
+                        kotlinx.coroutines.withTimeoutOrNull(20_000) {
+                            while (model.library.value.loading || model.library.value.content == null) kotlinx.coroutines.delay(250)
+                        }
+                        val backSaved = uri != null && model.library.value.content?.savedTrackUris?.contains(uri) == true
+                        android.util.Log.i("MeloSync", "unliketest restore: ${like.title} savedAfter=$backSaved (want true)")
+                    }
                 }
                 return
             }

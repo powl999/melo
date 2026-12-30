@@ -1115,9 +1115,10 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
     private suspend fun syncUnlikeFromSpotify(item: Music) {
         awaitAccountRestore()
         val source = collections ?: return
-        // The guard below reads savedIds, which is only accurate once the library is installed.
-        kotlinx.coroutines.withTimeoutOrNull(10_000) {
-            while (library.value.content == null) delay(250)
+        // The guard below reads savedIds: accurate once the library is installed and a read
+        // under way has landed, so a cached catalog cannot skip a real removal.
+        kotlinx.coroutines.withTimeoutOrNull(15_000) {
+            while (library.value.loading || library.value.content == null) delay(250)
         }
         val uri = spotifyUriFor(item) ?: return
         if (youTubeLikes.value.any { it.id == item.id }) return // re-liked while the search ran

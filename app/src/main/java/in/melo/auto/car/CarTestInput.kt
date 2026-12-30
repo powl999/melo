@@ -107,11 +107,14 @@ class CarTestInput : BroadcastReceiver() {
                 val model = `in`.melo.auto.SharedModel.get(context)
                 val q = intent.getStringExtra("q").orEmpty()
                 kotlinx.coroutines.MainScope().launch(kotlinx.coroutines.Dispatchers.IO) {
+                    android.util.Log.i("MeloSync", "unliketest start q='$q' re=${intent.hasExtra("re")}")
                     model.awaitSpotifyReady()
                     val like = model.deviceLikesForBackup.first
                         .firstOrNull { "${it.title} ${it.subtitle}".contains(q, ignoreCase = true) }
                         ?: run { android.util.Log.i("MeloSync", "unliketest: no device like matching '$q'"); return@launch }
-                    val uri = model.spotifyUriFor(like)
+                    // A dead connection must not take the whole app down (the first device run did).
+                    val uri = runCatching { model.spotifyUriFor(like) }.getOrNull()
+                        ?: run { android.util.Log.w("MeloSync", "unliketest: no Spotify match (or failed search) for '$q'"); return@launch }
                     android.util.Log.i("MeloSync", "unliketest ${like.title} / ${like.subtitle} uri=$uri savedBefore=${uri != null && uri in model.favorites.value}")
                     model.toggleFavorite(like) // the real path: device unlike + async removal sync
                     // Give the async sync its search + write, then read the server truth back.

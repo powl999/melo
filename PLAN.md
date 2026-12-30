@@ -55,8 +55,17 @@ At the end: test and report briefly in German, what works and what does not.
       Test, kein Proguard.
 - [x] `unliketest`-Receiver-Befehl (+ `re`-Restore-Flag) in CarTestInput.kt:
       committed 1179c51; Verify-Loop 2 grün (8m04s, EXIT=0).
-- [ ] Push, Fork-Release (force → v1.7.0.1, versionCode 1401 > 1400),
-      Geräte-Test (unlike → entfernt, re-like → zurück), deutscher Bericht.
+- [x] Push (`62de0da..e9f8d3a`), Fork-Release v1.7.0.1 (Run 52713282309 grün,
+      versionCode 1401 installiert; doppelter Dispatch gestorniert).
+- [x] Geräte-Test A059P (headless, echter Account): Zyklus bewiesen —
+      `savedBefore=true` → Unlike → `savedAfter=false` (Titel raus aus
+      Spotify) → re-like → `savedAfter=true` (zurück). likesdiff: DIVA+Wet
+      korrekt gespeichert.
+- [ ] Finale Fixes: `!loading`-Wait in syncUnlikeFromSpotify (Run 2 zeigte
+      stale Cache `savedBefore=false` → echtes Entfernen wäre übersprungen) +
+      runCatching im unliketest-Hook (Run 1 crashete die App bei toter
+      Verbindung). Verify-4 läuft; dann Commits, Push, Release v1.7.0.2
+      (force, versionCode 1402), Install, Bestätigungslauf, deutscher Bericht.
 
 ## Notes zu den Nachträgen
 - Unlike-Sync: Spiegelbild; Guard `uri !in favorites` → nichts tun wenn der

@@ -1090,6 +1090,19 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * True once the Spotify account is restored and the library is installed, so a sync sees the
+     * real collection. The test receiver needs this: after a cold start the account is restored
+     * and the catalog opened asynchronously, and the first [AccountUi] state cannot tell restored
+     * from not yet.
+     */
+    internal suspend fun awaitSpotifyReady(timeoutMs: Long = 30_000): Boolean {
+        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            while (collections == null || library.value.content == null) delay(250)
+        }
+        return collections != null && library.value.content != null
+    }
+
+    /**
      * Every device like against the Spotify collection, as lines for the test receiver. Only [apply]
      * writes, and nothing is ever removed from Spotify: that direction was not asked for (Paul 30.12.).
      */

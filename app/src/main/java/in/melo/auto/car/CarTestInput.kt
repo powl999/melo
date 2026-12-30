@@ -79,6 +79,7 @@ class CarTestInput : BroadcastReceiver() {
                 val apply = intent.getStringExtra("do") == "likessync"
                 val model = `in`.melo.auto.SharedModel.get(context)
                 kotlinx.coroutines.MainScope().launch(kotlinx.coroutines.Dispatchers.IO) {
+                    model.awaitSpotifyReady()
                     runCatching { model.syncAllLikedToSpotify(apply) }
                         .onSuccess { lines -> lines.forEach { android.util.Log.i("MeloSync", it) } }
                         .onFailure { android.util.Log.w("MeloSync", "failed: $it") }
@@ -95,6 +96,7 @@ class CarTestInput : BroadcastReceiver() {
                     val track = hits.firstOrNull()
                         ?: run { android.util.Log.i("MeloTest", "liketest: no hit for '$q'"); return@launch }
                     android.util.Log.i("MeloTest", "liketest ${track.id} '${track.title}' likedBefore=${model.deviceLikesForBackup.first.any { it.id == track.id }}")
+                    model.awaitSpotifyReady()
                     model.toggleFavorite(track)
                 }
                 return

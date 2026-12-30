@@ -984,8 +984,9 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
         val current = mutableLibrary.value
         if (current.content != null) installLibrary(current.content, current.loading)
         else savedIds.update { if (liked) it + item.id else it - item.id }
-        // Paul 30.12.: the like also goes to the Spotify collection; an unlike stays a device like.
+        // Paul 30.12. (+ Nachtrag): the like also goes to the Spotify collection, the unlike leaves it again.
         if (liked) viewModelScope.launch { syncLikeToSpotify(item) }
+        else viewModelScope.launch { syncUnlikeFromSpotify(item) }
         val videoId = item.youTubeVideoId ?: return
         if (!YouTubeAccount.signedIn || !online.value) return
         viewModelScope.launch {
@@ -1071,22 +1072,59 @@ class MeloModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** The Spotify id of [item]: its own, or the search result that is the song (a YouTube-Music-like one). */
-    private suspend fun spotifyUriFor(item: Music): String? {
+    internal suspend fun spotifyUriFor(item: Music): String? {
         if (item.id.startsWith("spotify:")) return item.id
         val hits = searchTracks("${item.title} ${item.subtitle}", TRACKS_SPOTIFY)
         return `in`.melo.data.LikedSync.hitFor(item, hits)?.id
     }
 
+    /**
+     * Waits out the account restore of a cold start (the [AccountUi.working] window), so a like
+     * right after the start is not skipped while [collections] is still null. Without an account
+     * the flag drops quickly and the caller skips fast.
+     */
+    private suspend fun awaitAccountRestore() {
+        if (!account.value.working) return
+        // Proof for the cold-start test: the old code skipped the sync here without a sound.
+        android.util.Log.i("MeloSync", "sync: waiting for the account restore instead of skipping")
+        kotlinx.coroutines.withTimeoutOrNull(30_000) {
+            while (account.value.working) delay(250)
+        }
+    }
+
     /** Writes one device like to the Spotify collection; [sendFavorite] keeps its failure handling. */
     private suspend fun syncLikeToSpotify(item: Music) {
+        // Paul 30.12. (Nachtrag): wait for the restore instead of skipping the like.
+        awaitAccountRestore()
         val source = collections ?: return
         val uri = spotifyUriFor(item) ?: return
+        if (youTubeLikes.value.none { it.id == item.id }) return // unliked while the search ran
         if (uri in favorites.value) return
         // The mirror carries the Spotify id, so the change stays pending for the next connection
         // and the collection state (heart, re-run) knows the song is saved.
         val mirror = item.copy(id = uri)
         changeFavorite(FavoriteChange(mirror, true))
         sendFavorite(source, mirror, true)
+    }
+
+    /**
+     * Mirror of [syncLikeToSpotify] (Paul 30.12., Nachtrag): an unlike in Melo also leaves the
+     * Spotify collection. Nothing is sent when the match is not saved, so a title that Melo never
+     * put there stays untouched.
+     */
+    private suspend fun syncUnlikeFromSpotify(item: Music) {
+        awaitAccountRestore()
+        val source = collections ?: return
+        // The guard below reads savedIds, which is only accurate once the library is installed.
+        kotlinx.coroutines.withTimeoutOrNull(10_000) {
+            while (library.value.content == null) delay(250)
+        }
+        val uri = spotifyUriFor(item) ?: return
+        if (youTubeLikes.value.any { it.id == item.id }) return // re-liked while the search ran
+        if (uri !in favorites.value) return
+        val mirror = item.copy(id = uri)
+        changeFavorite(FavoriteChange(mirror, false))
+        sendFavorite(source, mirror, false)
     }
 
     /**

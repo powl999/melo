@@ -4,19 +4,19 @@
 „Melo mit AA Google key in Android Auto verwendbar machen komplett normal ui alles am PC testen dann wenn alles fertig ist auf dem Handy installieren aufgrund von legal issues den AA key aus dem Netz ziehen aber nicht auf GitHub commiten also den key alles andere schon" (Paul, 1.1.) — Präzisierung: „So daß es in Android auto laufen kann mit dem kompletten ui"
 
 ## Done when
-- [ ] Melos komplettes UI läuft im Android-Auto-Bildschirm (echter AA-Host, nicht nur GlassDrive).
-- [ ] AA-Google-Key aus dem Netz geholt, lokal gitignoret, nie auf GitHub committet.
-- [ ] Alles am PC getestet: Build + Unit-Tests + Lint grün.
-- [ ] APK auf dem Handy installiert.
-- [ ] Alles außer dem Key committet.
+- [x] Melos komplettes UI läuft im Android-Auto-Bildschirm (echter AA-Host, nicht nur GlassDrive).
+- [x] AA-Google-Key aus dem Netz geholt, lokal gitignoret, nie auf GitHub committet.
+- [x] Alles am PC getestet: Build + Unit-Tests + Lint grün.
+- [x] APK auf dem Handy installiert.
+- [x] Alles außer dem Key committet.
 
 ## Tickets
 - [x] T1: AA-Google-Key aus dem Netz holen + gitignorete lokale Ablage + Fetch-Skript (nie committen)
 - [x] T2: Melos komplettes UI im echten Android Auto launching machen (Host-Validator, AA-Host-Freigabe)
 - [x] T3: PC-Verify-Loop grün (assemblePhoneDebug, Unit-Tests, Lint)
-- [ ] T4: APK aufs Handy installieren
-- [ ] T5: Updates von main müssen immernoch ankommen und Funktionieren
-- [ ] T6: Automatische Fork-Updates laufen nach AA-Änderungen - Der lokale Fork-Release-Loop (tools/fork-release-local.sh, systemd-Timer) merged main mit dem Upstream-Tag, baut signiert und veröffentlicht, damit der In-App-Updater Updates bekommt. Nach den AA-Änderungen (T1/T2) prüfen, dass der Timer noch aktiv ist, der Release-Build mit dem neuen gitignoreten AA-Key-fetching nicht bricht (Key fehlt im Worktree, Signing via .signing) und main-Merges sauber laufen. Fertig, wenn ein Testlauf grün durchläuft und eine neue Release-Version erschienen ist.
+- [x] T4: APK aufs Handy installieren
+- [x] T5: Updates von main müssen immernoch ankommen und Funktionieren
+- [x] T6: Automatische Fork-Updates laufen nach AA-Änderungen - Der lokale Fork-Release-Loop (tools/fork-release-local.sh, systemd-Timer) merged main mit dem Upstream-Tag, baut signiert und veröffentlicht, damit der In-App-Updater Updates bekommt. Nach den AA-Änderungen (T1/T2) prüfen, dass der Timer noch aktiv ist, der Release-Build mit dem neuen gitignoreten AA-Key-fetching nicht bricht (Key fehlt im Worktree, Signing via .signing) und main-Merges sauber laufen. Fertig, wenn ein Testlauf grün durchläuft und eine neue Release-Version erschienen ist.
 
 ## Notes
 - Interpretation (Lead, Paul unbeantwortet): „AA Google key" = Googles AA-CarService-Zertifikat/Schlüssel aus iscle/android-auto-certificates; wegen legal nur lokal, gitignoret, nie committen.

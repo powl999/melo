@@ -27,3 +27,6 @@ app/.cxx/
 .shots/
 # Build artifacts
 **/.cxx/
+
+# Android Auto certificate/key (legal: never commit)
+.aa-key/

@@ -1,3 +1,25 @@
+# Melo in Android Auto mit komplettem UI (AA-Google-Key)
+
+## Goal
+„Melo mit AA Google key in Android Auto verwendbar machen komplett normal ui alles am PC testen dann wenn alles fertig ist auf dem Handy installieren aufgrund von legal issues den AA key aus dem Netz ziehen aber nicht auf GitHub commiten also den key alles andere schon" (Paul, 1.1.) — Präzisierung: „So daß es in Android auto laufen kann mit dem kompletten ui"
+
+## Done when
+- [ ] Melos komplettes UI läuft im Android-Auto-Bildschirm (echter AA-Host, nicht nur GlassDrive).
+- [ ] AA-Google-Key aus dem Netz geholt, lokal gitignoret, nie auf GitHub committet.
+- [ ] Alles am PC getestet: Build + Unit-Tests + Lint grün.
+- [ ] APK auf dem Handy installiert.
+- [ ] Alles außer dem Key committet.
+
+## Tickets
+- [x] T1: AA-Google-Key aus dem Netz holen + gitignorete lokale Ablage + Fetch-Skript (nie committen)
+- [ ] T2: Melos komplettes UI im echten Android Auto launching machen (Host-Validator, AA-Host-Freigabe)
+- [ ] T3: PC-Verify-Loop grün (assemblePhoneDebug, Unit-Tests, Lint)
+- [ ] T4: APK aufs Handy installieren
+
+## Notes
+- Interpretation (Lead, Paul unbeantwortet): „AA Google key" = Googles AA-CarService-Zertifikat/Schlüssel aus iscle/android-auto-certificates; wegen legal nur lokal, gitignoret, nie committen.
+---
+
 # PLAN — Melo: Liked-Sync-Nachträge (unlike entfernt, Cold-Start, Browser-Weg)
 
 **Status: DONE (30.12.)**

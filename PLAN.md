@@ -12,9 +12,11 @@
 
 ## Tickets
 - [x] T1: AA-Google-Key aus dem Netz holen + gitignorete lokale Ablage + Fetch-Skript (nie committen)
-- [ ] T2: Melos komplettes UI im echten Android Auto launching machen (Host-Validator, AA-Host-Freigabe)
-- [ ] T3: PC-Verify-Loop grün (assemblePhoneDebug, Unit-Tests, Lint)
+- [x] T2: Melos komplettes UI im echten Android Auto launching machen (Host-Validator, AA-Host-Freigabe)
+- [x] T3: PC-Verify-Loop grün (assemblePhoneDebug, Unit-Tests, Lint)
 - [ ] T4: APK aufs Handy installieren
+- [ ] T5: Updates von main müssen immernoch ankommen und Funktionieren
+- [ ] T6: Automatische Fork-Updates laufen nach AA-Änderungen - Der lokale Fork-Release-Loop (tools/fork-release-local.sh, systemd-Timer) merged main mit dem Upstream-Tag, baut signiert und veröffentlicht, damit der In-App-Updater Updates bekommt. Nach den AA-Änderungen (T1/T2) prüfen, dass der Timer noch aktiv ist, der Release-Build mit dem neuen gitignoreten AA-Key-fetching nicht bricht (Key fehlt im Worktree, Signing via .signing) und main-Merges sauber laufen. Fertig, wenn ein Testlauf grün durchläuft und eine neue Release-Version erschienen ist.
 
 ## Notes
 - Interpretation (Lead, Paul unbeantwortet): „AA Google key" = Googles AA-CarService-Zertifikat/Schlüssel aus iscle/android-auto-certificates; wegen legal nur lokal, gitignoret, nie committen.

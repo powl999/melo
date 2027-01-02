@@ -30,12 +30,24 @@ import `in`.melo.data.JamController
  * Android Auto then ties Melo's music card to these screens, so tapping the card opens Melo
  * Screen. Android Auto shows sideloaded apps like this one only with "Unknown sources" on in its
  * developer settings.
+ *
+ * Hosts Melo's car screens accept: the library's sample list only knows Android Auto's original
+ * signing certificate; Google rotated it, so the current host (gearhead 18.x) is added here.
+ * Digest verified with apksigner against the real Android Auto APK (Signer #1, SHA-256).
  */
-private fun validator(service: CarAppService) = HostValidator.Builder(service.applicationContext)
-    .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample)
+internal val EXTRA_HOSTS = mapOf(
     // GlassDrive (the user's own Android Auto replacement) hosts Melo's car screens too
-    .addAllowedHost("app.glassdrive", "7009194eec3fc88c8a15203cb23ab55d5db46042be99b50927f024b125964e6d")
-    .build()
+    "app.glassdrive" to listOf("7009194eec3fc88c8a15203cb23ab55d5db46042be99b50927f024b125964e6d"),
+    // The real Android Auto host with its current signing certificate (rotated after the sample list)
+    "com.google.android.projection.gearhead" to listOf("1ca8dcc0bed3cbd872d2cb791200c0292ca9975768a82d676b8b424fb65b5295"),
+)
+
+private fun validator(service: CarAppService): HostValidator {
+    val builder = HostValidator.Builder(service.applicationContext)
+        .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample)
+    EXTRA_HOSTS.forEach { (pkg, digests) -> digests.forEach { builder.addAllowedHost(pkg, it) } }
+    return builder.build()
+}
 
 /** Beside Google Maps: Melo large, Maps' card small; Android Auto adds a one-row card in the corner. */
 class MeloCarAppService : CarAppService() {

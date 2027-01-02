@@ -13,10 +13,17 @@ export GH_REPO=$FORK
 upstream_tag=$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)
 ours=$(gh api "repos/$FORK/releases/latest" --jq .tag_name 2>/dev/null) || ours=""
 base() { echo "$1" | sed -E 's/^v//; s/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/'; }
+patch() { echo "$1" | sed -E 's/^v?[0-9]+\.[0-9]+\.[0-9]+\.?//'; }
+fork_patch=0
 if [ -n "$ours" ] && [ "$(printf '%s\n%s\n' "$(base "$upstream_tag")" "$(base "$ours")" | sort -V | tail -1)" = "$(base "$ours")" ]; then
-  echo "Up to date: upstream $upstream_tag, fork $ours"; exit 0
+  if [ "${FORCE:-false}" != "true" ]; then
+    echo "Up to date: upstream $upstream_tag, fork $ours"; exit 0
+  fi
+  # Fork-only rebuild (workflow_dispatch force): fourth part on top of the fork version.
+  p=$(patch "$ours"); fork_patch=$(( ${p:-0} + 1 )); version="$(base "$ours").$fork_patch"
+else
+  version=$(base "$upstream_tag")
 fi
-version=$(base "$upstream_tag")
 echo "Building v$version on upstream $upstream_tag"
 
 git -C "$REPO_DIR" fetch -q origin
@@ -34,7 +41,7 @@ git -c user.name="Melo fork release" -c user.email="noreply@github.com" merge -q
 code=$(grep -E '^\s*versionCode = [0-9]+' app/build.gradle.kts | head -1 | grep -oE '[0-9]+')
 ln -s "$REPO_DIR/.signing" .signing
 ./gradlew -q --no-daemon :app:assemblePhoneRelease \
-  -PmeloVersionName="$version" -PmeloVersionCode=$(( code * 100 )) -PmeloUpdateRepository="$FORK"
+  -PmeloVersionName="$version" -PmeloVersionCode=$(( code * 100 + fork_patch )) -PmeloUpdateRepository="$FORK"
 apk="$WORK/Melo-v$version.apk"; cp app/build/outputs/apk/phone/release/app-phone-release.apk "$apk"
 notes=$(gh api "repos/$UPSTREAM/releases/tags/$upstream_tag" --jq .body || echo "")
 printf '%s\n\n---\nFork build of upstream %s with Android Auto support.\n' "$notes" "$upstream_tag" > notes.md

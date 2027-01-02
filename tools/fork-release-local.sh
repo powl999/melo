@@ -40,6 +40,8 @@ git -c user.name="Melo fork release" -c user.email="noreply@github.com" merge -q
 }
 code=$(grep -E '^\s*versionCode = [0-9]+' app/build.gradle.kts | head -1 | grep -oE '[0-9]+')
 ln -s "$REPO_DIR/.signing" .signing
+# local.properties (SDK path) is gitignored and thus absent in the fresh worktree.
+[ -e local.properties ] || cp "$REPO_DIR/local.properties" local.properties
 ./gradlew -q --no-daemon :app:assemblePhoneRelease \
   -PmeloVersionName="$version" -PmeloVersionCode=$(( code * 100 + fork_patch )) -PmeloUpdateRepository="$FORK"
 apk="$WORK/Melo-v$version.apk"; cp app/build/outputs/apk/phone/release/app-phone-release.apk "$apk"
